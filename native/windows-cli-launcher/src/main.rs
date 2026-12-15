@@ -51,13 +51,17 @@ fn main() {
         ))
     };
 
-    let electron_path = app_directory.join("Orca.exe");
-    if !electron_path.is_file() {
+    // The fork ships as Yard.exe; keep Orca.exe as a fallback so upstream builds still launch.
+    let electron_path = ["Yard.exe", "Orca.exe"]
+        .iter()
+        .map(|name| app_directory.join(name))
+        .find(|path| path.is_file());
+    let Some(electron_path) = electron_path else {
         fail(&format!(
-            "Unable to locate Orca.exe next to \"{}\"",
+            "Unable to locate the app executable next to \"{}\"",
             resources_directory.display()
         ));
-    }
+    };
 
     let cli_path: PathBuf = resources_directory
         .join("app.asar.unpacked")
