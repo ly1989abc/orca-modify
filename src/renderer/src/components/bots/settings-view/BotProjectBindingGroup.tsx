@@ -1,4 +1,5 @@
-import { FolderKanban, KeyRound } from 'lucide-react'
+import { useState } from 'react'
+import { FolderKanban, FolderOpen, KeyRound } from 'lucide-react'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { useAppStore } from '@/store'
@@ -11,6 +12,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { Input } from '@/components/ui/input'
 import { BotProjectMark } from '../BotProjectPicker'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 
@@ -30,6 +32,17 @@ export function BotProjectBindingGroup({
   const boundProject = projects.find((entry) => entry.id === bot.projectId) ?? null
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
+  const [workspaceDraft, setWorkspaceDraft] = useState(bot.workspace ?? '')
+
+  // Commit on blur or Enter; an empty value clears it, so chats run in the bot's home folder again.
+  const commitWorkspace = (): void => {
+    const next = workspaceDraft.trim()
+    if (next === (bot.workspace ?? '')) {
+      return
+    }
+    setWorkspaceDraft(next)
+    void update({ workspace: next === '' ? null : next })
+  }
 
   const handleProjectChange = (value: string): void => {
     if (value === STANDALONE_VALUE) {
@@ -80,6 +93,31 @@ export function BotProjectBindingGroup({
               ))}
             </SelectContent>
           </Select>
+        }
+      />
+      <SettingsInsetRow
+        icon={<FolderOpen />}
+        title={t('bots.settingsView.workspace', 'Workspace')}
+        detail={t(
+          'bots.settingsView.workspaceDetail',
+          'Optional absolute folder its new chats run in, so that folder’s rules, skills, MCP servers and memory load. empty runs them in the bot’s home folder.'
+        )}
+        wrapDetail
+        wrapEnd="select"
+        end={
+          <Input
+            className="max-w-64"
+            value={workspaceDraft}
+            placeholder="D:\\Works\\project"
+            aria-label={t('bots.settingsView.workspace', 'Workspace')}
+            onChange={(event) => setWorkspaceDraft(event.currentTarget.value)}
+            onBlur={commitWorkspace}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                commitWorkspace()
+              }
+            }}
+          />
         }
       />
       {boundProject && declaredSecrets.length > 0

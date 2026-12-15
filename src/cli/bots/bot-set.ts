@@ -10,29 +10,50 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async ({ flags, client, json }) => {
     const selector = getRequiredStringFlag(flags, 'bot')
     const edit = getBotAgentSetupEdit(flags)
-    if (edit?.kind !== 'set') {
-      throw new RuntimeClientError('invalid_argument', 'Pass --model, --effort or both.')
+    const workspaceFlag = flags.get('workspace')
+    // `--workspace` with no value reads as true; treat it as clearing, like `-`.
+    const workspaceValue =
+      typeof workspaceFlag === 'string' ? workspaceFlag : workspaceFlag === true ? '' : undefined
+    if (edit?.kind !== 'set' && workspaceFlag === undefined) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Pass --model, --effort, --workspace or a combination.'
+      )
     }
 
     const bot = await findBot(client, selector)
-    const launch = applyBotAgentSetupEdit(bot, edit)?.launch
-    if (
-      !launch ||
-      (flags.has('model') && launch.model !== flags.get('model')) ||
-      (flags.has('effort') && launch.options?.effort !== flags.get('effort'))
-    ) {
-      throw new RuntimeClientError('invalid_argument', 'Invalid launch choice')
+    const updates: { launch?: Bot['launch']; workspace?: string | null } = {}
+    if (edit?.kind === 'set') {
+      const launch = applyBotAgentSetupEdit(bot, edit)?.launch
+      if (
+        !launch ||
+        (flags.has('model') && launch.model !== flags.get('model')) ||
+        (flags.has('effort') && launch.options?.effort !== flags.get('effort'))
+      ) {
+        throw new RuntimeClientError('invalid_argument', 'Invalid launch choice')
+      }
+      updates.launch = launch
+    }
+    if (workspaceValue !== undefined) {
+      // `-` (or an empty value) clears it, so new chats run in the bot's home folder again.
+      updates.workspace = workspaceValue === '-' || workspaceValue === '' ? null : workspaceValue
     }
 
     const result = await callBots<{ bot: Bot }>(client, 'bots.update', {
       botId: bot.id,
-      updates: { launch }
+      updates
     })
     printResult(result, json, ({ bot: updated }) => {
       const model = updated.launch?.model ?? 'the default model'
       const effort = updated.launch?.options?.effort
       const effortNote = effort ? ` (effort ${effort})` : ''
-      return `Updated ${updated.name} to use ${model}${effortNote}. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.`
+      const workspaceNote =
+        workspaceValue === undefined
+          ? ''
+          : updated.workspace
+            ? ` Its new chats run in ${updated.workspace}.`
+            : ' Its new chats run in its home folder again.'
+      return `Updated ${updated.name} to use ${model}${effortNote}.${workspaceNote} On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.`
     })
   }
 }

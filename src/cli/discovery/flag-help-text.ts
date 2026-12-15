@@ -100,7 +100,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'to-y': '--to-y <y>             Destination window-local y coordinate',
   worktree:
     '--worktree <selector>  Worktree selector such as identity:<identity>, id:<repo-id>::<path>, folder:<id> (where the command takes folder workspaces), name:<displayName>, branch:<branch>, issue:<number>, path:<path>, or active/current',
-  workspace: '--workspace <selector> Existing worktree selector for automation runs',
+  workspace:
+    "--workspace <path>     Folder a bot's chats run in; automation runs also take a worktree selector",
   'workspace-status':
     '--workspace-status <id> Board status id (defaults: todo, in-progress, in-review, completed)',
   staged: '--staged               Open staged source-control changes',
