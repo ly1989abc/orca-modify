@@ -1,0 +1,45 @@
+# Orca Fork 维护说明
+
+本仓库是 [stablyai/orca](https://github.com/stablyai/orca) 的 fork（origin = `ly1989abc/orca`）。
+我们在上游基础上长期维护两类改动：**bot 工作区（workspace）** 与 **智能体路由台（router）集成**。
+
+## 分支模型
+
+| 分支          | 用途           | 规则                                                 |
+| ------------- | -------------- | ---------------------------------------------------- |
+| `main`        | 上游镜像       | 只允许 fast-forward 跟随 `upstream/main`，不直接提交 |
+| `fork/stable` | 我们的长期分支 | = 上游 main + 我们的补丁；打包发版只从这里出         |
+| `feat/*`      | 功能分支       | 从 `fork/stable` 切，跑完测试合回 `fork/stable`      |
+
+## 同步上游（每轮）
+
+```bash
+git fetch upstream --tags
+git checkout fork/stable
+git merge upstream/main          # 冲突时：我们的补丁优先保留，再回头核对上游语义
+pnpm install                     # lockfile 变更时
+pnpm run typecheck && pnpm test  # 门禁
+```
+
+## 补丁保留原则
+
+1. 我们的改动尽量集中、可枚举；**必须动上游核心文件时，在 `FORK.md 的「补丁清单」` 记「文件 → 改了什么 → 为什么」**，合并冲突时按这张表判断。
+2. 不修改上游的许可证、遥测声明与更新器配置以外的安全相关文件。
+3. 发版前必须删掉安装目录里的 `resources/app-update.yml`（或打包时排除），防止被上游官方版覆盖——2026-12-14 已被覆盖过一次（1.4.214 → 1.4.309）。
+
+## 构建（Windows）
+
+依赖：Node 24、pnpm 12、Python 3、**VS 2022 Build Tools（C++ 工作负载）**、**Rust（MSVC 工具链）**。
+
+```bash
+pnpm -C mobile install --frozen-lockfile     # build:mobile-web 需要
+pnpm run build:win                            # typecheck + 打包 + electron-builder
+```
+
+> electron-builder 的 `beforePack` 会用 C++ 编 `journal-file-lock`/`orca-sidecar`、用 cargo 编 `native/orca-terminal-host`，
+> 所以必须在 `vcvars64` 环境里、且 `~/.cargo/bin` 在 PATH 上运行。
+
+## 我们维护的功能（长期保留）
+
+- **bot 工作区**：bot 可配置 `workspace`，会话 cwd 指向项目目录 → Claude Code 自动记忆、项目 AGENTS.md、skills、MCP 全部原生生效。
+- **路由台集成**：本地代理（默认 127.0.0.1:19974）接管模型选择与额度回退；Orca 会话通过 `ANTHROPIC_BASE_URL` 指向它。
