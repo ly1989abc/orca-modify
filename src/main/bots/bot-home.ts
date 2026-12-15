@@ -171,7 +171,8 @@ export function generatedBotHomeFiles(bot: Bot): BotHomeFile[] {
           // the two is still at least every revision a write acknowledged.
           ...(bot.avatarRevision ? { avatarRevision: bot.avatarRevision } : {}),
           members: bot.members,
-          ...(bot.skillProjects?.length ? { skillProjects: bot.skillProjects } : {})
+          ...(bot.skillProjects?.length ? { skillProjects: bot.skillProjects } : {}),
+          ...(bot.workspace ? { workspace: bot.workspace } : {})
         },
         null,
         2

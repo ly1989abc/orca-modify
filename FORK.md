@@ -43,3 +43,15 @@ pnpm run build:win                            # typecheck + 打包 + electron-bu
 
 - **bot 工作区**：bot 可配置 `workspace`，会话 cwd 指向项目目录 → Claude Code 自动记忆、项目 AGENTS.md、skills、MCP 全部原生生效。
 - **路由台集成**：本地代理（默认 127.0.0.1:19974）接管模型选择与额度回退；Orca 会话通过 `ANTHROPIC_BASE_URL` 指向它。
+
+## 补丁清单
+
+| 功能         | 主要文件                                                                                                                                                                                              | 说明                                                                              |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| bot 工作区   | `src/shared/bots/bot-record-schemas.ts`、`src/shared/rpc-contract/bots-lifecycle-params.ts`、`src/shared/rpc-contract/bots-params.ts`、`src/main/bots/bot-new-record.ts`、`src/main/bots/bot-home.ts` | 记录字段 `workspace?: string`（绝对路径），`null` 清除                            |
+| 工作区生效   | `src/main/runtime/session-tabs/chat/structured-session-create-support.ts`                                                                                                                             | 新 chat 的 `hostLaunchDirectory` 优先取 bot.workspace；非法/不存在时回退 bot home |
+| 人格文件位置 | `src/main/bots/bot-preamble.ts`、`bot-session-instructions.ts`、`bot-structured-session-wiring.ts`                                                                                                    | SOUL/MEMORY 始终从 bot home 读，不随 cwd 漂移                                     |
+| bot 自有工具 | `src/main/mcp-servers/session-mcp-launch.ts`、`bot-structured-session-wiring.ts`                                                                                                                      | `.orca/bot-tools.json` 从 bot home 读，`keepFor.cwd` 仍用会话 cwd                 |
+| 自动化       | `src/main/automations/bot-run-target.ts`                                                                                                                                                              | 自动化 precheck 的 `cwd` 跟随 workspace                                           |
+
+**已知限制**：孤儿会话清扫（`bot-finished-chat-eligibility.ts`）用 `isLocalBotHomeDirectory(record.launchDirectory)` 判断「属于 bot 的聊天」，工作区模式下该判断会失效，删除 bot 后其旧 chat 可能不被回收（只泄漏记录，不误删）。

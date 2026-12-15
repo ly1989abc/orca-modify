@@ -64,6 +64,8 @@ export const BotCreate = lazyZodSchema(() =>
     avatarOutfit: BotStoredOutfitSchema.optional(),
     /** Optional bound Project id; absent keeps the bot as a standalone folder bot. */
     projectId: z.string().min(1).max(256).optional(),
+    /** Optional working directory for its chats (absolute path); absent keeps its home folder. */
+    workspace: z.string().trim().min(1).max(4096).optional(),
     /** Workspaces the owner made it for: its first turn offers to take them over. */
     handOff: HandedWorkspaces.optional(),
     /** Made in Hand to bot: its first turn is the hand-over (`bots.takeOver`), sent once the workspace moved. */
@@ -184,6 +186,8 @@ export const BotUpdate = lazyZodSchema(() =>
         larkApps: z.array(BotLarkAppSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
         projectId: z.string().min(1).max(256).nullable().optional(),
+        /** null clears it; new chats then run in the bot's home folder again. */
+        workspace: z.string().trim().min(1).max(4096).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
         // Only the changed fields; the host merges them into the saved setting.
         lookAround: BotLookAroundSchema.omit({ since: true }).partial().optional(),

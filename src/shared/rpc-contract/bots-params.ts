@@ -217,6 +217,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     permissionMode,
     launch,
     projectId,
+    workspace,
     removeMember,
     removeMembers,
     addMembers,
@@ -233,6 +234,12 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     delete next.projectId
   } else if (projectId !== undefined) {
     next.projectId = projectId
+  }
+  // A null workspace clears the override, so new chats run in the bot's home folder again.
+  if (workspace === null) {
+    delete next.workspace
+  } else if (workspace !== undefined) {
+    next.workspace = workspace
   }
   if (
     bot.generatedOverMascot &&

@@ -37,7 +37,9 @@ export async function botSessionInstructions(
   launchDirectory: string,
   /** How to use its linked projects' skills; a resumed agent gets it on its next turn. */
   linkedSkills: string | null = null,
-  fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem
+  fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
+  /** The bot's home folder, when its chats run in a configured workspace; SOUL/MEMORY stay there. */
+  homeFolder?: string
 ): Promise<string | null> {
   let neverLinked = false
   const preamble = await botSessionPreamble(
@@ -46,6 +48,7 @@ export async function botSessionInstructions(
       sessionId: record.sessionId,
       workspaceId: record.location.workspaceId,
       launchDirectory,
+      ...(homeFolder ? { homeFolder } : {}),
       provider: record.provider
     },
     fs,

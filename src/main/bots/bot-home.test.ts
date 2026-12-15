@@ -71,6 +71,14 @@ describe('bot home', () => {
     })
   })
 
+  it('writes the configured workspace into bot.json, and leaves it out when unset', async () => {
+    const folder = join(root, 'reviewer')
+    await writeBotHome(fs, folder, { ...makeBot(), workspace: join(root, 'project') })
+    expect(JSON.parse(await readFile(join(folder, 'bot.json'), 'utf8')).workspace).toBe(
+      join(root, 'project')
+    )
+  })
+
   it('keeps the user’s soul and memory and rewrites only what Orca owns', async () => {
     const folder = join(root, 'reviewer')
     await writeBotHome(fs, folder, makeBot())

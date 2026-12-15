@@ -262,6 +262,8 @@ export async function botSessionPreamble<
     sessionId?: string
     workspaceId: string
     launchDirectory: string
+    /** The bot's home, when its chats run in a configured workspace; SOUL/MEMORY are read from here. */
+    homeFolder?: string
     /** The agent the session started on: its workers start on it too. */
     provider?: string
   },
@@ -276,7 +278,11 @@ export async function botSessionPreamble<
     return null
   }
   const agent = botSessionAgent(bot.agent, session.provider)
-  return readBotPreamble(fs, { name: bot.name, agent }, session.launchDirectory, (files) =>
-    onRead?.(bot, files, agent)
+  // The home files stay in the bot's home folder even when the chat runs in a workspace.
+  return readBotPreamble(
+    fs,
+    { name: bot.name, agent },
+    session.homeFolder ?? session.launchDirectory,
+    (files) => onRead?.(bot, files, agent)
   )
 }

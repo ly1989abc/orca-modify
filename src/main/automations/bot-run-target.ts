@@ -54,7 +54,7 @@ export function resolveBotAutomationRunTarget(
   const setup = botAutomationSetup(target, bot)
   return {
     ok: true,
-    cwd: folder.folderPath,
+    cwd: bot.workspace?.trim() || folder.folderPath,
     // The run starts on the automation's own setup when it has one; the bot's identity stays.
     bot: setup.own ? botOnSetup(bot, setup) : bot,
     workspaceId: folderWorkspaceKey(folder.id),

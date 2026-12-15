@@ -202,7 +202,9 @@ export function botStructuredSessionWiring(deps: {
         bot ? [bot] : [],
         { ...record, instructionsEachStart: eachStart },
         launchDirectory,
-        linkedSkills
+        linkedSkills,
+        undefined,
+        bot ? botHomeFolder(bot) : undefined
       )
       return appendBotBoundProjectInstructions(base, bot, deps.store())
     },
@@ -234,7 +236,8 @@ export function botStructuredSessionWiring(deps: {
         relays,
         ...(spawnToken ? { spawnToken } : {}),
         isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true,
-        ...(bot ? { workspaceKey: getBotMcpWorkspaceKey(bot, deps.store()) } : {})
+        ...(bot ? { workspaceKey: getBotMcpWorkspaceKey(bot, deps.store()) } : {}),
+        ...(bot ? { botFolder: botHomeFolder(bot) } : {})
       })
       launchedTools.set(record.sessionId, launched)
       if (launched && bot) {
