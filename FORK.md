@@ -55,3 +55,35 @@ pnpm run build:win                            # typecheck + 打包 + electron-bu
 | 自动化       | `src/main/automations/bot-run-target.ts`                                                                                                                                                              | 自动化 precheck 的 `cwd` 跟随 workspace                                           |
 
 **已知限制**：孤儿会话清扫（`bot-finished-chat-eligibility.ts`）用 `isLocalBotHomeDirectory(record.launchDirectory)` 判断「属于 bot 的聊天」，工作区模式下该判断会失效，删除 bot 后其旧 chat 可能不被回收（只泄漏记录，不误删）。
+
+## 共享记忆（多 bot 同一 workspace）
+
+同一个 workspace（项目目录）下可以有多个 bot，它们共用 Claude Code 的项目记忆
+（`~/.claude/projects/<cwd 编码>/memory/`）。写权限按角色拆开：
+
+| 角色                                      | 允许写                                                                       | 禁止                  |
+| ----------------------------------------- | ---------------------------------------------------------------------------- | --------------------- |
+| **TL（主持人，每个 workspace 最多一个）** | `MEMORY.md` 索引；可整理、去重、合并各 bot 的事实文件                        | —                     |
+| **Worker（其余 bot）**                    | 只写**自己的**事实文件 `memory/<bot名>-<topic>.md`，且只新建、不改别人的文件 | 不改 `MEMORY.md` 索引 |
+
+### 为什么这样拆
+
+- 索引是唯一被多方并发写的东西，收成单写者就没有覆盖问题；
+- 事实文件按 `<bot名>-<topic>.md` 命名，天然不撞名；
+- TL 定期扫描 `memory/*.md`，把新条目并进 `MEMORY.md`（去重、排序、必要时合并成规范 topic 文件）。
+
+### worker 的流程
+
+1. 干活过程中判断「这条值得长期记」→ 新建 `memory/<bot名>-<topic>.md`（一条事实一个文件，带日期）；
+2. 结束前给 TL 发回执（`worker_done` 的 body 或 `orca orchestration send --to bot:<TL> --type handoff`），列出新增文件名；
+
+### TL 的流程
+
+1. 收到回执 → 读对应事实文件 → 去重（`MEMORY.md` 已有同义条目不重复）→ 写进索引；
+2. 回执给 worker：「已收录 / 已存在 / 拒收（理由）」；
+3. 索引保持一行一条 + 钩子，内容仍留在事实文件里。
+
+### 硬约束（可选，后续实现）
+
+PreToolUse 钩子：worker 会话（Orca 注入 `YARD_BOT_ROLE=worker`）对 `MEMORY.md` 的 Write/Edit 直接拒绝；
+TL 不设该变量或设 `lead`。当前先用 SOUL 约定，出现误写再上钩子。
