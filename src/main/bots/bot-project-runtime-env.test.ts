@@ -127,7 +127,6 @@ describe('resolveBotProjectRuntimeEnv', () => {
 describe('resolveBotSessionEnv：共享记忆角色', () => {
   const bot = (memoryRole?: 'lead' | 'worker') => ({
     id: 'bot-1',
-    projectId: null as string | null,
     projectSecretGrants: [] as string[],
     skillProjects: [] as string[],
     ...(memoryRole ? { memoryRole } : {})
