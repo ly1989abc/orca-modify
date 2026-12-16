@@ -112,12 +112,15 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       ? lookupFolderWorkspace(this.requireStore(), botFolderId)
       : undefined
     const botHomeFolder = botFolder && !botFolder.connectionId ? botFolder.folderPath : undefined
+    const store = this.requireStore()
     const hostLaunchDirectory = await resolveBotLaunchDirectory({
-      bots: this.requireStore().getBots?.() ?? [],
+      bots: store.getBots?.() ?? [],
       botFolderId: botFolder?.id ?? null,
       botHomeFolder,
       worktree: input.worktree,
-      floatingPath: async () => (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
+      floatingPath: async () => (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path,
+      projects: store.getProjects?.() ?? [],
+      repos: store.getRepos()
     })
     // A fork runs where its source runs, and an adopted conversation where it was saved.
     const resolved = input.forkFrom

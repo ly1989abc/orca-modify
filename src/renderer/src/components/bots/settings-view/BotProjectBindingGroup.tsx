@@ -117,7 +117,7 @@ export function BotProjectBindingGroup({
         title={t('bots.settingsView.workspace', 'Workspace')}
         detail={t(
           'bots.settingsView.workspaceDetail',
-          'Optional absolute folder its new chats run in, so that folder’s rules, skills, MCP servers and memory load. empty runs them in the bot’s home folder.'
+          'Optional absolute folder its new chats run in. Leave empty to follow the bound project’s main repository; unbound bots run in their home folder.'
         )}
         wrapDetail
         wrapEnd="select"

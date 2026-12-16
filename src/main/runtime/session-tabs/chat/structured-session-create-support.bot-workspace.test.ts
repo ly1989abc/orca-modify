@@ -37,3 +37,45 @@ describe('bot workspace directory', () => {
     expect(resolveBotWorkspaceDirectory(file)).toBeUndefined()
   })
 })
+
+describe('boundProjectRepoPath：绑定项目即默认工作区', async () => {
+  const { boundProjectRepoPath } = await import('../../../bots/bot-workspace-directory')
+  const { mkdtemp } = await import('node:fs/promises')
+  const root = await mkdtemp(join(tmpdir(), 'orca-bot-project-'))
+  const repoPath = join(root, 'repo')
+  await (await import('node:fs/promises')).mkdir(repoPath)
+
+  it('绑定了项目的 bot 拿到主仓库路径作为默认工作区', () => {
+    expect(
+      boundProjectRepoPath(
+        { projectId: 'p1', workspace: undefined },
+        [{ id: 'p1', sourceRepoIds: ['r1'], members: [] }],
+        [{ id: 'r1', path: repoPath, connectionId: null }]
+      )
+    ).toBe(repoPath)
+  })
+
+  it('显式 workspace 优先；没绑定项目、项目缺仓库都返回 undefined', () => {
+    expect(
+      boundProjectRepoPath(
+        { projectId: 'p1', workspace: 'D:\\somewhere' },
+        [{ id: 'p1', sourceRepoIds: ['r1'], members: [] }],
+        [{ id: 'r1', path: repoPath, connectionId: null }]
+      )
+    ).toBeUndefined()
+    expect(
+      boundProjectRepoPath(
+        { projectId: undefined, workspace: undefined },
+        [{ id: 'p1', sourceRepoIds: ['r1'], members: [] }],
+        [{ id: 'r1', path: repoPath, connectionId: null }]
+      )
+    ).toBeUndefined()
+    expect(
+      boundProjectRepoPath(
+        { projectId: 'p2', workspace: undefined },
+        [{ id: 'p2', sourceRepoIds: [], members: [] }],
+        []
+      )
+    ).toBeUndefined()
+  })
+})
