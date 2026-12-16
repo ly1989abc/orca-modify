@@ -13,7 +13,7 @@ import {
   mergeBotEffectiveSkillRepoIds
 } from '../../../bots/bot-project-runtime-env'
 import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
-import { botHomeFolder } from '../../../bots/bot-home'
+import { botHomeFolder, demotedWorkspaceLeads } from '../../../bots/bot-home'
 import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { syncBotLaunchOptions } from '../../../bots/bot-launch-sync'
@@ -83,6 +83,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       params.updates.projectId !== undefined && current.projectId !== normalized.projectId
     return normalized
   })
+  // One lead per workspace: promoting a bot hands the shared MEMORY.md index over from any other lead.
+  for (const demoted of demotedWorkspaceLeads(context.runtime.bots.list(), bot)) {
+    await context.runtime.bots.update(demoted.id, { memoryRole: 'worker' })
+  }
   const launchChanged =
     params.updates.launch !== undefined &&
     prior.setup !== null &&

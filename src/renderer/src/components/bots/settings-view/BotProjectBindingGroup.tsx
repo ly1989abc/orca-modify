@@ -96,6 +96,23 @@ export function BotProjectBindingGroup({
         }
       />
       <SettingsInsetRow
+        icon={<KeyRound />}
+        title={t('bots.settingsView.memoryLead', 'Workspace host')}
+        detail={t(
+          'bots.settingsView.memoryLeadDetail',
+          'One bot per workspace keeps MEMORY.md; the others only add their own fact files. Turning this on makes this bot the host and hands it over from any other.'
+        )}
+        wrapDetail
+        end={
+          <Switch
+            size="compact"
+            checked={bot.memoryRole === 'lead'}
+            aria-label={t('bots.settingsView.memoryLead', 'Workspace host')}
+            onCheckedChange={(checked) => void update({ memoryRole: checked ? 'lead' : 'worker' })}
+          />
+        }
+      />
+      <SettingsInsetRow
         icon={<FolderOpen />}
         title={t('bots.settingsView.workspace', 'Workspace')}
         detail={t(

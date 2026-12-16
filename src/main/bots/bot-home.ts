@@ -233,3 +233,20 @@ export async function assertBotOwnsHome(
     throw new Error('bot_folder_not_owned')
   }
 }
+
+/** Other leads in the same workspace, demoted to workers so one bot keeps the shared MEMORY.md index. */
+export function demotedWorkspaceLeads(bots: readonly Bot[], promoted: Bot): Bot[] {
+  if (promoted.memoryRole !== 'lead' || !promoted.workspace) {
+    return []
+  }
+  const workspace = normalizeRuntimePathForComparison(promoted.workspace)
+  return bots
+    .filter(
+      (bot) =>
+        bot.id !== promoted.id &&
+        bot.memoryRole === 'lead' &&
+        Boolean(bot.workspace) &&
+        normalizeRuntimePathForComparison(bot.workspace as string) === workspace
+    )
+    .map((bot) => ({ ...bot, memoryRole: 'worker' as const, updatedAt: Date.now() }))
+}
