@@ -93,3 +93,12 @@ TL 不设该变量或设 `lead`。当前先用 SOUL 约定，出现误写再上�
 - **升级一律覆盖安装**：先退出运行中的 Yard（`Stop-Process Yard`），再静默运行新安装包（`yard-windows-setup.exe /S`）；**不要走「卸载再装」**，卸载会清掉快捷方式与文件关联。
 - 安装包在 `afterPack` 阶段**主动删除 `resources/app-update.yml`**：electron-updater 没有配置文件就不会去拉 `stablyai/orca` 的官方版本。官方 Orca（`Programs\orca`）那边的同一文件也已手动删除并保持删除。
 - 因此升级节奏完全由我们自己控制：拉上游 → 合入 `fork/stable` → 重新打包 → 覆盖安装。
+
+### 将来（自有更新服务端）
+
+现在安装包不带 `app-update.yml`，等于**关闭更新**。等我们有自建更新服务端后，再按下面恢复：
+
+1. 在 `config/electron-builder.config.cjs` 配 `publish` 指向我们的服务端（generic 提供方，`url` 用我们自己的域名）；
+2. 去掉 `afterPack` 里删除 `app-update.yml` 的那一行——安装包会带上一份指向**我们服务端**的配置；
+3. 服务端按 electron-updater 约定发布 `latest.yml` + 安装包；签名为自有（或暂不签，但必须锁死源，不能回落到 stablyai/orca）。
+4. 升级前仍按「退出进程 → 覆盖安装」执行，不卸载。
