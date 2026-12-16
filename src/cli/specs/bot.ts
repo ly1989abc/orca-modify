@@ -54,13 +54,14 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'set'],
-    summary: 'Set the model, reasoning effort, or workspace an existing bot uses',
+    summary: 'Set the model, reasoning effort, workspace, or memory role an existing bot uses',
     usage:
-      'orca bot set --bot <name> [--model <id>] [--effort <level>] [--workspace <path|->] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort', 'workspace'],
+      'orca bot set --bot <name> [--model <id>] [--effort <level>] [--workspace <path|->] [--memory-role lead|worker|-] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort', 'workspace', 'memory-role'],
     notes: [
-      'Pass --model, --effort, --workspace or a combination. A choice you leave out keeps its current value.',
+      'Pass --model, --effort, --workspace, --memory-role or a combination. A choice you leave out keeps its current value.',
       "`--workspace` pins the bot's new chats to a folder, so that folder's rules, skills, MCP servers and Claude Code memory load; `-` clears it and chats run in the bot's home folder again.",
+      "`--memory-role lead` makes it the one bot that keeps the workspace's MEMORY.md index; workers only add their own fact files. `-` clears it (reads as worker).",
       'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
     ]
   },

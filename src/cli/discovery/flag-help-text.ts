@@ -55,6 +55,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   local: '--local                Target the current project instead of the global install',
   skill: '--skill <name>         Bundled skill to act on; repeat for several',
   'max-elements': '--max-elements <n>    Show at most n elements of the accessibility tree',
+  'memory-role': '--memory-role <role>  Shared-memory role: lead (keeps MEMORY.md) or worker',
   mode: '--mode <mode>          Mode such as edit, diff, or both',
   model: '--model <id>          Provider model id for a new agent launch',
   effort: '--effort <level>      Reasoning effort for the selected model',

@@ -14,15 +14,21 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
     // `--workspace` with no value reads as true; treat it as clearing, like `-`.
     const workspaceValue =
       typeof workspaceFlag === 'string' ? workspaceFlag : workspaceFlag === true ? '' : undefined
-    if (edit?.kind !== 'set' && workspaceFlag === undefined) {
+    const roleFlag = flags.get('memory-role')
+    const roleValue = typeof roleFlag === 'string' ? roleFlag : roleFlag === true ? '' : undefined
+    if (edit?.kind !== 'set' && workspaceFlag === undefined && roleValue === undefined) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Pass --model, --effort, --workspace or a combination.'
+        'Pass --model, --effort, --workspace, --memory-role or a combination.'
       )
     }
 
     const bot = await findBot(client, selector)
-    const updates: { launch?: Bot['launch']; workspace?: string | null } = {}
+    const updates: {
+      launch?: Bot['launch']
+      workspace?: string | null
+      memoryRole?: 'lead' | 'worker' | null
+    } = {}
     if (edit?.kind === 'set') {
       const launch = applyBotAgentSetupEdit(bot, edit)?.launch
       if (
@@ -33,6 +39,11 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
         throw new RuntimeClientError('invalid_argument', 'Invalid launch choice')
       }
       updates.launch = launch
+    }
+    if (roleValue !== undefined) {
+      // `-` clears the role, so the bot reads as a worker again.
+      updates.memoryRole =
+        roleValue === '-' || roleValue === '' ? null : roleValue === 'lead' ? 'lead' : 'worker'
     }
     if (workspaceValue !== undefined) {
       // `-` (or an empty value) clears it, so new chats run in the bot's home folder again.

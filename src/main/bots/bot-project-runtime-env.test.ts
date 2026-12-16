@@ -5,7 +5,7 @@ import type {
   ProjectRuntimeContextStore,
   ResolveProjectRuntimeContextArgs
 } from '../runtime/project-context/project-runtime-context-resolver'
-import { resolveBotProjectRuntimeEnv } from './bot-project-runtime-env'
+import { resolveBotProjectRuntimeEnv, resolveBotSessionEnv } from './bot-project-runtime-env'
 
 const sampleProject: Project = {
   id: 'proj_bot',
@@ -121,5 +121,28 @@ describe('resolveBotProjectRuntimeEnv', () => {
         resolveSecrets
       })
     ).rejects.toThrow(/UNBOUND_SECRET/)
+  })
+})
+
+describe('resolveBotSessionEnv：共享记忆角色', () => {
+  const bot = (memoryRole?: 'lead' | 'worker') => ({
+    id: 'bot-1',
+    projectId: null as string | null,
+    projectSecretGrants: [] as string[],
+    skillProjects: [] as string[],
+    ...(memoryRole ? { memoryRole } : {})
+  })
+
+  it('lead 的会话拿到 lead 角色，未设置的角色读作 worker', async () => {
+    await expect(resolveBotSessionEnv(bot('lead'), undefined)).resolves.toMatchObject({
+      YARD_BOT_ROLE: 'lead'
+    })
+    await expect(resolveBotSessionEnv(bot(), undefined)).resolves.toMatchObject({
+      YARD_BOT_ROLE: 'worker'
+    })
+  })
+
+  it('不是 bot 的会话不注入角色', async () => {
+    await expect(resolveBotSessionEnv(null, undefined)).resolves.toEqual({})
   })
 })

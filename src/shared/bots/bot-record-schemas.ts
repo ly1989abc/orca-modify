@@ -236,6 +236,9 @@ export const BotSchema = lazyZodSchema(() =>
     /** Optional working directory for the bot's chats (absolute path on the host). Absent keeps the
      *  bot's home folder as the chat cwd. Older hosts drop it. */
     workspace: z.string().trim().min(1).max(4096).optional().catch(undefined),
+    /** Shared-memory role in its workspace: the lead keeps MEMORY.md, workers only add fact files.
+     *  Absent reads as worker. Older hosts drop it. */
+    memoryRole: z.enum(['lead', 'worker']).optional().catch(undefined),
     /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.
      *  Absent or malformed reads as none — never ambient inheritance. */
     projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),

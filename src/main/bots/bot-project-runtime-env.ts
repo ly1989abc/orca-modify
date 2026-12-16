@@ -75,18 +75,20 @@ export function getBotProjectDisabledSkills(
 
 /** Resolves a bot session's project envVars. Never seals owner secrets into long-lived bot processes. */
 export async function resolveBotSessionEnv(
-  bot: Pick<Bot, 'id' | 'projectId' | 'projectSecretGrants' | 'skillProjects'> | null,
+  bot: Pick<
+    Bot,
+    'id' | 'projectId' | 'projectSecretGrants' | 'skillProjects' | 'memoryRole'
+  > | null,
   store: BotProjectRuntimeEnvStore | undefined
 ): Promise<Record<string, string>> {
-  if (!bot?.projectId) {
+  if (!bot) {
     return {}
   }
-  const resolved = await resolveBotProjectRuntimeEnv({
-    bot,
-    store,
-    isOwnerTurn: false
-  })
-  return resolved.env
+  const resolved = bot.projectId
+    ? await resolveBotProjectRuntimeEnv({ bot, store, isOwnerTurn: false })
+    : { env: {} as Record<string, string> }
+  // Shared-memory role: hooks use it to keep MEMORY.md single-writer (the lead).
+  return { ...resolved.env, YARD_BOT_ROLE: bot.memoryRole ?? 'worker' }
 }
 
 /** Resolves a Bot's Project envVars and granted secrets. Fails closed if an owner-turn granted secret is unbound or fails resolution. */

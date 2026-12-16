@@ -218,6 +218,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     launch,
     projectId,
     workspace,
+    memoryRole,
     removeMember,
     removeMembers,
     addMembers,
@@ -240,6 +241,12 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     delete next.workspace
   } else if (workspace !== undefined) {
     next.workspace = workspace
+  }
+  // A null role reads as worker again.
+  if (memoryRole === null) {
+    delete next.memoryRole
+  } else if (memoryRole !== undefined) {
+    next.memoryRole = memoryRole
   }
   if (
     bot.generatedOverMascot &&

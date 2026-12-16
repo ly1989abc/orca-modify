@@ -30,6 +30,7 @@ export function newBotRecord(
     ...(input.avatarOutfit ? { avatarOutfit: input.avatarOutfit } : {}),
     ...(input.projectId ? { projectId: input.projectId } : {}),
     ...(input.workspace ? { workspace: input.workspace } : {}),
+    ...(input.memoryRole ? { memoryRole: input.memoryRole } : {}),
     paused: false,
     notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
     members: [],
