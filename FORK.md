@@ -87,3 +87,9 @@ pnpm run build:win                            # typecheck + 打包 + electron-bu
 
 PreToolUse 钩子：worker 会话（Orca 注入 `YARD_BOT_ROLE=worker`）对 `MEMORY.md` 的 Write/Edit 直接拒绝；
 TL 不设该变量或设 `lead`。当前先用 SOUL 约定，出现误写再上钩子。
+
+## 安装与升级（覆盖更新，不卸载）
+
+- **升级一律覆盖安装**：先退出运行中的 Yard（`Stop-Process Yard`），再静默运行新安装包（`yard-windows-setup.exe /S`）；**不要走「卸载再装」**，卸载会清掉快捷方式与文件关联。
+- 安装包在 `afterPack` 阶段**主动删除 `resources/app-update.yml`**：electron-updater 没有配置文件就不会去拉 `stablyai/orca` 的官方版本。官方 Orca（`Programs\orca`）那边的同一文件也已手动删除并保持删除。
+- 因此升级节奏完全由我们自己控制：拉上游 → 合入 `fork/stable` → 重新打包 → 覆盖安装。

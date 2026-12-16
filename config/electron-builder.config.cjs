@@ -604,6 +604,8 @@ module.exports = {
     if (!existsSync(resourcesDir)) {
       throw new Error(`Missing packaged resources directory: ${resourcesDir}`)
     }
+    // Fork: never ship the upstream updater config, or electron-updater pulls stablyai/orca over Yard.
+    rmSync(join(resourcesDir, 'app-update.yml'), { force: true })
     // FpmTarget replaces this with deb/rpm while building those artifacts from the shared app tree.
     if (context.electronPlatformName === 'linux') {
       writeFileSync(join(resourcesDir, 'package-type'), 'AppImage')
