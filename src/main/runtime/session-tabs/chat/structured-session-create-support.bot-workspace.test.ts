@@ -2,7 +2,12 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { resolveBotWorkspaceDirectory } from '../../../bots/bot-workspace-directory'
+import type { Project } from '../../../../shared/project/project-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import {
+  projectOfLaunchDirectory,
+  resolveBotWorkspaceDirectory
+} from '../../../bots/bot-workspace-directory'
 
 describe('bot workspace directory', () => {
   const roots: string[] = []
@@ -77,5 +82,43 @@ describe('boundProjectRepoPath：绑定项目即默认工作区', async () => {
         []
       )
     ).toBeUndefined()
+  })
+})
+
+describe('projectOfLaunchDirectory：会话目录反查项目', () => {
+  const projects: readonly Pick<Project, 'id' | 'sourceRepoIds' | 'members'>[] = [
+    {
+      id: 'p1',
+      sourceRepoIds: ['r1'],
+      members: [{ id: 'm2', displayName: 'repo-b', kind: 'git', repoId: 'r2' }]
+    },
+    {
+      id: 'p2',
+      sourceRepoIds: [],
+      members: [{ id: 'm3', displayName: 'repo-c', kind: 'git', repoId: 'r3' }]
+    }
+  ]
+
+  it('目录落在项目仓库下（含仓库根本身）命中该项目，反斜杠/正斜杠混写也命中', () => {
+    const repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId'>[] = [
+      { id: 'r1', path: 'D:\\work\\repo-a', connectionId: null },
+      { id: 'r2', path: 'D:/work/repo-b', connectionId: null },
+      { id: 'r3', path: 'D:\\work\\repo-c', connectionId: null }
+    ]
+    expect(projectOfLaunchDirectory(projects, repos, 'D:\\work\\repo-a\\src')).toBe('p1')
+    expect(projectOfLaunchDirectory(projects, repos, 'D:/work/repo-a/src')).toBe('p1')
+    expect(projectOfLaunchDirectory(projects, repos, 'D:\\work\\repo-b')).toBe('p1')
+    expect(projectOfLaunchDirectory(projects, repos, 'D:\\work\\repo-c\\sub')).toBe('p2')
+  })
+
+  it('仓库同级前缀不命中（repo-a2 不是 repo-a 下），远端仓库不参与匹配', () => {
+    const repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId'>[] = [
+      { id: 'r1', path: 'D:\\work\\repo-a', connectionId: null },
+      { id: 'r3', path: 'D:\\work\\repo-c', connectionId: 'ssh-1' }
+    ]
+    expect(projectOfLaunchDirectory(projects, repos, 'D:\\work\\repo-a2\\sub')).toBeUndefined()
+    expect(projectOfLaunchDirectory(projects, repos, 'D:\\work\\repo-c\\sub')).toBeUndefined()
+    expect(projectOfLaunchDirectory(projects, repos, 'D:\\work\\elsewhere')).toBeUndefined()
+    expect(projectOfLaunchDirectory(projects, repos, '')).toBeUndefined()
   })
 })

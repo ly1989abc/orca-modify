@@ -46,47 +46,64 @@ pnpm run build:win                            # typecheck + 打包 + electron-bu
 
 ## 补丁清单
 
-| 功能         | 主要文件                                                                                                                                                                                              | 说明                                                                              |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| bot 工作区   | `src/shared/bots/bot-record-schemas.ts`、`src/shared/rpc-contract/bots-lifecycle-params.ts`、`src/shared/rpc-contract/bots-params.ts`、`src/main/bots/bot-new-record.ts`、`src/main/bots/bot-home.ts` | 记录字段 `workspace?: string`（绝对路径），`null` 清除                            |
-| 工作区生效   | `src/main/runtime/session-tabs/chat/structured-session-create-support.ts`                                                                                                                             | 新 chat 的 `hostLaunchDirectory` 优先取 bot.workspace；非法/不存在时回退 bot home |
-| 人格文件位置 | `src/main/bots/bot-preamble.ts`、`bot-session-instructions.ts`、`bot-structured-session-wiring.ts`                                                                                                    | SOUL/MEMORY 始终从 bot home 读，不随 cwd 漂移                                     |
-| bot 自有工具 | `src/main/mcp-servers/session-mcp-launch.ts`、`bot-structured-session-wiring.ts`                                                                                                                      | `.orca/bot-tools.json` 从 bot home 读，`keepFor.cwd` 仍用会话 cwd                 |
-| 自动化       | `src/main/automations/bot-run-target.ts`                                                                                                                                                              | 自动化 precheck 的 `cwd` 跟随 workspace                                           |
+| 功能             | 主要文件                                                                                                                                                                                                                                                                                                                                                                                       | 说明                                                                                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| bot 工作区       | `src/shared/bots/bot-record-schemas.ts`、`src/shared/rpc-contract/bots-lifecycle-params.ts`、`src/shared/rpc-contract/bots-params.ts`、`src/main/bots/bot-new-record.ts`、`src/main/bots/bot-home.ts`                                                                                                                                                                                          | 记录字段 `workspace?: string`（绝对路径），`null` 清除                                                                            |
+| 工作区生效       | `src/main/runtime/session-tabs/chat/structured-session-create-support.ts`                                                                                                                                                                                                                                                                                                                      | 新 chat 的 `hostLaunchDirectory` 优先取 bot.workspace；非法/不存在时回退 bot home                                                 |
+| 人格文件位置     | `src/main/bots/bot-preamble.ts`、`bot-session-instructions.ts`、`bot-structured-session-wiring.ts`                                                                                                                                                                                                                                                                                             | SOUL/MEMORY 始终从 bot home 读，不随 cwd 漂移                                                                                     |
+| bot 自有工具     | `src/main/mcp-servers/session-mcp-launch.ts`、`bot-structured-session-wiring.ts`                                                                                                                                                                                                                                                                                                               | `.orca/bot-tools.json` 从 bot home 读，`keepFor.cwd` 仍用会话 cwd                                                                 |
+| 自动化           | `src/main/automations/bot-run-target.ts`                                                                                                                                                                                                                                                                                                                                                       | 自动化 precheck 的 `cwd` 跟随 workspace                                                                                           |
+| 共享记忆三级角色 | `bot-record-schemas.ts`、`bots-lifecycle-params.ts`、`bots-params.ts`、`bot-new-record.ts`、`bot-home.ts`（降级 + bot.json 镜像）、`bot-project-runtime-env.ts`（YARD_BOT_ROLE）、`bot-workspace-directory.ts`（projectOfLaunchDirectory）、`bot-project-memory.ts`（yard-memory 注入）、`rpc/methods/bots-update.ts`、`cli/bots/bot-set.ts`、`cli/specs/bot.ts`、`BotProjectBindingGroup.tsx` | `memoryRole` root/lead/worker + `hostProjects`；角色按 hostProjects×会话目录判定；项目记忆 `<userData>/yard-memory` 注入 preamble |
 
 **已知限制**：孤儿会话清扫（`bot-finished-chat-eligibility.ts`）用 `isLocalBotHomeDirectory(record.launchDirectory)` 判断「属于 bot 的聊天」，工作区模式下该判断会失效，删除 bot 后其旧 chat 可能不被回收（只泄漏记录，不误删）。
 
-## 共享记忆（多 bot 同一 workspace）
+## 共享记忆（三级角色 + 三层记忆）
 
-同一个 workspace（项目目录）下可以有多个 bot，它们共用 Claude Code 的项目记忆
-（`~/.claude/projects/<cwd 编码>/memory/`）。写权限按角色拆开：
+### 记忆三层
 
-| 角色                                      | 允许写                                                                       | 禁止                  |
-| ----------------------------------------- | ---------------------------------------------------------------------------- | --------------------- |
-| **TL（主持人，每个 workspace 最多一个）** | `MEMORY.md` 索引；可整理、去重、合并各 bot 的事实文件                        | —                     |
-| **Worker（其余 bot）**                    | 只写**自己的**事实文件 `memory/<bot名>-<topic>.md`，且只新建、不改别人的文件 | 不改 `MEMORY.md` 索引 |
+| 层                                  | 位置                                                                                     | 谁写                                         |
+| ----------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------- |
+| **项目记忆**（跨 bot、跨机器共享）  | `<userData>/yard-memory/<projectId>/MEMORY.md`（索引）+ `<bot名>-<topic>.md`（事实文件） | 索引仅该项目 TL（或 root）；事实文件各自新建 |
+| **CC 自动记忆**（Claude Code 原生） | `~/.claude/projects/<cwd 编码>/memory/`                                                  | 机器本地草稿，谁都能写，不作共享事实源       |
+| **bot 记忆**（bot 自身 MEMORY.md）  | bot home（`~/.orca/bots/<folder>/MEMORY.md`）                                            | 仅 root；lead/worker 不碰                    |
 
-### 为什么这样拆
+项目记忆不放 git，不在任何仓库里；写入靠 agent 自己的文件工具按上述路径操作，
+终端不提供代码通道（会话 preamble 会注入「Project memory」一节，含绝对路径与写入规则）。
 
-- 索引是唯一被多方并发写的东西，收成单写者就没有覆盖问题；
-- 事实文件按 `<bot名>-<topic>.md` 命名，天然不撞名；
-- TL 定期扫描 `memory/*.md`，把新条目并进 `MEMORY.md`（去重、排序、必要时合并成规范 topic 文件）。
+### 角色三级（`memoryRole`）
+
+- **root**（全局 TL，全机唯一）：维护所有项目的记忆索引 + 自己的 MEMORY.md；
+  把某 bot 提为 root 时，其他 root 自动降为 lead（保留其 hostProjects）。
+- **lead**（项目 TL，单项目唯一）：维护 `hostProjects` 列出的项目索引；
+  把 bot 提为 lead 时，其认领的项目会从其他 lead 的 hostProjects 摘除（其余项目保留，
+  失去全部项目的降为 worker）。root 隐含所有项目的 lead 权限，不必列 hostProjects。
+- **worker**（缺省）：索引只读，只新建自己的事实文件并回执 TL。
+
+会话角色注入 `YARD_BOT_ROLE`：root 恒为 `root`；否则 chat 目录落在 bot `hostProjects`
+某项目的仓库路径下为 `lead`，其余为 `worker`。CLI 配置：
+
+```bash
+orca bot set --bot <名> --memory-role root|lead|worker|-   # - 清除（读作 worker）
+orca bot set --bot <名> --host-project <projectId>         # 追加，可重复
+orca bot set --bot <名> --host-project-clear              # 清空（可与追加同用，先清后加）
+```
 
 ### worker 的流程
 
-1. 干活过程中判断「这条值得长期记」→ 新建 `memory/<bot名>-<topic>.md`（一条事实一个文件，带日期）；
-2. 结束前给 TL 发回执（`worker_done` 的 body 或 `orca orchestration send --to bot:<TL> --type handoff`），列出新增文件名；
+1. 干活过程中判断「这条值得长期记」→ 在项目记忆目录新建 `<bot名>-<topic>.md`（一条事实一个文件，带日期）；
+2. 结束前给 TL 发回执（`worker_done` 的 body 或 `orca orchestration send --to bot:<TL> --type handoff`），列出新增文件名。
 
 ### TL 的流程
 
-1. 收到回执 → 读对应事实文件 → 去重（`MEMORY.md` 已有同义条目不重复）→ 写进索引；
-2. 回执给 worker：「已收录 / 已存在 / 拒收（理由）」；
-3. 索引保持一行一条 + 钩子，内容仍留在事实文件里。
+1. 收到回执 → 读对应事实文件 → 去重（索引已有同义条目不重复）→ 写进该项目索引（一行一条 + 钩子词）；
+2. 回执给 worker：「已收录 / 已存在 / 拒收（理由）」。
+
+SOUL 模板（root/lead/worker 三个片段 + hooks 兜底约定）见仓库根 `YARD-TEMPLATES.md`。
 
 ### 硬约束（可选，后续实现）
 
-PreToolUse 钩子：worker 会话（Orca 注入 `YARD_BOT_ROLE=worker`）对 `MEMORY.md` 的 Write/Edit 直接拒绝；
-TL 不设该变量或设 `lead`。当前先用 SOUL 约定，出现误写再上钩子。
+PreToolUse 钩子：按 `YARD_BOT_ROLE` 拦 worker 写各项目 MEMORY.md（见 `YARD-TEMPLATES.md` 第 4 节）。
+当前先用 SOUL 约定，出现误写再上钩子。
 
 ## 安装与升级（覆盖更新，不卸载）
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
+import type { Repo } from '../../shared/repository/repo-types'
 import { ProjectSecretResolver } from '../credentials/project-secrets/project-secret-resolver'
 import type {
   ProjectRuntimeContextStore,
@@ -125,23 +126,68 @@ describe('resolveBotProjectRuntimeEnv', () => {
 })
 
 describe('resolveBotSessionEnv：共享记忆角色', () => {
-  const bot = (memoryRole?: 'lead' | 'worker') => ({
+  const bot = (overrides: {
+    memoryRole?: 'root' | 'lead' | 'worker'
+    hostProjects?: string[]
+  }) => ({
     id: 'bot-1',
     projectSecretGrants: [] as string[],
     skillProjects: [] as string[],
-    ...(memoryRole ? { memoryRole } : {})
+    ...(overrides.memoryRole ? { memoryRole: overrides.memoryRole } : {}),
+    ...(overrides.hostProjects ? { hostProjects: overrides.hostProjects } : {})
   })
 
-  it('lead 的会话拿到 lead 角色，未设置的角色读作 worker', async () => {
-    await expect(resolveBotSessionEnv(bot('lead'), undefined)).resolves.toMatchObject({
+  const roleStore = (repoPath: string): ProjectRuntimeContextStore => ({
+    getRepo: (repoId) =>
+      repoId === 'repo-api'
+        ? ({ id: 'repo-api', path: repoPath, connectionId: null } as unknown as Repo)
+        : undefined,
+    getProjects: () => [sampleProject],
+    getProjectHostSetups: () => []
+  })
+
+  it('root 注入 root；未设置角色读作 worker；不是 bot 的会话不注入', async () => {
+    await expect(
+      resolveBotSessionEnv(bot({ memoryRole: 'root' }), undefined)
+    ).resolves.toMatchObject({
+      YARD_BOT_ROLE: 'root'
+    })
+    await expect(resolveBotSessionEnv(bot({}), undefined)).resolves.toMatchObject({
+      YARD_BOT_ROLE: 'worker'
+    })
+    await expect(resolveBotSessionEnv(null, undefined)).resolves.toEqual({})
+  })
+
+  it('lead 在其 hostProjects 项目的仓库里注入 lead，别的目录读作 worker', async () => {
+    const store = roleStore('/work/api')
+    const lead = bot({ memoryRole: 'lead', hostProjects: ['proj_bot'] })
+    await expect(resolveBotSessionEnv(lead, store, '/work/api/src')).resolves.toMatchObject({
       YARD_BOT_ROLE: 'lead'
     })
-    await expect(resolveBotSessionEnv(bot(), undefined)).resolves.toMatchObject({
+    await expect(resolveBotSessionEnv(lead, store, '/work/elsewhere')).resolves.toMatchObject({
+      YARD_BOT_ROLE: 'worker'
+    })
+    await expect(resolveBotSessionEnv(lead, store)).resolves.toMatchObject({
       YARD_BOT_ROLE: 'worker'
     })
   })
 
-  it('不是 bot 的会话不注入角色', async () => {
-    await expect(resolveBotSessionEnv(null, undefined)).resolves.toEqual({})
+  it('lead 没认领该项目、或认领了别的不相干项目，都读作 worker', async () => {
+    const store = roleStore('/work/api')
+    const unclaimed = bot({ memoryRole: 'lead', hostProjects: ['proj_other'] })
+    await expect(resolveBotSessionEnv(unclaimed, store, '/work/api')).resolves.toMatchObject({
+      YARD_BOT_ROLE: 'worker'
+    })
+    const bareLead = bot({ memoryRole: 'lead' })
+    await expect(resolveBotSessionEnv(bareLead, store, '/work/api')).resolves.toMatchObject({
+      YARD_BOT_ROLE: 'worker'
+    })
+  })
+
+  it('root 不看目录，处处都是 root', async () => {
+    const store = roleStore('/work/api')
+    await expect(
+      resolveBotSessionEnv(bot({ memoryRole: 'root' }), store, '/work/elsewhere')
+    ).resolves.toMatchObject({ YARD_BOT_ROLE: 'root' })
   })
 })

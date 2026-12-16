@@ -66,8 +66,10 @@ export const BotCreate = lazyZodSchema(() =>
     projectId: z.string().min(1).max(256).optional(),
     /** Optional working directory for its chats (absolute path); absent keeps its home folder. */
     workspace: z.string().trim().min(1).max(4096).optional(),
-    /** Shared-memory role in its workspace; absent is worker. */
-    memoryRole: z.enum(['lead', 'worker']).optional(),
+    /** Shared-memory role: root leads every project, a lead its hostProjects, a worker none. */
+    memoryRole: z.enum(['root', 'lead', 'worker']).optional(),
+    /** Projects (ids) this bot leads the shared memory of; absent is none. */
+    hostProjects: z.array(z.string().min(1)).max(50).optional(),
     /** Workspaces the owner made it for: its first turn offers to take them over. */
     handOff: HandedWorkspaces.optional(),
     /** Made in Hand to bot: its first turn is the hand-over (`bots.takeOver`), sent once the workspace moved. */
@@ -190,7 +192,10 @@ export const BotUpdate = lazyZodSchema(() =>
         projectId: z.string().min(1).max(256).nullable().optional(),
         /** null clears it; new chats then run in the bot's home folder again. */
         workspace: z.string().trim().min(1).max(4096).nullable().optional(),
-        memoryRole: z.enum(['lead', 'worker']).nullable().optional(),
+        /** null clears it; the bot then reads as a worker. */
+        memoryRole: z.enum(['root', 'lead', 'worker']).nullable().optional(),
+        /** null clears it; the bot then leads no project. */
+        hostProjects: z.array(z.string().min(1)).max(50).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
         // Only the changed fields; the host merges them into the saved setting.
         lookAround: BotLookAroundSchema.omit({ since: true }).partial().optional(),

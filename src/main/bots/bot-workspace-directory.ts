@@ -4,6 +4,7 @@ import type { Bot } from '../../shared/bots/bot-record-schemas'
 import type { Project } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { isFloatingWorkspaceSelector } from '../../shared/workspace/identity/floating-workspace-worktree'
 import { isLocalBotHomeDirectory } from '../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 
@@ -97,4 +98,44 @@ export async function resolveBotLaunchDirectory(args: {
     return args.floatingPath()
   }
   return isLocalBotHomeDirectory(args.botHomeFolder) ? args.botHomeFolder : undefined
+}
+
+/** The repo ids whose local checkouts place a chat inside `project`. */
+function projectRepoIds(project: Pick<Project, 'sourceRepoIds' | 'members'>): string[] {
+  return [
+    ...(project.sourceRepoIds ?? []),
+    ...(project.members ?? [])
+      .map((member) => member?.repoId)
+      .filter((repoId): repoId is string => typeof repoId === 'string')
+  ]
+}
+
+/**
+ * The project a chat belongs to: the one whose local repository folders contain its
+ * `launchDirectory`. Drives the chat's shared-memory role and the project memory section.
+ */
+export function projectOfLaunchDirectory(
+  projects: readonly Pick<Project, 'id' | 'sourceRepoIds' | 'members'>[] | undefined,
+  repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId'>[] | undefined,
+  launchDirectory: string
+): string | undefined {
+  if (!launchDirectory) {
+    return undefined
+  }
+  const launch = normalizeRuntimePathForComparison(launchDirectory)
+  const byId = new Map((repos ?? []).map((repo) => [repo.id, repo]))
+  for (const project of projects ?? []) {
+    for (const repoId of projectRepoIds(project)) {
+      const repo = byId.get(repoId)
+      if (!repo || repo.connectionId || !repo.path) {
+        continue
+      }
+      const root = normalizeRuntimePathForComparison(repo.path)
+      // The repo folder itself or a folder inside it — not a sibling sharing its prefix (`repo-2`).
+      if (launch === root || launch.startsWith(`${root}/`)) {
+        return project.id
+      }
+    }
+  }
+  return undefined
 }

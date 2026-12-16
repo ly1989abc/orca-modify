@@ -219,6 +219,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     projectId,
     workspace,
     memoryRole,
+    hostProjects,
     removeMember,
     removeMembers,
     addMembers,
@@ -247,6 +248,12 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     delete next.memoryRole
   } else if (memoryRole !== undefined) {
     next.memoryRole = memoryRole
+  }
+  // A null (or emptied) list clears it, so the bot leads no project.
+  if (hostProjects === null || (hostProjects !== undefined && hostProjects.length === 0)) {
+    delete next.hostProjects
+  } else if (hostProjects !== undefined) {
+    next.hostProjects = hostProjects
   }
   if (
     bot.generatedOverMascot &&

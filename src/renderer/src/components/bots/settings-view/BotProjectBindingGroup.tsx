@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FolderKanban, FolderOpen, KeyRound } from 'lucide-react'
+import { Crown, FolderKanban, FolderOpen, KeyRound } from 'lucide-react'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { useAppStore } from '@/store'
@@ -96,18 +96,36 @@ export function BotProjectBindingGroup({
         }
       />
       <SettingsInsetRow
-        icon={<KeyRound />}
-        title={t('bots.settingsView.memoryLead', 'Workspace host')}
+        icon={<Crown />}
+        title={t('bots.settingsView.memoryRoot', '全局主持人（Global host）')}
         detail={t(
-          'bots.settingsView.memoryLeadDetail',
-          'One bot per workspace keeps MEMORY.md; the others only add their own fact files. Turning this on makes this bot the host and hands it over from any other.'
+          'bots.settingsView.memoryRootDetail',
+          '唯一的全局 TL：维护所有项目的共享记忆索引与自己的 MEMORY.md。打开后其他全局主持人降为项目主持人。'
         )}
         wrapDetail
         end={
           <Switch
             size="compact"
-            checked={bot.memoryRole === 'lead'}
-            aria-label={t('bots.settingsView.memoryLead', 'Workspace host')}
+            checked={bot.memoryRole === 'root'}
+            aria-label={t('bots.settingsView.memoryRoot', '全局主持人（Global host）')}
+            onCheckedChange={(checked) => void update({ memoryRole: checked ? 'root' : 'lead' })}
+          />
+        }
+      />
+      <SettingsInsetRow
+        icon={<KeyRound />}
+        title={t('bots.settingsView.memoryLead', '项目主持人（Project host）')}
+        detail={t(
+          'bots.settingsView.memoryLeadDetail',
+          '主持人维护所负责项目的共享记忆索引；负责哪些项目用 CLI 配置（orca bot set --bot <名称> --host-project <项目id>，可重复）。全局主持人天然负责所有项目。'
+        )}
+        wrapDetail
+        end={
+          <Switch
+            size="compact"
+            checked={bot.memoryRole === 'lead' || bot.memoryRole === 'root'}
+            disabled={bot.memoryRole === 'root'}
+            aria-label={t('bots.settingsView.memoryLead', '项目主持人（Project host）')}
             onCheckedChange={(checked) => void update({ memoryRole: checked ? 'lead' : 'worker' })}
           />
         }

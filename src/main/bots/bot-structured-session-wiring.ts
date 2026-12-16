@@ -41,10 +41,8 @@ import {
   resolveBotSessionEnv,
   type BotProjectRuntimeEnvStore
 } from './bot-project-runtime-env'
-import {
-  appendBotBoundProjectInstructions,
-  getBotMcpWorkspaceKey
-} from './bot-project-session-context'
+import { appendBotProjectInstructions } from './bot-project-memory'
+import { getBotMcpWorkspaceKey } from './bot-project-session-context'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
@@ -206,9 +204,10 @@ export function botStructuredSessionWiring(deps: {
         undefined,
         bot ? botHomeFolder(bot) : undefined
       )
-      return appendBotBoundProjectInstructions(base, bot, deps.store())
+      return appendBotProjectInstructions(base, bot, deps.store(), launchDirectory)
     },
-    resolveSessionEnv: (record) => resolveBotSessionEnv(botOfRecord(record), deps.store()),
+    resolveSessionEnv: (record) =>
+      resolveBotSessionEnv(botOfRecord(record), deps.store(), record.launchDirectory),
     // The agent turned its roots down after launch: its next turn gets the list.
     reportSessionLinkedSkills: (sessionId, linkedSkills) => {
       // Later links reach it as a list with paths; an empty folder left it nothing to resend.

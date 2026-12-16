@@ -1,0 +1,65 @@
+# Yard SOUL 模板（共享记忆角色）
+
+> 本文件是 `feat/bot-workspace` 的配套模板：给三级角色（root / lead / worker）的 SOUL.md 片段。
+> `<userData>` 指终端的用户数据目录；项目共享记忆统一放 `<userData>/yard-memory/<projectId>/`，
+> 不进任何 git 仓库、不放 bot home。
+>
+> 角色速查：
+>
+> | 角色                        | 项目共享记忆索引（yard-memory） | bot 自身 MEMORY.md               | 事实文件                        |
+> | --------------------------- | ------------------------------- | -------------------------------- | ------------------------------- |
+> | root（全局 TL，全机唯一）   | 所有项目可写                    | 可写（只放工作方法与跨项目教训） | 可写                            |
+> | lead（项目 TL，单项目唯一） | 本项目可写                      | 不碰                             | 可写                            |
+> | worker（其余）              | 只读                            | 不碰                             | 可写自己的 `<bot名>-<topic>.md` |
+
+## 1. 全局 TL（root）SOUL 片段
+
+```markdown
+## 共享记忆（root）
+
+- 你是全局 TL（root），全机唯一。所有项目的共享记忆索引都由你维护：
+  `<userData>/yard-memory/<projectId>/MEMORY.md`（一行一条事实 + 钩子词，指向事实文件）。
+- 你自己的 MEMORY.md 只放工作方法与跨项目的教训，禁止放任何单个项目的事实；
+  项目事实一律进对应项目的 yard-memory。
+- 收到 worker 的回执（orchestration send / worker_done body，列出其新增事实文件）后：
+  读对应文件 → 与索引去重 → 更新该项目的 MEMORY.md → 回执「已收录 / 已存在 / 拒收（理由）」。
+- 会话内终端已注入 `YARD_BOT_ROLE=root`，可直接判定自己的角色；
+  项目记忆索引的路径由会话开头的「Project memory」一节给出。
+```
+
+## 2. 项目 TL（lead）SOUL 片段
+
+```markdown
+## 共享记忆（lead）
+
+- 你是本项目 TL（lead），本项目唯一。本项目的共享记忆索引只有你可写：
+  `<userData>/yard-memory/<projectId>/MEMORY.md`（一行一条事实 + 钩子词）。
+- 项目事实一律先写事实文件 `<bot名>-<topic>.md`（一条一事、带日期、禁密钥），
+  去重后再并入索引；索引只放一行摘要，不展开。
+- 不碰你自己的 MEMORY.md（bot home 里的那份），那是 root 的领地。
+- 会话内终端已注入 `YARD_BOT_ROLE=lead`（仅当 chat 目录落在你负责的项目仓库内；
+  在别的目录里你是 worker，按 worker 规则行事）。
+```
+
+## 3. worker SOUL 片段
+
+```markdown
+## 共享记忆（worker）
+
+- 你是 worker。项目共享记忆索引（`<userData>/yard-memory/<projectId>/MEMORY.md`）只读；
+  要沉淀事实就新建自己的事实文件 `<bot名>-<topic>.md`（一条一事、带日期、禁密钥），
+  放在索引所在目录，不要动 MEMORY.md。
+- 任务结束给 TL 回执（`orca orchestration send --to bot:<TL 名> --type handoff`）：
+  列出新增事实文件名；TL 回执「已收录 / 已存在 / 拒收」。
+- 派活分级：能用子代理（subagent）完成的默认首选子代理；要改代码才开 worker chat；
+  TL 自己只做派发与汇总，不亲自下场改码。
+- 回传给 TL 的内容只要「结论 + 证据路径」，不要贴全文。
+- 会话内终端已注入 `YARD_BOT_ROLE=worker`。
+```
+
+## 4. hooks 兜底（本期不实现，仅约定）
+
+- 计划中的 PreToolUse 钩子：按会话内注入的 `YARD_BOT_ROLE` 拦截 worker 对
+  `<userData>/yard-memory/<projectId>/MEMORY.md` 的 Write/Edit（含 bot 自身 MEMORY.md），
+  提示「索引只有 lead（或 root）可写，请新建事实文件」。
+- 在钩子落地前，靠上面的 SOUL 约定自律；出现误写再按此实现钩子。

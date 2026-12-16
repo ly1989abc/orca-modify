@@ -31,6 +31,7 @@ export function newBotRecord(
     ...(input.projectId ? { projectId: input.projectId } : {}),
     ...(input.workspace ? { workspace: input.workspace } : {}),
     ...(input.memoryRole ? { memoryRole: input.memoryRole } : {}),
+    ...(input.hostProjects?.length ? { hostProjects: input.hostProjects } : {}),
     paused: false,
     notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
     members: [],

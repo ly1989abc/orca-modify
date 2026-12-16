@@ -1,10 +1,12 @@
 import type { Bot } from '../../shared/bot-types'
-import { getRequiredStringFlag } from '../arguments/flags'
+import { getRepeatedStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { applyBotAgentSetupEdit, getBotAgentSetupEdit } from '../automations/automation-bot-create'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callBots, findBot } from './bot'
+
+const MEMORY_ROLES = ['root', 'lead', 'worker'] as const
 
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async ({ flags, client, json }) => {
@@ -16,10 +18,18 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       typeof workspaceFlag === 'string' ? workspaceFlag : workspaceFlag === true ? '' : undefined
     const roleFlag = flags.get('memory-role')
     const roleValue = typeof roleFlag === 'string' ? roleFlag : roleFlag === true ? '' : undefined
-    if (edit?.kind !== 'set' && workspaceFlag === undefined && roleValue === undefined) {
+    const hostProjectValues = getRepeatedStringFlag(flags, 'host-project')
+    const clearHostProjects = flags.get('host-project-clear') === true
+    if (
+      edit?.kind !== 'set' &&
+      workspaceFlag === undefined &&
+      roleValue === undefined &&
+      hostProjectValues.length === 0 &&
+      !clearHostProjects
+    ) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Pass --model, --effort, --workspace, --memory-role or a combination.'
+        'Pass --model, --effort, --workspace, --memory-role, --host-project or a combination.'
       )
     }
 
@@ -27,7 +37,8 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
     const updates: {
       launch?: Bot['launch']
       workspace?: string | null
-      memoryRole?: 'lead' | 'worker' | null
+      memoryRole?: 'root' | 'lead' | 'worker' | null
+      hostProjects?: string[] | null
     } = {}
     if (edit?.kind === 'set') {
       const launch = applyBotAgentSetupEdit(bot, edit)?.launch
@@ -41,9 +52,28 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       updates.launch = launch
     }
     if (roleValue !== undefined) {
-      // `-` clears the role, so the bot reads as a worker again.
-      updates.memoryRole =
-        roleValue === '-' || roleValue === '' ? null : roleValue === 'lead' ? 'lead' : 'worker'
+      if (roleValue === '-' || roleValue === '') {
+        // `-` clears the role, so the bot reads as a worker again.
+        updates.memoryRole = null
+      } else if ((MEMORY_ROLES as readonly string[]).includes(roleValue)) {
+        updates.memoryRole = roleValue as (typeof MEMORY_ROLES)[number]
+      } else {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          '--memory-role takes root, lead, worker or - (clears it).'
+        )
+      }
+    }
+    if (hostProjectValues.length > 0 || clearHostProjects) {
+      // --host-project adds to the bot's hosted projects; --host-project-clear empties the list
+      // first, so passing both replaces it.
+      const next = clearHostProjects ? [] : [...(bot.hostProjects ?? [])]
+      for (const projectId of hostProjectValues) {
+        if (!next.includes(projectId)) {
+          next.push(projectId)
+        }
+      }
+      updates.hostProjects = next.length > 0 ? next : null
     }
     if (workspaceValue !== undefined) {
       // `-` (or an empty value) clears it, so new chats run in the bot's home folder again.
