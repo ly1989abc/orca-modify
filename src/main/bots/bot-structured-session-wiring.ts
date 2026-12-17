@@ -81,6 +81,8 @@ export function botStructuredSessionWiring(deps: {
   clientName?: (installationId: string) => string | null
   /** Moves saved values an older Orca left behind out of reach; a launch waits for it. */
   scrubToolSecrets?: (bot: Bot) => Promise<void>
+  /** The model-router gateway's env for a bot's sessions; absent injects nothing. */
+  routerEnv?: () => Promise<Record<string, string>>
 }): Required<
   Pick<
     StructuredAgentSessionRuntimeDeps,
@@ -206,8 +208,13 @@ export function botStructuredSessionWiring(deps: {
       )
       return appendBotProjectInstructions(base, bot, deps.store(), launchDirectory)
     },
-    resolveSessionEnv: (record) =>
-      resolveBotSessionEnv(botOfRecord(record), deps.store(), record.launchDirectory),
+    resolveSessionEnv: async (record) => {
+      const bot = botOfRecord(record)
+      // Only a bot's session env carries the router here; every session's base
+      // env already picked it up through resolveHostAgentBaseEnvironment.
+      const routerEnv = bot && deps.routerEnv ? await deps.routerEnv() : undefined
+      return resolveBotSessionEnv(bot, deps.store(), record.launchDirectory, routerEnv)
+    },
     // The agent turned its roots down after launch: its next turn gets the list.
     reportSessionLinkedSkills: (sessionId, linkedSkills) => {
       // Later links reach it as a list with paths; an empty folder left it nothing to resend.

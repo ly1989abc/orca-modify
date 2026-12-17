@@ -54,6 +54,7 @@ import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentWorkspaceTrustSetting } from './behavior/AgentWorkspaceTrustSetting'
+import { RouterGatewayStatusRow } from './behavior/RouterGatewayStatusRow'
 
 type AgentSettingProps = {
   settings: GlobalSettings
@@ -140,6 +141,7 @@ export function AgentsPane({
         {!isPairedWebClientWindow() ? (
           <AgentAwakeSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
+        {!isPairedWebClientWindow() ? <RouterGatewayStatusRow /> : null}
       </SettingsGroup>
       <AgentCacheTimerSection settings={settings} updateSettings={updateSettings} />
     </div>

@@ -8,6 +8,7 @@ import { mergeBotEffectiveSkillRepoIds } from '../bots/bot-project-runtime-env'
 import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/bot-chat-reads'
 import { noteBotHomePermissionPicked } from '../bots/bot-home-permission-sync'
+import { routerSessionEnv } from '../router-gateway/router-gateway-wiring'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
@@ -68,7 +69,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
         pairedBotRosters: this.pairedBotRosters.read,
         clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
-        scrubToolSecrets: (bot) => this.scrubBotToolSecrets(bot)
+        scrubToolSecrets: (bot) => this.scrubBotToolSecrets(bot),
+        routerEnv: () => routerSessionEnv(this.store?.getSettings?.().routerGatewayUrl)
       }),
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),

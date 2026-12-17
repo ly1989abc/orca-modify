@@ -125,6 +125,42 @@ describe('resolveBotProjectRuntimeEnv', () => {
   })
 })
 
+describe('resolveBotSessionEnv：模型路由台', () => {
+  const bot = () => ({
+    id: 'bot-1',
+    projectSecretGrants: [] as string[],
+    skillProjects: [] as string[]
+  })
+
+  it('带 routerEnv 时 bot 会话注入 ANTHROPIC_BASE_URL', async () => {
+    await expect(
+      resolveBotSessionEnv(bot(), undefined, undefined, {
+        ANTHROPIC_BASE_URL: 'http://127.0.0.1:19974'
+      })
+    ).resolves.toMatchObject({
+      ANTHROPIC_BASE_URL: 'http://127.0.0.1:19974',
+      YARD_BOT_ROLE: 'worker'
+    })
+  })
+
+  it('routerEnv 为空或未传时不注入路由台变量', async () => {
+    await expect(resolveBotSessionEnv(bot(), undefined, undefined, {})).resolves.not.toHaveProperty(
+      'ANTHROPIC_BASE_URL'
+    )
+    await expect(resolveBotSessionEnv(bot(), undefined, undefined)).resolves.not.toHaveProperty(
+      'ANTHROPIC_BASE_URL'
+    )
+  })
+
+  it('非 bot 会话（bot 为 null）不受 routerEnv 影响', async () => {
+    await expect(
+      resolveBotSessionEnv(null, undefined, undefined, {
+        ANTHROPIC_BASE_URL: 'http://127.0.0.1:19974'
+      })
+    ).resolves.toEqual({})
+  })
+})
+
 describe('resolveBotSessionEnv：共享记忆角色', () => {
   const bot = (overrides: {
     memoryRole?: 'root' | 'lead' | 'worker'

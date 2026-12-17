@@ -1,4 +1,5 @@
 import type { GlobalSettings } from './global-settings-types'
+import { DEFAULT_ROUTER_GATEWAY_URL } from './router-gateway-settings'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
 import { DEFAULT_LINK_OPENING_SETTINGS } from './default-link-opening-settings'
 import type { NotificationSettings } from '../notifications/notification-settings-types'
@@ -314,6 +315,7 @@ export function buildDefaultSettings(args: {
     commitMessageAi: getDefaultCommitMessageAiSettings(),
     sourceControlAi: getDefaultSourceControlAiSettings(),
     voice: args.voice,
-    voiceDictationModeDefaultedToAuto: true
+    voiceDictationModeDefaultedToAuto: true,
+    routerGatewayUrl: DEFAULT_ROUTER_GATEWAY_URL
   }
 }

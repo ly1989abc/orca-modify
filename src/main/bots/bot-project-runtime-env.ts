@@ -84,7 +84,9 @@ export async function resolveBotSessionEnv(
   > | null,
   store: BotProjectRuntimeEnvStore | undefined,
   /** The chat's folder, for its lead role: a bot leads the projects in its hostProjects. */
-  launchDirectory?: string
+  launchDirectory?: string,
+  /** The model-router gateway's env for this session; absent adds nothing. */
+  routerEnv?: Record<string, string>
 ): Promise<Record<string, string>> {
   if (!bot) {
     return {}
@@ -93,7 +95,11 @@ export async function resolveBotSessionEnv(
     ? await resolveBotProjectRuntimeEnv({ bot, store, isOwnerTurn: false })
     : { env: {} as Record<string, string> }
   // Shared-memory role: hooks use it to keep each project's index single-writer.
-  return { ...resolved.env, YARD_BOT_ROLE: botSessionMemoryRole(bot, store, launchDirectory) }
+  return {
+    ...resolved.env,
+    ...routerEnv,
+    YARD_BOT_ROLE: botSessionMemoryRole(bot, store, launchDirectory)
+  }
 }
 
 /** The chat's shared-memory role, given the project its folder belongs to: root everywhere, a lead

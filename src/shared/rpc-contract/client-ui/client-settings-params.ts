@@ -171,7 +171,9 @@ export const SettingsUpdate = lazyZodSchema(() =>
       workspaceCleanupPolicy: WorkspaceCleanupRulesParam.optional(),
       prAutoRefresh: z.enum(PR_AUTO_REFRESH_CADENCES).optional(),
       newTabMenuLayout: z.unknown().transform(normalizeNewTabMenuLayout).optional(),
-      floatingTerminalNewTabMenuLayout: z.unknown().transform(normalizeNewTabMenuLayout).optional()
+      floatingTerminalNewTabMenuLayout: z.unknown().transform(normalizeNewTabMenuLayout).optional(),
+      /** The router gateway new sessions route through; null keeps routing off. */
+      routerGatewayUrl: z.string().trim().max(2_048).nullable().optional()
     })
     .strict()
     .default({})

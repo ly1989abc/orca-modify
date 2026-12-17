@@ -160,6 +160,8 @@ export type RuntimeStore = {
     pausedAccounts?: GlobalSettings['pausedAccounts']
     automaticAccountSwitchHistory?: GlobalSettings['automaticAccountSwitchHistory']
     automaticAccountSwitchFloors?: GlobalSettings['automaticAccountSwitchFloors']
+    // Read by the bot session env wiring: which router gateway new sessions route through.
+    routerGatewayUrl?: GlobalSettings['routerGatewayUrl']
     managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']
     codexSessionSourceHome?: GlobalSettings['codexSessionSourceHome']
     deleteChatHistoryWithWorkspace?: GlobalSettings['deleteChatHistoryWithWorkspace']

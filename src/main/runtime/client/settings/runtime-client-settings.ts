@@ -134,6 +134,8 @@ export class RuntimeClientSettingsController {
       floatingTerminalNewTabMenuLayout: normalizeNewTabMenuLayout(
         settings.floatingTerminalNewTabMenuLayout
       ),
+      // The router gateway new sessions route through; undefined reads as the default, null opts out.
+      routerGatewayUrl: settings.routerGatewayUrl,
       ...(this.sharingServices?.artifacts() === false
         ? {}
         : {

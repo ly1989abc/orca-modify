@@ -16,6 +16,7 @@ import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
 import { keepSessionPicksOnBot } from '../../../../bots/bot-session-option-picks'
 import { assertTeamAllowsBots, botsBlockedByTeam } from '../../../../bots/bot-team-policy'
+import { routerGatewayStatus } from '../../../../router-gateway/router-gateway-wiring'
 import { withoutSendCheckedEffortPicks } from '../../../../native-chat/agent-session-wire/options/send-checked-effort-picks'
 import { isHostOwnPhone } from '../../callers/host-own-phone'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
@@ -113,6 +114,14 @@ export const CLIENT_UI_METHODS = [
       settings: runtime.getClientSettings(),
       ...(botsBlockedByTeam() ? { botsBlockedByTeam: true } : {})
     })
+  }),
+  defineMethod({
+    name: 'routerGateway.status',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: async (_params, { runtime }) =>
+      routerGatewayStatus(runtime.getClientSettings().routerGatewayUrl)
   }),
   defineMethod({
     name: 'settings.update',

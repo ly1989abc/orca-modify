@@ -21,3 +21,24 @@ it('names a Windows PATH saved as `path` the way chat launch lookups read it (#6
 
   expect(env).toEqual({ PATH: 'C:\\Users\\me\\scoop\\shims', USERPROFILE: 'C:\\Users\\me' })
 })
+
+it('router env overrides an inherited ANTHROPIC_BASE_URL so a down gateway cannot shadow the direct fallback', () => {
+  const env = structuredAgentBaseEnvironment({
+    shellEnv: { ANTHROPIC_BASE_URL: 'http://127.0.0.1:19974', HOME: '/home/me' },
+    policy: { inheritAll: true, names: [] },
+    routerEnv: { ANTHROPIC_BASE_URL: 'https://api.anthropic.com' }
+  })
+
+  expect(env.ANTHROPIC_BASE_URL).toBe('https://api.anthropic.com')
+  expect(env.HOME).toBe('/home/me')
+})
+
+it('an empty router env leaves the base untouched', () => {
+  const env = structuredAgentBaseEnvironment({
+    shellEnv: { ANTHROPIC_BASE_URL: 'http://127.0.0.1:19974' },
+    policy: { inheritAll: true, names: [] },
+    routerEnv: {}
+  })
+
+  expect(env.ANTHROPIC_BASE_URL).toBe('http://127.0.0.1:19974')
+})

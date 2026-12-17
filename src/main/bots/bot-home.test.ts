@@ -168,6 +168,22 @@ describe('bot folder names', () => {
     )
   })
 
+  it.each(['yard', 'Yard'])('moves the %s profile to ~/.yard/bots', (profile) => {
+    const appData = join('home', 'me', 'AppData', 'Roaming')
+    const home = join('home', 'me')
+    expect(botsRootFolder({ userData: join(appData, profile), appData, home })).toBe(
+      join('home', 'me', '.yard', 'bots')
+    )
+  })
+
+  it('keeps the yard profile out of ~/.orca', () => {
+    const appData = join('home', 'me', 'AppData', 'Roaming')
+    const home = join('home', 'me')
+    expect(botsRootFolder({ userData: join(appData, 'yard'), appData, home })).not.toBe(
+      join('home', 'me', '.orca', 'bots')
+    )
+  })
+
   it.each([
     ['orcad under XDG_DATA_HOME', join('home', 'me', '.local', 'share', 'Orca')],
     ['a shared-home server', join('home', 'me', '.orca-0a1b2c3d')]

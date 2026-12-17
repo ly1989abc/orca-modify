@@ -15,6 +15,7 @@ import {
 } from '../../../pty/environment/windows-path-segment-merge'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
+import { routerSessionEnv } from '../../../router-gateway/router-gateway-wiring'
 import { stripInheritedAgentSessionEnv } from '../../../../shared/agent-launch/startup/parent-agent-session-env'
 import {
   nativeChatShellEnvironmentPolicy,
@@ -53,13 +54,15 @@ function pickShellVariables(
 /**
  * The env every structured chat child starts from, before its provider pins an account.
  * Inheriting everything is the login-shell snapshot as-is; otherwise Orca's own env plus
- * the baseline and listed shell variables.
+ * the baseline and listed shell variables. `routerEnv` (the model-router gateway's pick)
+ * overrides the inherited values; the user's per-agent overlay still wins over both.
  */
 export function structuredAgentBaseEnvironment(input: {
   shellEnv: NodeJS.ProcessEnv
   policy: NativeChatShellEnvironmentPolicy
   processEnv?: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
+  routerEnv?: Record<string, string>
 }): Record<string, string> {
   const platform = input.platform ?? process.platform
   const base = input.policy.inheritAll
@@ -77,7 +80,7 @@ export function structuredAgentBaseEnvironment(input: {
   }
   // The user's per-agent overlay, applied later, owns any deliberate session values.
   stripInheritedAgentSessionEnv(base, { platform })
-  return base
+  return { ...base, ...input.routerEnv }
 }
 
 // Share one capture across launch bursts while discovering newly installed CLIs without restart.
@@ -184,12 +187,13 @@ export async function captureHostShellEnvironment<T>(
 export async function resolveHostAgentBaseEnvironment(
   settings: Pick<
     GlobalSettings,
-    'nativeChatInheritShellEnvironment' | 'nativeChatShellEnvironmentVariables'
+    'nativeChatInheritShellEnvironment' | 'nativeChatShellEnvironmentVariables' | 'routerGatewayUrl'
   >
 ): Promise<Record<string, string>> {
   return structuredAgentBaseEnvironment({
     shellEnv: await hostShellEnvironment(),
-    policy: nativeChatShellEnvironmentPolicy(settings)
+    policy: nativeChatShellEnvironmentPolicy(settings),
+    routerEnv: await routerSessionEnv(settings.routerGatewayUrl)
   })
 }
 
