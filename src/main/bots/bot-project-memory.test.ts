@@ -19,7 +19,7 @@ describe('appendProjectMemoryInstructions：项目记忆注入', () => {
   it('命中项目且索引存在：末尾追加 Project memory 节，含目录与 worker 收尾行', async () => {
     const userData = await mkdtemp(join(tmpdir(), 'yard-memory-'))
     roots.push(userData)
-    await mkdir(join(userData, 'yard-memory', 'p1'), { recursive: true })
+    await mkdir(join(userData, 'p1'), { recursive: true })
     await writeFile(join(userData, 'yard-memory', 'p1', 'MEMORY.md'), '- 2026-12-16 项目用 pnpm\n')
 
     const result = await appendProjectMemoryInstructions(
@@ -45,7 +45,7 @@ describe('appendProjectMemoryInstructions：项目记忆注入', () => {
   it('lead（或 root）拿到的是维护索引的收尾行，不是 worker 行', async () => {
     const userData = await mkdtemp(join(tmpdir(), 'yard-memory-'))
     roots.push(userData)
-    await mkdir(join(userData, 'yard-memory', 'p1'), { recursive: true })
+    await mkdir(join(userData, 'p1'), { recursive: true })
     await writeFile(join(userData, 'yard-memory', 'p1', 'MEMORY.md'), '- 一条\n')
 
     const lead = await appendProjectMemoryInstructions(
@@ -98,7 +98,7 @@ describe('appendProjectMemoryInstructions：项目记忆注入', () => {
     ).toBe('BASE')
 
     // 索引是空的，跟没有一样。
-    await mkdir(join(userData, 'yard-memory', 'p1'), { recursive: true })
+    await mkdir(join(userData, 'p1'), { recursive: true })
     await writeFile(join(userData, 'yard-memory', 'p1', 'MEMORY.md'), '  \n')
     expect(
       await appendProjectMemoryInstructions(
@@ -115,7 +115,7 @@ describe('appendProjectMemoryInstructions：项目记忆注入', () => {
   it('没有 preamble 或不是 bot 的会话：不追加', async () => {
     const userData = await mkdtemp(join(tmpdir(), 'yard-memory-'))
     roots.push(userData)
-    await mkdir(join(userData, 'yard-memory', 'p1'), { recursive: true })
+    await mkdir(join(userData, 'p1'), { recursive: true })
     await writeFile(join(userData, 'yard-memory', 'p1', 'MEMORY.md'), '- 一条\n')
 
     expect(

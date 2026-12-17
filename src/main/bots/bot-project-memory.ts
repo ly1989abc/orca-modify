@@ -1,21 +1,26 @@
 // A project's shared memory on this host: the index its lead keeps, read into every chat that runs
-// in the project. Lives under <userData>/yard-memory, in no repo and no bot home.
+// in the project. Lives under ~/.yard/memory (or YARD_MEMORY_ROOT), in no repo and no bot home.
 import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import type { Project } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
-import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { botMemoryRoleForProject, type BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 import { projectOfLaunchDirectory } from './bot-workspace-directory'
 import { appendBotBoundProjectInstructions } from './bot-project-session-context'
 
-/** <userData>/yard-memory/<projectId>: a project's shared memory. */
+/** Default root of shared project memory: ~/.yard/memory, short enough to type and outside every repo. */
+export function defaultProjectMemoryRoot(): string {
+  return process.env.YARD_MEMORY_ROOT || join(homedir(), '.yard', 'memory')
+}
+
+/** <memoryRoot>/<projectId>: a project's shared memory. */
 export function projectMemoryFolder(
   projectId: string,
-  userData: string = getCanonicalUserDataPath()
+  memoryRoot: string = defaultProjectMemoryRoot()
 ): string {
-  return join(userData, 'yard-memory', projectId)
+  return join(memoryRoot, projectId)
 }
 
 /**
@@ -50,7 +55,7 @@ export async function appendProjectMemoryInstructions(
   projects: readonly Pick<Project, 'id' | 'sourceRepoIds' | 'members'>[] | undefined,
   repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId'>[] | undefined,
   launchDirectory: string | undefined,
-  userData?: string
+  memoryRoot?: string
 ): Promise<string | null> {
   if (!base || !bot || !launchDirectory) {
     return base
@@ -59,7 +64,7 @@ export async function appendProjectMemoryInstructions(
   if (!projectId) {
     return base
   }
-  const folder = projectMemoryFolder(projectId, userData)
+  const folder = projectMemoryFolder(projectId, memoryRoot)
   let memory: string
   try {
     memory = await readFile(join(folder, 'MEMORY.md'), 'utf8')

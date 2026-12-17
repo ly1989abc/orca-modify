@@ -61,11 +61,11 @@ pnpm run build:win                            # typecheck + 打包 + electron-bu
 
 ### 记忆三层
 
-| 层                                  | 位置                                                                                     | 谁写                                         |
-| ----------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------- |
-| **项目记忆**（跨 bot、跨机器共享）  | `<userData>/yard-memory/<projectId>/MEMORY.md`（索引）+ `<bot名>-<topic>.md`（事实文件） | 索引仅该项目 TL（或 root）；事实文件各自新建 |
-| **CC 自动记忆**（Claude Code 原生） | `~/.claude/projects/<cwd 编码>/memory/`                                                  | 机器本地草稿，谁都能写，不作共享事实源       |
-| **bot 记忆**（bot 自身 MEMORY.md）  | bot home（`~/.orca/bots/<folder>/MEMORY.md`）                                            | 仅 root；lead/worker 不碰                    |
+| 层                                  | 位置                                                                             | 谁写                                         |
+| ----------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------- |
+| **项目记忆**（跨 bot、跨机器共享）  | `~/.yard/memory/<projectId>/MEMORY.md`（索引）+ `<bot名>-<topic>.md`（事实文件） | 索引仅该项目 TL（或 root）；事实文件各自新建 |
+| **CC 自动记忆**（Claude Code 原生） | `~/.claude/projects/<cwd 编码>/memory/`                                          | 机器本地草稿，谁都能写，不作共享事实源       |
+| **bot 记忆**（bot 自身 MEMORY.md）  | bot home（`~/.orca/bots/<folder>/MEMORY.md`）                                    | 仅 root；lead/worker 不碰                    |
 
 项目记忆不放 git，不在任何仓库里；写入靠 agent 自己的文件工具按上述路径操作，
 终端不提供代码通道（会话 preamble 会注入「Project memory」一节，含绝对路径与写入规则）。
