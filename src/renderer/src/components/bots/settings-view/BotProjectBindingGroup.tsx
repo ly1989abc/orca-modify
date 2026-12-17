@@ -12,6 +12,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { BotProjectMark } from '../BotProjectPicker'
@@ -73,6 +74,18 @@ export function BotProjectBindingGroup({
     void update({ projectSecretGrants: next })
   }
 
+  const hostProjectSet = new Set(bot.hostProjects ?? [])
+  const hostsEveryProject = bot.memoryRole === 'root'
+  const showsHostProjects = bot.memoryRole === 'lead' || hostsEveryProject
+
+  // Unticking the last project sends [], which the host reads as leading none.
+  const handleToggleHostProject = (projectId: string): void => {
+    const next = hostProjectSet.has(projectId)
+      ? (bot.hostProjects ?? []).filter((id) => id !== projectId)
+      : [...(bot.hostProjects ?? []), projectId]
+    void update({ hostProjects: next })
+  }
+
   return (
     <SettingsInsetGroup title={t('bots.settingsView.project', 'Project')}>
       <SettingsInsetRow
@@ -130,7 +143,7 @@ export function BotProjectBindingGroup({
         title={t('bots.settingsView.memoryLead', '项目主持人（Project host）')}
         detail={t(
           'bots.settingsView.memoryLeadDetail',
-          '主持人维护所负责项目的共享记忆索引；负责哪些项目用 CLI 配置（orca bot set --bot <名称> --host-project <项目id>，可重复）。全局主持人天然负责所有项目。'
+          '主持人维护所负责项目的共享记忆索引；在下方勾选负责的项目。全局主持人天然负责所有项目。'
         )}
         wrapDetail
         end={
@@ -143,6 +156,35 @@ export function BotProjectBindingGroup({
           />
         }
       />
+      {showsHostProjects
+        ? projects.map((project) => (
+            <SettingsInsetRow
+              key={project.id}
+              icon={<BotProjectMark project={project} />}
+              title={project.displayName}
+              end={
+                <Checkbox
+                  checked={hostProjectSet.has(project.id)}
+                  disabled={hostsEveryProject}
+                  aria-label={t('bots.settingsView.hostProjectToggle', '主持 {{name}}', {
+                    name: project.displayName
+                  })}
+                  onCheckedChange={() => handleToggleHostProject(project.id)}
+                />
+              }
+            />
+          ))
+        : null}
+      {showsHostProjects && projects.length === 0 ? (
+        <SettingsInsetRow
+          icon={<FolderKanban />}
+          muted
+          title={t(
+            'bots.settingsView.noHostProjects',
+            '还没有项目；先在左侧添加一个项目再回来勾选'
+          )}
+        />
+      ) : null}
       <SettingsInsetRow
         icon={<FolderOpen />}
         title={t('bots.settingsView.workspace', '工作区')}

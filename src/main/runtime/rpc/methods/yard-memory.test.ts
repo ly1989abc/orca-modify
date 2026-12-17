@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -41,11 +41,20 @@ describe('yardMemory RPC：主副本读写', () => {
   it('writeFact：建键目录并写事实文件；writeIndex 写 MEMORY.md', async () => {
     await writeYardMemoryFact('git:github.com/Org/Repo', 'Reviewer-build.md', '构建用 pnpm\n')
     expect(
-      await readFile(join(root, 'git', 'github.com', 'Org', 'Repo', 'Reviewer-build.md'), 'utf8')
+      await readFile(join(root, 'git%3Agithub.com%2FOrg%2FRepo', 'Reviewer-build.md'), 'utf8')
     ).toBe('构建用 pnpm\n')
 
     await writeYardMemoryIndex('local:p-2', '- 一条\n')
-    expect(await readFile(join(root, 'local', 'p-2', 'MEMORY.md'), 'utf8')).toBe('- 一条\n')
+    expect(await readFile(join(root, 'local%3Ap-2', 'MEMORY.md'), 'utf8')).toBe('- 一条\n')
+  })
+
+  it('read：旧拆层目录（冒号变目录层）里的索引兼容读', async () => {
+    await mkdir(join(root, 'git', 'github.com', 'Org', 'Repo'), { recursive: true })
+    await writeFile(
+      join(root, 'git', 'github.com', 'Org', 'Repo', 'MEMORY.md'),
+      '- 旧拆层目录的一条\n'
+    )
+    expect(await readYardMemoryIndex('git:github.com/Org/Repo')).toBe('- 旧拆层目录的一条\n')
   })
 
   it('方法：read/writeFact/writeIndex 按 registry 定义工作', async () => {
@@ -62,7 +71,7 @@ describe('yardMemory RPC：主副本读写', () => {
     )
     await writeIndex!.handler({ key: 'local:p-3', content: '- 索引\n' }, {} as never)
     expect(await readYardMemoryIndex('local:p-3')).toBe('- 索引\n')
-    expect(await readFile(join(root, 'local', 'p-3', 'Reviewer-build.md'), 'utf8')).toBe('一条\n')
+    expect(await readFile(join(root, 'local%3Ap-3', 'Reviewer-build.md'), 'utf8')).toBe('一条\n')
   })
 
   it('params 校验：穿越与非法字符的 key/file 被拒绝', () => {

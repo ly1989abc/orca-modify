@@ -173,11 +173,17 @@ describe('resolveBotSessionEnv：共享记忆角色', () => {
     ...(overrides.hostProjects ? { hostProjects: overrides.hostProjects } : {})
   })
 
-  const roleStore = (repoPath: string): ProjectRuntimeContextStore => ({
+  const roleStore = (repoPath: string, remoteRepoPath?: string): ProjectRuntimeContextStore => ({
     getRepo: (repoId) =>
       repoId === 'repo-api'
         ? ({ id: 'repo-api', path: repoPath, connectionId: null } as unknown as Repo)
-        : undefined,
+        : repoId === 'repo-docs' && remoteRepoPath
+          ? ({
+              id: 'repo-docs',
+              path: remoteRepoPath,
+              connectionId: 'conn-a'
+            } as unknown as Repo)
+          : undefined,
     getProjects: () => [sampleProject],
     getProjectHostSetups: () => []
   })
@@ -225,5 +231,20 @@ describe('resolveBotSessionEnv：共享记忆角色', () => {
     await expect(
       resolveBotSessionEnv(bot({ memoryRole: 'root' }), store, '/work/elsewhere')
     ).resolves.toMatchObject({ YARD_BOT_ROLE: 'root' })
+  })
+
+  it('远端会话：cwd 命中项目在该 host 的 repo 即 lead；不带 host 的远端路径仍读作 worker', async () => {
+    const store = roleStore('/work/api', '/home/dev/api')
+    const lead = bot({ memoryRole: 'lead', hostProjects: ['proj_bot'] })
+    await expect(
+      resolveBotSessionEnv(lead, store, '/home/dev/api/src', undefined, 'ssh:conn-a')
+    ).resolves.toMatchObject({ YARD_BOT_ROLE: 'lead' })
+    await expect(resolveBotSessionEnv(lead, store, '/home/dev/api/src')).resolves.toMatchObject({
+      YARD_BOT_ROLE: 'worker'
+    })
+    // 本地会话不受远端 repo 影响，本地 repo 路径照旧。
+    await expect(
+      resolveBotSessionEnv(lead, store, '/work/api/src', undefined, 'local')
+    ).resolves.toMatchObject({ YARD_BOT_ROLE: 'lead' })
   })
 })

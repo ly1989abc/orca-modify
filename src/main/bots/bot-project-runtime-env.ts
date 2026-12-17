@@ -86,7 +86,9 @@ export async function resolveBotSessionEnv(
   /** The chat's folder, for its lead role: a bot leads the projects in its hostProjects. */
   launchDirectory?: string,
   /** The model-router gateway's env for this session; absent adds nothing. */
-  routerEnv?: Record<string, string>
+  routerEnv?: Record<string, string>,
+  /** The chat's execution host, so its folder matches the project's repos on that host. */
+  executionHostId?: string
 ): Promise<Record<string, string>> {
   if (!bot) {
     return {}
@@ -98,7 +100,7 @@ export async function resolveBotSessionEnv(
   return {
     ...resolved.env,
     ...routerEnv,
-    YARD_BOT_ROLE: botSessionMemoryRole(bot, store, launchDirectory)
+    YARD_BOT_ROLE: botSessionMemoryRole(bot, store, launchDirectory, executionHostId)
   }
 }
 
@@ -117,11 +119,13 @@ export function botMemoryRoleForProject(
 }
 
 /** The chat's shared-memory role: root always; a lead when the chat runs inside one of the projects
- *  the bot hosts (one of the project's local repos); a worker otherwise. */
+ *  the bot hosts (one of the project's repos on the chat's execution host); a worker otherwise. */
 export function botSessionMemoryRole(
   bot: Pick<Bot, 'memoryRole' | 'hostProjects'>,
   store: BotProjectRuntimeEnvStore | undefined,
-  launchDirectory?: string
+  launchDirectory?: string,
+  /** The chat's execution host, so its folder matches the project's repos on that host. */
+  executionHostId?: string
 ): 'root' | 'lead' | 'worker' {
   if (bot.memoryRole === 'root') {
     return 'root'
@@ -135,7 +139,8 @@ export function botSessionMemoryRole(
   const project = projectOfLaunchDirectory(
     projects,
     hostedProjectRepos(store, projects),
-    launchDirectory
+    launchDirectory,
+    executionHostId
   )
   return botMemoryRoleForProject(bot, project)
 }
@@ -144,8 +149,8 @@ export function botSessionMemoryRole(
 function hostedProjectRepos(
   store: BotProjectRuntimeEnvStore,
   projects: readonly Pick<Project, 'sourceRepoIds' | 'members'>[]
-): Pick<Repo, 'id' | 'path' | 'connectionId'>[] {
-  const repos = new Map<string, Pick<Repo, 'id' | 'path' | 'connectionId'>>()
+): Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[] {
+  const repos = new Map<string, Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>>()
   for (const project of projects) {
     const repoIds = [
       ...(project.sourceRepoIds ?? []),

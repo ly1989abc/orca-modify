@@ -13,11 +13,21 @@ export async function readYardMemoryIndex(
   try {
     return await readFile(join(projectMemoryFolder(key, memoryRoot), 'MEMORY.md'), 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return null
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error
     }
-    throw error
   }
+  // Older builds split the key's `:` into folder levels; an index there still reads.
+  if (key.includes(':')) {
+    try {
+      return await readFile(join(memoryRoot, ...key.split(':'), 'MEMORY.md'), 'utf8')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        throw error
+      }
+    }
+  }
+  return null
 }
 
 /** Writes one fact file of a project's shared memory, creating the key's folder as needed. */

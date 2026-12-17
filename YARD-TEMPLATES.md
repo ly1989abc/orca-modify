@@ -4,7 +4,9 @@
 > `<userData>` 指终端的用户数据目录；项目共享记忆统一放 `<userData>/yard/memory/<memoryKey>/`，
 > 不进任何 git 仓库、不放 bot home。`<memoryKey>` 由终端注入的「Project memory」一节给出
 > （项目 git remote 归一成 `git:<host>/<path>`，手工键 `manual:<名>`，无 remote 项目
-> `local:<projectId>`；落盘时前缀 `:` 变目录层）。会话开头注入的路径即当前键的目录。
+> `local:<projectId>`；落盘时键整体编码为单个目录名——`:` 转 `%3A`、`/` 转 `%2F`，如
+> `git:github.com/Org/Repo` 落在 `yard/memory/git%3Agithub.com%2FOrg%2FRepo/`）。
+> 会话开头注入的路径即当前键的目录。
 >
 > 角色速查：
 >

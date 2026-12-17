@@ -106,10 +106,8 @@ export function botStructuredSessionWiring(deps: {
   const lookup = createBotLookupIndex(() => deps.store().getBots?.() ?? [])
   const botById = (botId: string): Bot | undefined => lookup.byId(botId)
   /** The projects & disabled skills each session's launch scanned, so a later change is detected. */
-  const launchScans = new Map<
-    string,
-    { ids: readonly string[] | null; disabled?: ReadonlySet<string> }
-  >()
+  type LaunchScan = { ids: readonly string[] | null; disabled?: ReadonlySet<string> }
+  const launchScans = new Map<string, LaunchScan>()
   /** The tools each chat's running agent launched with; a chat with none here never refreshes.
    *  Zero-server launches are tracked separately so they cannot evict warm chats with MCP tools. */
   const launchedTools = createSessionLaunchedToolsStore()
@@ -177,6 +175,7 @@ export function botStructuredSessionWiring(deps: {
   }
   const botOfRecord = (record: AgentSessionRecord): Bot | null =>
     lookup.byHome(record.location.workspaceId)
+  const hostOf = (record: AgentSessionRecord): string => record.location.executionHostId
   /** The bot's linked-skills folder brought up to date; rejects when it can't be. */
   const syncLinkedSkills = async (bot: Bot) => {
     const store = deps.store()
@@ -208,14 +207,15 @@ export function botStructuredSessionWiring(deps: {
         undefined,
         bot ? botHomeFolder(bot) : undefined
       )
-      return appendBotProjectInstructions(base, bot, deps.store(), launchDirectory)
+      return appendBotProjectInstructions(base, bot, deps.store(), launchDirectory, hostOf(record))
     },
     resolveSessionEnv: async (record) => {
       const bot = botOfRecord(record)
       // Only a bot's session env carries the router here; every session's base
       // env already picked it up through resolveHostAgentBaseEnvironment.
       const routerEnv = bot && deps.routerEnv ? await deps.routerEnv() : undefined
-      return resolveBotSessionEnv(bot, deps.store(), record.launchDirectory, routerEnv)
+      const { launchDirectory } = record
+      return resolveBotSessionEnv(bot, deps.store(), launchDirectory, routerEnv, hostOf(record))
     },
     // The agent turned its roots down after launch: its next turn gets the list.
     reportSessionLinkedSkills: (sessionId, linkedSkills) => {

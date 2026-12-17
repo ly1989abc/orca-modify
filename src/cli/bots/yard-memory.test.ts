@@ -27,7 +27,7 @@ describe('yard-memory CLI：执行环境写通道', () => {
     vi.restoreAllMocks()
   })
 
-  it('add 本机：写 <root>/<键目录>/<file>', async () => {
+  it('add 本机：写 <root>/<键目录>/<file>（键整体编码为单个目录名）', async () => {
     await YARD_MEMORY_HANDLERS['yard-memory add']({
       flags: new Map([
         ['key', 'git:github.com/Org/Repo'],
@@ -39,7 +39,7 @@ describe('yard-memory CLI：执行环境写通道', () => {
       json: false
     })
     expect(
-      await readFile(join(root, 'git', 'github.com', 'Org', 'Repo', 'Reviewer-build.md'), 'utf8')
+      await readFile(join(root, 'git%3Agithub.com%2FOrg%2FRepo', 'Reviewer-build.md'), 'utf8')
     ).toBe('构建用 pnpm')
   })
 
@@ -55,7 +55,7 @@ describe('yard-memory CLI：执行环境写通道', () => {
       cwd: root,
       json: false
     })
-    expect(await readFile(join(root, 'local', 'p-9', 'MEMORY.md'), 'utf8')).toBe(
+    expect(await readFile(join(root, 'local%3Ap-9', 'MEMORY.md'), 'utf8')).toBe(
       '- 一条\n- 另一条\n'
     )
   })

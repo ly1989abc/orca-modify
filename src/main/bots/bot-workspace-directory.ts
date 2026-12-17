@@ -3,6 +3,10 @@ import { isAbsolute, resolve as resolvePath } from 'node:path'
 import type { Bot } from '../../shared/bots/bot-record-schemas'
 import type { Project } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../shared/execution-host/execution-host'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { isFloatingWorkspaceSelector } from '../../shared/workspace/identity/floating-workspace-worktree'
@@ -37,7 +41,9 @@ export function resolveBotWorkspaceDirectory(raw: string | undefined): string | 
 export function boundProjectRepoPath(
   bot: Pick<Bot, 'projectId' | 'workspace'>,
   projects: readonly Pick<Project, 'id' | 'sourceRepoIds' | 'members'>[] | undefined,
-  repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId'>[] | undefined
+  repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[] | undefined,
+  /** The chat's execution host: its project repo is the one on that host. Absent keeps local-only. */
+  executionHostId?: string
 ): string | undefined {
   if (bot.workspace || !bot.projectId) {
     return undefined
@@ -55,8 +61,19 @@ export function boundProjectRepoPath(
   ]
   for (const repoId of repoIds) {
     const repo = byId.get(repoId)
-    if (!repo || repo.connectionId || !repo.path) {
+    if (!repo || !repo.path) {
       continue
+    }
+    const onSessionHost =
+      executionHostId === undefined
+        ? !repo.connectionId
+        : getRepoExecutionHostId(repo) === executionHostId
+    if (!onSessionHost) {
+      continue
+    }
+    if (executionHostId !== undefined && executionHostId !== LOCAL_EXECUTION_HOST_ID) {
+      // The folder lives on that host, so this machine cannot stat it; the row is the proof it exists.
+      return repo.path
     }
     try {
       if (existsSync(repo.path) && statSync(repo.path).isDirectory()) {
@@ -81,7 +98,9 @@ export async function resolveBotLaunchDirectory(args: {
   floatingPath: () => Promise<string>
   /** Bound projects and repos, for the default workspace of a project-bound bot. */
   projects?: readonly Pick<Project, 'id' | 'sourceRepoIds' | 'members'>[]
-  repos?: readonly Pick<Repo, 'id' | 'path' | 'connectionId'>[]
+  repos?: readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[]
+  /** The chat's execution host; its project repo is the one on that host. Absent reads local repos only. */
+  executionHostId?: string
 }): Promise<string | undefined> {
   const bot = args.botFolderId ? botOfHomeWorkspace(args.bots, args.botFolderId) : null
   const workspace =
@@ -89,7 +108,8 @@ export async function resolveBotLaunchDirectory(args: {
     boundProjectRepoPath(
       bot ?? { projectId: undefined, workspace: undefined },
       args.projects,
-      args.repos
+      args.repos,
+      args.executionHostId
     )
   if (workspace) {
     return workspace
@@ -111,13 +131,16 @@ function projectRepoIds(project: Pick<Project, 'sourceRepoIds' | 'members'>): st
 }
 
 /**
- * The project a chat belongs to: the one whose local repository folders contain its
- * `launchDirectory`. Drives the chat's shared-memory role and the project memory section.
+ * The project a chat belongs to: the one whose repository folders on the chat's execution host
+ * contain its `launchDirectory`. Drives the chat's shared-memory role and the project memory section.
+ * Without `executionHostId` only local repositories match (a remote repo's path is a path on that
+ * host, reachable only by a chat running there); with it, the project's repos on that host match.
  */
 export function projectOfLaunchDirectory(
   projects: readonly Pick<Project, 'id' | 'sourceRepoIds' | 'members'>[] | undefined,
-  repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId'>[] | undefined,
-  launchDirectory: string
+  repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[] | undefined,
+  launchDirectory: string,
+  executionHostId?: string
 ): string | undefined {
   if (!launchDirectory) {
     return undefined
@@ -127,7 +150,14 @@ export function projectOfLaunchDirectory(
   for (const project of projects ?? []) {
     for (const repoId of projectRepoIds(project)) {
       const repo = byId.get(repoId)
-      if (!repo || repo.connectionId || !repo.path) {
+      if (!repo || !repo.path) {
+        continue
+      }
+      const onSessionHost =
+        executionHostId === undefined
+          ? !repo.connectionId
+          : getRepoExecutionHostId(repo) === executionHostId
+      if (!onSessionHost) {
         continue
       }
       const root = normalizeRuntimePathForComparison(repo.path)

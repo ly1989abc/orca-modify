@@ -49,12 +49,11 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     const accountHome = () => this.resolveStructuredAgentAccountHome(agent, 'read')
     const at = { ...options, agent, runtime: this, accountHome }
     if (typeof place === 'string') {
-      const target = () => this.resolveRuntimeFileTarget(place)
       const location = await this.resolveStructuredAgentSessionLocation(place)
       return structuredAgentCreateSupportAt({
         ...at,
         location,
-        workspacePath: async () => (await target()).worktree.path
+        workspacePath: async () => (await this.resolveRuntimeFileTarget(place)).worktree.path
       })
     }
     const repo = await this.resolveRepoSelector(place.repo)
@@ -107,12 +106,10 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             (source) => this.getStructuredAgentCliSourceRoute(source)
           )
         : undefined)
-    const botFolderId = folderIdOfSelector(input.worktree)
-    const botFolder = botFolderId
-      ? lookupFolderWorkspace(this.requireStore(), botFolderId)
-      : undefined
-    const botHomeFolder = botFolder && !botFolder.connectionId ? botFolder.folderPath : undefined
     const store = this.requireStore()
+    const botFolderId = folderIdOfSelector(input.worktree)
+    const botFolder = botFolderId ? lookupFolderWorkspace(store, botFolderId) : undefined
+    const botHomeFolder = botFolder && !botFolder.connectionId ? botFolder.folderPath : undefined
     const hostLaunchDirectory = await resolveBotLaunchDirectory({
       bots: store.getBots?.() ?? [],
       botFolderId: botFolder?.id ?? null,
@@ -120,7 +117,10 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       worktree: input.worktree,
       floatingPath: async () => (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path,
       projects: store.getProjects?.() ?? [],
-      repos: store.getRepos()
+      repos: store.getRepos(),
+      // The chat runs where its place does; an unresolved place keeps the local read (reported below).
+      executionHostId: (await this.resolveRuntimeFileTarget(input.worktree).catch(() => undefined))
+        ?.executionHostId
     })
     // A fork runs where its source runs, and an adopted conversation where it was saved.
     const resolved = input.forkFrom

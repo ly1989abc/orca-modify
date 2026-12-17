@@ -83,6 +83,32 @@ describe('boundProjectRepoPath：绑定项目即默认工作区', async () => {
       )
     ).toBeUndefined()
   })
+
+  it('带会话 host：选项目在该 host 的 repo；远端路径不经本机存在性检查', () => {
+    const projects: readonly Pick<Project, 'id' | 'sourceRepoIds' | 'members'>[] = [
+      {
+        id: 'p1',
+        sourceRepoIds: ['r1'],
+        members: [{ id: 'm2', displayName: 'repo-b', kind: 'git', repoId: 'r2' }]
+      }
+    ]
+    const repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[] = [
+      { id: 'r1', path: repoPath, connectionId: null },
+      { id: 'r2', path: '/home/dev/repo-b', connectionId: 'ssh-1' }
+    ]
+    // 远端会话：项目在该 host 的 repo 路径即默认工作区（本机 stat 不了远端目录）。
+    expect(
+      boundProjectRepoPath({ projectId: 'p1', workspace: undefined }, projects, repos, 'ssh:ssh-1')
+    ).toBe('/home/dev/repo-b')
+    // 本机会话照旧拿本地 repo；host 不匹配的 repo 不参与。
+    expect(
+      boundProjectRepoPath({ projectId: 'p1', workspace: undefined }, projects, repos, 'local')
+    ).toBe(repoPath)
+    // 不带 host 保持只认本地。
+    expect(boundProjectRepoPath({ projectId: 'p1', workspace: undefined }, projects, repos)).toBe(
+      repoPath
+    )
+  })
 })
 
 describe('projectOfLaunchDirectory：会话目录反查项目', () => {
@@ -100,7 +126,7 @@ describe('projectOfLaunchDirectory：会话目录反查项目', () => {
   ]
 
   it('目录落在项目仓库下（含仓库根本身）命中该项目，反斜杠/正斜杠混写也命中', () => {
-    const repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId'>[] = [
+    const repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[] = [
       { id: 'r1', path: 'D:\\work\\repo-a', connectionId: null },
       { id: 'r2', path: 'D:/work/repo-b', connectionId: null },
       { id: 'r3', path: 'D:\\work\\repo-c', connectionId: null }
@@ -112,7 +138,7 @@ describe('projectOfLaunchDirectory：会话目录反查项目', () => {
   })
 
   it('仓库同级前缀不命中（repo-a2 不是 repo-a 下），远端仓库不参与匹配', () => {
-    const repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId'>[] = [
+    const repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[] = [
       { id: 'r1', path: 'D:\\work\\repo-a', connectionId: null },
       { id: 'r3', path: 'D:\\work\\repo-c', connectionId: 'ssh-1' }
     ]
@@ -120,5 +146,35 @@ describe('projectOfLaunchDirectory：会话目录反查项目', () => {
     expect(projectOfLaunchDirectory(projects, repos, 'D:\\work\\repo-c\\sub')).toBeUndefined()
     expect(projectOfLaunchDirectory(projects, repos, 'D:\\work\\elsewhere')).toBeUndefined()
     expect(projectOfLaunchDirectory(projects, repos, '')).toBeUndefined()
+  })
+
+  it('带会话 host：匹配该 host 的 repo，本地/远端同路径各认各的；不带 host 保持只认本地', () => {
+    const repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[] = [
+      { id: 'r1', path: 'D:\\work\\repo-a', connectionId: null },
+      { id: 'r2', path: '/home/dev/repo-b', connectionId: 'ssh-1' }
+    ]
+    // 远端会话的 cwd 命中服务器路径：本地与远端各自得到同一 projectId。
+    expect(projectOfLaunchDirectory(projects, repos, 'D:\\work\\repo-a\\src', 'local')).toBe('p1')
+    expect(projectOfLaunchDirectory(projects, repos, '/home/dev/repo-b/src', 'ssh:ssh-1')).toBe(
+      'p1'
+    )
+    // host 不匹配的 repo 不参与：远端路径不带 host 仍认不到，本地路径在远端会话认不到。
+    expect(projectOfLaunchDirectory(projects, repos, '/home/dev/repo-b/src')).toBeUndefined()
+    expect(
+      projectOfLaunchDirectory(projects, repos, '/home/dev/repo-b/src', 'local')
+    ).toBeUndefined()
+    expect(
+      projectOfLaunchDirectory(projects, repos, 'D:\\work\\repo-a\\src', 'ssh:ssh-1')
+    ).toBeUndefined()
+    // 远端仓库对不带 host 的旧调用方保持不可见。
+    expect(projectOfLaunchDirectory(projects, repos, 'D:\\work\\repo-a\\src')).toBe('p1')
+  })
+
+  it('带会话 host：repo 的 executionHostId 字段与 connectionId 一样参与 host 判定', () => {
+    const repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[] = [
+      { id: 'r1', path: '/srv/repo-a', connectionId: null, executionHostId: 'runtime:env-1' }
+    ]
+    expect(projectOfLaunchDirectory(projects, repos, '/srv/repo-a/src', 'runtime:env-1')).toBe('p1')
+    expect(projectOfLaunchDirectory(projects, repos, '/srv/repo-a/src', 'local')).toBeUndefined()
   })
 })

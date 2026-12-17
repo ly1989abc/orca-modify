@@ -55,6 +55,8 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentWorkspaceTrustSetting } from './behavior/AgentWorkspaceTrustSetting'
 import { RouterGatewayStatusRow } from './behavior/RouterGatewayStatusRow'
+import { RouterGatewayUrlSetting } from './behavior/RouterGatewayUrlSetting'
+import { MemoryHostSetting } from './behavior/MemoryHostSetting'
 
 type AgentSettingProps = {
   settings: GlobalSettings
@@ -141,7 +143,13 @@ export function AgentsPane({
         {!isPairedWebClientWindow() ? (
           <AgentAwakeSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
-        {!isPairedWebClientWindow() ? <RouterGatewayStatusRow /> : null}
+        {!isPairedWebClientWindow() ? (
+          <>
+            <RouterGatewayUrlSetting settings={settings} updateSettings={updateSettings} />
+            <RouterGatewayStatusRow />
+            <MemoryHostSetting settings={settings} updateSettings={updateSettings} />
+          </>
+        ) : null}
       </SettingsGroup>
       <AgentCacheTimerSection settings={settings} updateSettings={updateSettings} />
     </div>

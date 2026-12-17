@@ -19,15 +19,20 @@ export function defaultProjectMemoryRoot(): string {
 }
 
 /**
- * <memoryRoot>/<prefix>/<...key>: a project's shared memory, keyed by git remote identity. The
- * key's `:` becomes a folder level — Windows forbids `:` in directory names, and `git:`/`local:`
- * read better as folders than as one long name.
+ * <memoryRoot>/<key>: a project's shared memory, keyed by git remote identity. The key becomes
+ * one folder name — every character outside `[A-Za-z0-9._-]` is percent-encoded (`:` → `%3A`,
+ * `/` → `%2F`) — so a key can never fan out into nested folders or escape the root. The same
+ * encoding the YARD-TEMPLATES parameter card documents, so bots type the path they were shown.
  */
 export function projectMemoryFolder(
   memoryKey: string,
   memoryRoot: string = defaultProjectMemoryRoot()
 ): string {
-  return join(memoryRoot, ...memoryKey.split(':'))
+  return join(memoryRoot, memoryKey.replace(/[^A-Za-z0-9._-]/g, memoryFolderEscape))
+}
+
+function memoryFolderEscape(character: string): string {
+  return `%${character.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`
 }
 
 /**
@@ -44,7 +49,9 @@ export async function appendBotProjectInstructions(
         getSettings?: () => { memoryHost?: string | null }
       })
     | undefined,
-  launchDirectory: string | undefined
+  launchDirectory: string | undefined,
+  /** The chat's execution host, so its folder matches the project's repos on that host. */
+  executionHostId?: string
 ): Promise<string | null> {
   const withProject = await appendBotBoundProjectInstructions(base, bot, store)
   return appendProjectMemoryInstructions(
@@ -54,7 +61,8 @@ export async function appendBotProjectInstructions(
     store?.getRepos?.(),
     launchDirectory,
     undefined,
-    readFromMemoryHost(store?.getSettings?.().memoryHost)
+    readFromMemoryHost(store?.getSettings?.().memoryHost),
+    executionHostId
   )
 }
 
@@ -84,15 +92,22 @@ export async function appendProjectMemoryInstructions(
   projects:
     | readonly Pick<Project, 'id' | 'sourceRepoIds' | 'members' | 'config' | 'gitRemoteIdentity'>[]
     | undefined,
-  repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'gitRemoteIdentity'>[] | undefined,
+  repos:
+    | readonly Pick<
+        Repo,
+        'id' | 'path' | 'connectionId' | 'executionHostId' | 'gitRemoteIdentity'
+      >[]
+    | undefined,
   launchDirectory: string | undefined,
   memoryRoot?: string,
-  readFromHost?: (key: string) => Promise<string | null>
+  readFromHost?: (key: string) => Promise<string | null>,
+  /** The chat's execution host, so its folder matches the project's repos on that host. */
+  executionHostId?: string
 ): Promise<string | null> {
   if (!base || !bot || !launchDirectory) {
     return base
   }
-  const projectId = projectOfLaunchDirectory(projects, repos, launchDirectory)
+  const projectId = projectOfLaunchDirectory(projects, repos, launchDirectory, executionHostId)
   const project = projectId ? (projects ?? []).find((entry) => entry.id === projectId) : undefined
   if (!projectId || !project) {
     return base
