@@ -4,11 +4,8 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Project } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
-import {
-  appendBotProjectInstructions,
-  appendProjectMemoryInstructions,
-  projectMemoryFolder
-} from './bot-project-memory'
+import { appendBotProjectInstructions, appendProjectMemoryInstructions } from './bot-project-memory'
+import { projectMemoryFolder } from './bot-project-memory-io'
 
 const remoteReads = vi.hoisted(() => ({ keys: [] as string[], hosts: [] as string[] }))
 

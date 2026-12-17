@@ -2,8 +2,6 @@
 // in the project. Lives under ~/.yard/memory (or YARD_MEMORY_ROOT), in no repo and no bot home.
 // The memory key is the project's git remote identity, so the same repository shares one memory
 // across machines; a memoryHost setting points an executing host at the orchestrator's master copy.
-import { homedir } from 'node:os'
-import { join } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import type { Project } from '../../shared/project/project-types'
 import { memoryKeyOfProject } from '../../shared/project/project-memory-key'
@@ -11,29 +9,7 @@ import type { Repo } from '../../shared/repository/repo-types'
 import { botMemoryRoleForProject, type BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 import { projectOfLaunchDirectory } from './bot-workspace-directory'
 import { appendBotBoundProjectInstructions } from './bot-project-session-context'
-import { readYardMemoryIndex } from './bot-project-memory-io'
-
-/** Default root of shared project memory: ~/.yard/memory, short enough to type and outside every repo. */
-export function defaultProjectMemoryRoot(): string {
-  return process.env.YARD_MEMORY_ROOT || join(homedir(), '.yard', 'memory')
-}
-
-/**
- * <memoryRoot>/<key>: a project's shared memory, keyed by git remote identity. The key becomes
- * one folder name — every character outside `[A-Za-z0-9._-]` is percent-encoded (`:` → `%3A`,
- * `/` → `%2F`) — so a key can never fan out into nested folders or escape the root. The same
- * encoding the YARD-TEMPLATES parameter card documents, so bots type the path they were shown.
- */
-export function projectMemoryFolder(
-  memoryKey: string,
-  memoryRoot: string = defaultProjectMemoryRoot()
-): string {
-  return join(memoryRoot, memoryKey.replace(/[^A-Za-z0-9._-]/g, memoryFolderEscape))
-}
-
-function memoryFolderEscape(character: string): string {
-  return `%${character.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`
-}
+import { projectMemoryFolder, readYardMemoryIndex } from './bot-project-memory-io'
 
 /**
  * A bot chat's instructions with its bound project's section and the project memory's appended:

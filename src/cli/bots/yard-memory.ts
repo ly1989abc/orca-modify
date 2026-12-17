@@ -8,8 +8,11 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { isSafeMemoryFileName, isSafeMemoryKey } from '../../shared/project/project-memory-key'
-import { projectMemoryFolder } from '../../main/bots/bot-project-memory'
-import { writeYardMemoryFact, writeYardMemoryIndex } from '../../main/bots/bot-project-memory-io'
+import {
+  projectMemoryFolder,
+  writeYardMemoryFact,
+  writeYardMemoryIndex
+} from '../../shared/yard-memory/memory-fs'
 
 const MEMORY_CONTENT_MAX = 1_000_000
 
