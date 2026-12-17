@@ -162,6 +162,8 @@ export type RuntimeStore = {
     automaticAccountSwitchFloors?: GlobalSettings['automaticAccountSwitchFloors']
     // Read by the bot session env wiring: which router gateway new sessions route through.
     routerGatewayUrl?: GlobalSettings['routerGatewayUrl']
+    // Read by the bot memory wiring: which server holds the projects' shared memory master copy.
+    memoryHost?: GlobalSettings['memoryHost']
     managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']
     codexSessionSourceHome?: GlobalSettings['codexSessionSourceHome']
     deleteChatHistoryWithWorkspace?: GlobalSettings['deleteChatHistoryWithWorkspace']

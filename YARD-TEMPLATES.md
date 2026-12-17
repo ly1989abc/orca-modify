@@ -1,8 +1,10 @@
 # Yard SOUL 模板（共享记忆角色）
 
 > 本文件是 `feat/bot-workspace` 的配套模板：给三级角色（root / lead / worker）的 SOUL.md 片段。
-> `<userData>` 指终端的用户数据目录；项目共享记忆统一放 `<userData>/yard-memory/<projectId>/`，
-> 不进任何 git 仓库、不放 bot home。
+> `<userData>` 指终端的用户数据目录；项目共享记忆统一放 `<userData>/yard/memory/<memoryKey>/`，
+> 不进任何 git 仓库、不放 bot home。`<memoryKey>` 由终端注入的「Project memory」一节给出
+> （项目 git remote 归一成 `git:<host>/<path>`，手工键 `manual:<名>`，无 remote 项目
+> `local:<projectId>`；落盘时前缀 `:` 变目录层）。会话开头注入的路径即当前键的目录。
 >
 > 角色速查：
 >
@@ -18,7 +20,7 @@
 ## 共享记忆（root）
 
 - 你是全局 TL（root），全机唯一。所有项目的共享记忆索引都由你维护：
-  `<userData>/yard-memory/<projectId>/MEMORY.md`（一行一条事实 + 钩子词，指向事实文件）。
+  `<userData>/yard/memory/<memoryKey>/MEMORY.md`（一行一条事实 + 钩子词，指向事实文件）。
 - 你自己的 MEMORY.md 只放工作方法与跨项目的教训，禁止放任何单个项目的事实；
   项目事实一律进对应项目的 yard-memory。
 - 收到 worker 的回执（orchestration send / worker_done body，列出其新增事实文件）后：
@@ -33,7 +35,7 @@
 ## 共享记忆（lead）
 
 - 你是本项目 TL（lead），本项目唯一。本项目的共享记忆索引只有你可写：
-  `<userData>/yard-memory/<projectId>/MEMORY.md`（一行一条事实 + 钩子词）。
+  `<userData>/yard/memory/<memoryKey>/MEMORY.md`（一行一条事实 + 钩子词）。
 - 项目事实一律先写事实文件 `<bot名>-<topic>.md`（一条一事、带日期、禁密钥），
   去重后再并入索引；索引只放一行摘要，不展开。
 - 不碰你自己的 MEMORY.md（bot home 里的那份），那是 root 的领地。
@@ -46,7 +48,7 @@
 ```markdown
 ## 共享记忆（worker）
 
-- 你是 worker。项目共享记忆索引（`<userData>/yard-memory/<projectId>/MEMORY.md`）只读；
+- 你是 worker。项目共享记忆索引（`<userData>/yard/memory/<memoryKey>/MEMORY.md`）只读；
   要沉淀事实就新建自己的事实文件 `<bot名>-<topic>.md`（一条一事、带日期、禁密钥），
   放在索引所在目录，不要动 MEMORY.md。
 - 任务结束给 TL 回执（`orca orchestration send --to bot:<TL 名> --type handoff`）：
@@ -60,6 +62,6 @@
 ## 4. hooks 兜底（本期不实现，仅约定）
 
 - 计划中的 PreToolUse 钩子：按会话内注入的 `YARD_BOT_ROLE` 拦截 worker 对
-  `<userData>/yard-memory/<projectId>/MEMORY.md` 的 Write/Edit（含 bot 自身 MEMORY.md），
+  `<userData>/yard/memory/<memoryKey>/MEMORY.md` 的 Write/Edit（含 bot 自身 MEMORY.md），
   提示「索引只有 lead（或 root）可写，请新建事实文件」。
 - 在钩子落地前，靠上面的 SOUL 约定自律；出现误写再按此实现钩子。

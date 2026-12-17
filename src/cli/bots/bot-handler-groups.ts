@@ -34,6 +34,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     load: async () => (await import('./bot-work.js')).BOT_WORK_HANDLERS
   },
   {
+    name: 'yard-memory',
+    keys: ['yard-memory add', 'yard-memory index'],
+    load: async () => (await import('./yard-memory.js')).YARD_MEMORY_HANDLERS
+  },
+  {
     name: 'bot-items',
     keys: [
       'bot item add',

@@ -60,6 +60,7 @@ import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-as
 import type { DefaultWorktreeHostSettings } from '../execution-host/default-worktree-host'
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
 import type { RouterGatewayGlobalSettings } from './router-gateway-settings'
+import type { YardMemoryGlobalSettings } from './yard-memory-settings'
 
 type DesktopWindowSettings = {
   /** Windows/Linux: close (X) hides to tray instead of quitting; Linux falls back to minimizing if no tray host is confirmed. */
@@ -75,6 +76,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   PairingInterfaceSettings &
   DefaultWorktreeHostSettings &
   RouterGatewayGlobalSettings &
+  YardMemoryGlobalSettings &
   UncHostGlobalSettings &
   TerminalDividerSettings &
   TerminalPredictiveEchoGlobalSettings &

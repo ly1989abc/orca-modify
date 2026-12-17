@@ -53,7 +53,7 @@ pnpm run build:win                            # typecheck + 打包 + electron-bu
 | 人格文件位置          | `src/main/bots/bot-preamble.ts`、`bot-session-instructions.ts`、`bot-structured-session-wiring.ts`                                                                                                                                                                                                                                                                                             | SOUL/MEMORY 始终从 bot home 读，不随 cwd 漂移                                                                                                                                                                                                                                                                        |
 | bot 自有工具          | `src/main/mcp-servers/session-mcp-launch.ts`、`bot-structured-session-wiring.ts`                                                                                                                                                                                                                                                                                                               | `.orca/bot-tools.json` 从 bot home 读，`keepFor.cwd` 仍用会话 cwd                                                                                                                                                                                                                                                    |
 | 自动化                | `src/main/automations/bot-run-target.ts`                                                                                                                                                                                                                                                                                                                                                       | 自动化 precheck 的 `cwd` 跟随 workspace                                                                                                                                                                                                                                                                              |
-| 共享记忆三级角色      | `bot-record-schemas.ts`、`bots-lifecycle-params.ts`、`bots-params.ts`、`bot-new-record.ts`、`bot-home.ts`（降级 + bot.json 镜像）、`bot-project-runtime-env.ts`（YARD_BOT_ROLE）、`bot-workspace-directory.ts`（projectOfLaunchDirectory）、`bot-project-memory.ts`（yard-memory 注入）、`rpc/methods/bots-update.ts`、`cli/bots/bot-set.ts`、`cli/specs/bot.ts`、`BotProjectBindingGroup.tsx` | `memoryRole` root/lead/worker + `hostProjects`；角色按 hostProjects×会话目录判定；项目记忆 `<userData>/yard-memory` 注入 preamble                                                                                                                                                                                    |
+| 共享记忆三级角色      | `bot-record-schemas.ts`、`bots-lifecycle-params.ts`、`bots-params.ts`、`bot-new-record.ts`、`bot-home.ts`（降级 + bot.json 镜像）、`bot-project-runtime-env.ts`（YARD_BOT_ROLE）、`bot-workspace-directory.ts`（projectOfLaunchDirectory）、`bot-project-memory.ts`（yard-memory 注入）、`rpc/methods/bots-update.ts`、`cli/bots/bot-set.ts`、`cli/specs/bot.ts`、`BotProjectBindingGroup.tsx` | `memoryRole` root/lead/worker + `hostProjects`；角色按 hostProjects×会话目录判定；项目记忆 `~/.yard/memory/<memoryKey>` 注入 preamble（memoryKey=git remote 身份归一，见「记忆三层」）                                                                                                                               |
 | bot home 挪到 ~/.yard | `src/main/bots/profile-state-root.ts`、`src/main/persistence/loading-store/store.ts`（启动迁移）、`yard-bots-root-migration.ts`（新增）、`bot-presentation.ts`、`cli/specs/bot.ts`、`bot-record-schemas.ts`、`bot-group-record-schema.ts`、`connector-host-install.ts`                                                                                                                         | Yard 标准档（appData/yard）的 `profileStateRoot` 映射到 `~/.yard`（不进 `~/.orca`，不与 Orca 共享 bots）；store 加载时一次性把旧 `%APPDATA%/yard/bots/*` 移进 `~/.yard/bots/` 并改写隐藏 Bots 组 `parentPath` 与 folder workspace `folderPath`（幂等、目标已存在不覆盖）；连带改 UI/CLI/注释里的 `~/.orca/bots` 字样 |
 
 **已知限制**：孤儿会话清扫（`bot-finished-chat-eligibility.ts`）用 `isLocalBotHomeDirectory(record.launchDirectory)` 判断「属于 bot 的聊天」，工作区模式下该判断会失效，删除 bot 后其旧 chat 可能不被回收（只泄漏记录，不误删）。
@@ -64,12 +64,25 @@ pnpm run build:win                            # typecheck + 打包 + electron-bu
 
 | 层                                  | 位置                                                                             | 谁写                                         |
 | ----------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------- |
-| **项目记忆**（跨 bot、跨机器共享）  | `~/.yard/memory/<projectId>/MEMORY.md`（索引）+ `<bot名>-<topic>.md`（事实文件） | 索引仅该项目 TL（或 root）；事实文件各自新建 |
+| **项目记忆**（跨 bot、跨机器共享）  | `~/.yard/memory/<memoryKey>/MEMORY.md`（索引）+ `<bot名>-<topic>.md`（事实文件） | 索引仅该项目 TL（或 root）；事实文件各自新建 |
 | **CC 自动记忆**（Claude Code 原生） | `~/.claude/projects/<cwd 编码>/memory/`                                          | 机器本地草稿，谁都能写，不作共享事实源       |
 | **bot 记忆**（bot 自身 MEMORY.md）  | bot home（`~/.yard/bots/<folder>/MEMORY.md`）                                    | 仅 root；lead/worker 不碰                    |
 
-项目记忆不放 git，不在任何仓库里；写入靠 agent 自己的文件工具按上述路径操作，
-终端不提供代码通道（会话 preamble 会注入「Project memory」一节，含绝对路径与写入规则）。
+项目记忆不放 git，不在任何仓库里；写入有两条通道：agent 自己的文件工具按注入路径操作，
+或执行环境用 `orca yard-memory add|index`（不带 `--environment` 写本机记忆根，带
+`--environment <server>` 写编排层主副本）。会话 preamble 会注入「Project memory」一节，
+含绝对路径与写入规则。
+
+`<memoryKey>` 是项目身份的归一键（`src/shared/project/project-memory-key.ts`）：
+项目 git remote 归一成 `git:<host>/<path>`（https/ssh、`.git` 尾、host 大小写都归一）；
+`config.memoryKey` 手工键归一成 `manual:<value>`（仅 `[A-Za-z0-9._-]`）；无 remote 是
+`local:<projectId>`。`:` 在 Windows 目录名里非法，落盘时前缀变目录层
+（`local:p1` → `~/.yard/memory/local/p1`）；读取兼容旧 `<projectId>` 目录，不强行移动。
+
+两层主副本：编排层 runtime 暴露 `yardMemory.read/writeFact/writeIndex` RPC
+（`src/main/runtime/rpc/methods/yard-memory.ts`），全局设置 `memoryHost`（默认空=本机即
+主副本）命名一台已保存 server 时，会话注入先向它调 `yardMemory.read`，失败回退本机缓存
+目录并告警——同一 repo 在多台机上共享一份记忆。
 
 ### 角色三级（`memoryRole`）
 

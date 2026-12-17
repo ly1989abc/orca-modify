@@ -1,8 +1,29 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { appendProjectMemoryInstructions, projectMemoryFolder } from './bot-project-memory'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Project } from '../../shared/project/project-types'
+import type { Repo } from '../../shared/repository/repo-types'
+import {
+  appendBotProjectInstructions,
+  appendProjectMemoryInstructions,
+  projectMemoryFolder
+} from './bot-project-memory'
+
+const remoteReads = vi.hoisted(() => ({ keys: [] as string[], hosts: [] as string[] }))
+
+vi.mock('./bot-project-memory-remote', () => ({
+  readProjectMemoryIndexFromHost: (host: string, key: string) => {
+    remoteReads.hosts.push(host)
+    remoteReads.keys.push(key)
+    return Promise.resolve('- 编排层主副本的一条\n')
+  }
+}))
+
+type ProjectFixture = Pick<
+  Project,
+  'id' | 'sourceRepoIds' | 'members' | 'config' | 'gitRemoteIdentity'
+>
 
 describe('appendProjectMemoryInstructions：项目记忆注入', () => {
   const roots: string[] = []
@@ -13,14 +34,16 @@ describe('appendProjectMemoryInstructions：项目记忆注入', () => {
     }
   })
 
-  const projects = [{ id: 'p1', sourceRepoIds: ['r1'], members: [] }]
-  const repos = [{ id: 'r1', path: '/work/api', connectionId: null }]
+  const projects: ProjectFixture[] = [{ id: 'p1', sourceRepoIds: ['r1'], members: [] }]
+  const repos: Repo[] = [
+    { id: 'r1', path: '/work/api', displayName: 'api', badgeColor: '', addedAt: 0 }
+  ]
 
-  it('命中项目且索引存在：末尾追加 Project memory 节，含目录与 worker 收尾行', async () => {
+  it('无 remote 项目：读 <root>/local:<projectId>，末尾追加 Project memory 节与 worker 收尾行', async () => {
     const userData = await mkdtemp(join(tmpdir(), 'yard-memory-'))
     roots.push(userData)
-    await mkdir(join(userData, 'p1'), { recursive: true })
-    await writeFile(join(userData, 'yard-memory', 'p1', 'MEMORY.md'), '- 2026-12-16 项目用 pnpm\n')
+    await mkdir(join(userData, 'local', 'p1'), { recursive: true })
+    await writeFile(join(userData, 'local', 'p1', 'MEMORY.md'), '- 2026-12-16 项目用 pnpm\n')
 
     const result = await appendProjectMemoryInstructions(
       'BASE PREAMBLE',
@@ -33,7 +56,7 @@ describe('appendProjectMemoryInstructions：项目记忆注入', () => {
     expect(result).toBe(
       [
         'BASE PREAMBLE',
-        `## Project memory（项目共享记忆，路径：${projectMemoryFolder('p1', userData)}）`,
+        `## Project memory（项目共享记忆，路径：${projectMemoryFolder('local:p1', userData)}）`,
         '',
         '- 2026-12-16 项目用 pnpm',
         '',
@@ -42,11 +65,61 @@ describe('appendProjectMemoryInstructions：项目记忆注入', () => {
     )
   })
 
-  it('lead（或 root）拿到的是维护索引的收尾行，不是 worker 行', async () => {
+  it('git remote 项目：键为 git:<host>/<path>，目录跟着键走', async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'yard-memory-'))
+    roots.push(userData)
+    const withRemote: ProjectFixture[] = [
+      {
+        id: 'p1',
+        sourceRepoIds: ['r1'],
+        members: [],
+        gitRemoteIdentity: {
+          canonicalKey: 'github.com/Org/Repo',
+          remoteName: 'origin',
+          remoteUrl: 'https://github.com/Org/Repo.git'
+        }
+      }
+    ]
+    await mkdir(join(userData, 'git', 'github.com', 'Org', 'Repo'), { recursive: true })
+    await writeFile(
+      join(userData, 'git', 'github.com', 'Org', 'Repo', 'MEMORY.md'),
+      '- 远端主副本的一条\n'
+    )
+
+    const result = await appendProjectMemoryInstructions(
+      'BASE',
+      { name: 'Reviewer', memoryRole: 'worker' },
+      withRemote,
+      repos,
+      '/work/api',
+      userData
+    )
+    expect(result).toContain('- 远端主副本的一条')
+    expect(result).toContain(`路径：${projectMemoryFolder('git:github.com/Org/Repo', userData)}`)
+  })
+
+  it('新键目录没有索引但旧 <projectId> 目录有：兼容读旧目录，不强行移动', async () => {
     const userData = await mkdtemp(join(tmpdir(), 'yard-memory-'))
     roots.push(userData)
     await mkdir(join(userData, 'p1'), { recursive: true })
-    await writeFile(join(userData, 'yard-memory', 'p1', 'MEMORY.md'), '- 一条\n')
+    await writeFile(join(userData, 'p1', 'MEMORY.md'), '- 旧目录的一条\n')
+
+    const result = await appendProjectMemoryInstructions(
+      'BASE',
+      { name: 'Reviewer', memoryRole: 'worker' },
+      projects,
+      repos,
+      '/work/api',
+      userData
+    )
+    expect(result).toContain('- 旧目录的一条')
+  })
+
+  it('lead（或 root）拿到的是维护索引的收尾行，不是 worker 行', async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'yard-memory-'))
+    roots.push(userData)
+    await mkdir(join(userData, 'local', 'p1'), { recursive: true })
+    await writeFile(join(userData, 'local', 'p1', 'MEMORY.md'), '- 一条\n')
 
     const lead = await appendProjectMemoryInstructions(
       'BASE',
@@ -69,7 +142,7 @@ describe('appendProjectMemoryInstructions：项目记忆注入', () => {
     expect(root).toContain('索引由你（root）维护')
   })
 
-  it('目录不在任何项目、或项目还没有索引：原样返回', async () => {
+  it('目录不在任何项目、项目还没有索引、索引是空的：原样返回', async () => {
     const userData = await mkdtemp(join(tmpdir(), 'yard-memory-'))
     roots.push(userData)
 
@@ -98,8 +171,8 @@ describe('appendProjectMemoryInstructions：项目记忆注入', () => {
     ).toBe('BASE')
 
     // 索引是空的，跟没有一样。
-    await mkdir(join(userData, 'p1'), { recursive: true })
-    await writeFile(join(userData, 'yard-memory', 'p1', 'MEMORY.md'), '  \n')
+    await mkdir(join(userData, 'local', 'p1'), { recursive: true })
+    await writeFile(join(userData, 'local', 'p1', 'MEMORY.md'), '  \n')
     expect(
       await appendProjectMemoryInstructions(
         'BASE',
@@ -115,8 +188,8 @@ describe('appendProjectMemoryInstructions：项目记忆注入', () => {
   it('没有 preamble 或不是 bot 的会话：不追加', async () => {
     const userData = await mkdtemp(join(tmpdir(), 'yard-memory-'))
     roots.push(userData)
-    await mkdir(join(userData, 'p1'), { recursive: true })
-    await writeFile(join(userData, 'yard-memory', 'p1', 'MEMORY.md'), '- 一条\n')
+    await mkdir(join(userData, 'local', 'p1'), { recursive: true })
+    await writeFile(join(userData, 'local', 'p1', 'MEMORY.md'), '- 一条\n')
 
     expect(
       await appendProjectMemoryInstructions(
@@ -132,12 +205,159 @@ describe('appendProjectMemoryInstructions：项目记忆注入', () => {
       await appendProjectMemoryInstructions('BASE', null, projects, repos, '/work/api', userData)
     ).toBe('BASE')
   })
+
+  it('远端读注入：远端有内容用远端的；远端为空回退本机缓存', async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'yard-memory-'))
+    roots.push(userData)
+    await mkdir(join(userData, 'local', 'p1'), { recursive: true })
+    await writeFile(join(userData, 'local', 'p1', 'MEMORY.md'), '- 本机缓存的一条\n')
+
+    const readFromHost = (key: string): Promise<string | null> =>
+      Promise.resolve(key === 'local:p1' ? '- 编排层主副本的一条\n' : null)
+
+    expect(
+      await appendProjectMemoryInstructions(
+        'BASE',
+        { name: 'Reviewer', memoryRole: 'worker' },
+        projects,
+        repos,
+        '/work/api',
+        userData,
+        readFromHost
+      )
+    ).toContain('- 编排层主副本的一条')
+
+    // 远端没有（成功返回 null）：读本机缓存。
+    expect(
+      await appendProjectMemoryInstructions(
+        'BASE',
+        { name: 'Reviewer', memoryRole: 'worker' },
+        projects,
+        repos,
+        '/work/api',
+        userData,
+        () => Promise.resolve(null)
+      )
+    ).toContain('- 本机缓存的一条')
+
+    // 远端没有且本机也没有：不追加。
+    expect(
+      await appendProjectMemoryInstructions(
+        'BASE',
+        { name: 'Reviewer', memoryRole: 'worker' },
+        projects,
+        repos,
+        '/work/elsewhere',
+        userData,
+        () => Promise.resolve(null)
+      )
+    ).toBe('BASE')
+  })
+
+  it('远端读抛错（连不上编排层）：回退本机缓存，注入仍成立', async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'yard-memory-'))
+    roots.push(userData)
+    await mkdir(join(userData, 'local', 'p1'), { recursive: true })
+    await writeFile(join(userData, 'local', 'p1', 'MEMORY.md'), '- 回退本机的一条\n')
+
+    const result = await appendProjectMemoryInstructions(
+      'BASE',
+      { name: 'Reviewer', memoryRole: 'worker' },
+      projects,
+      repos,
+      '/work/api',
+      userData,
+      () => Promise.reject(new Error('host unreachable'))
+    )
+    expect(result).toContain('- 回退本机的一条')
+  })
+})
+
+/** A complete Project for store-typed fixtures. */
+function project(): Project {
+  return {
+    id: 'p1',
+    displayName: 'P1',
+    badgeColor: '#000000',
+    sourceRepoIds: ['r1'],
+    members: [],
+    createdAt: 0,
+    updatedAt: 0
+  }
+}
+
+describe('appendBotProjectInstructions：memoryHost 主副本读取', () => {
+  const roots: string[] = []
+
+  afterEach(async () => {
+    while (roots.length) {
+      await rm(roots.pop()!, { recursive: true, force: true })
+    }
+    remoteReads.keys.length = 0
+    remoteReads.hosts.length = 0
+  })
+
+  it('store 的 memoryHost 命名编排层：读它的主副本', async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'yard-memory-'))
+    roots.push(userData)
+
+    const result = await appendBotProjectInstructions(
+      'BASE',
+      { name: 'Reviewer', memoryRole: 'worker' },
+      {
+        getProjects: () => [project()],
+        getRepos: () => [
+          { id: 'r1', path: '/work/api', displayName: 'api', badgeColor: '', addedAt: 0 }
+        ],
+        getSettings: () => ({ memoryHost: 'build-server' })
+      },
+      '/work/api'
+    )
+    expect(remoteReads.hosts).toEqual(['build-server'])
+    expect(remoteReads.keys).toEqual(['local:p1'])
+    expect(result).toContain('- 编排层主副本的一条')
+  })
+
+  it('memoryHost 未设置：读本机，不调远端', async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'yard-memory-'))
+    roots.push(userData)
+    await mkdir(join(userData, 'local', 'p1'), { recursive: true })
+    await writeFile(join(userData, 'local', 'p1', 'MEMORY.md'), '- 本机的一条\n')
+    const previousRoot = process.env.YARD_MEMORY_ROOT
+    process.env.YARD_MEMORY_ROOT = userData
+
+    try {
+      const result = await appendBotProjectInstructions(
+        'BASE',
+        { name: 'Reviewer', memoryRole: 'worker' },
+        {
+          getProjects: () => [project()],
+          getRepos: () => [
+            { id: 'r1', path: '/work/api', displayName: 'api', badgeColor: '', addedAt: 0 }
+          ],
+          getSettings: () => ({})
+        },
+        '/work/api'
+      )
+      expect(remoteReads.hosts).toEqual([])
+      expect(result).toContain('- 本机的一条')
+    } finally {
+      if (previousRoot === undefined) {
+        delete process.env.YARD_MEMORY_ROOT
+      } else {
+        process.env.YARD_MEMORY_ROOT = previousRoot
+      }
+    }
+  })
 })
 
 describe('projectMemoryFolder：目录约定', () => {
-  it('落在 <userData>/yard-memory/<projectId>', () => {
-    expect(projectMemoryFolder('p1', join('U', 'Data'))).toBe(
-      join('U', 'Data', 'yard-memory', 'p1')
+  it('键直接落在 <memoryRoot>/<key> 下（git 键含 / 时为嵌套目录）', () => {
+    expect(projectMemoryFolder('local:p1', join('U', 'Data'))).toBe(
+      join('U', 'Data', 'local', 'p1')
+    )
+    expect(projectMemoryFolder('git:github.com/Org/Repo', join('U', 'Data'))).toBe(
+      join('U', 'Data', 'git', 'github.com', 'Org', 'Repo')
     )
   })
 })

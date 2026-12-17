@@ -55,6 +55,8 @@ export function botStructuredSessionWiring(deps: {
   store: () => {
     getBots?: () => readonly Bot[]
     getRepos: () => readonly Repo[]
+    /** The host's settings, read for the memoryHost naming the shared-memory master copy's server. */
+    getSettings?: () => { memoryHost?: string | null }
   } & BotProjectRuntimeEnvStore
   /** First-run setup's end, and each bot's MEMORY.md as Orca last recorded it. */
   bots: Pick<BotController, 'endFirstRun' | 'memory'>

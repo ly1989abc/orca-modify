@@ -173,7 +173,9 @@ export const SettingsUpdate = lazyZodSchema(() =>
       newTabMenuLayout: z.unknown().transform(normalizeNewTabMenuLayout).optional(),
       floatingTerminalNewTabMenuLayout: z.unknown().transform(normalizeNewTabMenuLayout).optional(),
       /** The router gateway new sessions route through; null keeps routing off. */
-      routerGatewayUrl: z.string().trim().max(2_048).nullable().optional()
+      routerGatewayUrl: z.string().trim().max(2_048).nullable().optional(),
+      /** The saved Orca server holding the master copy of project shared memory; null = this host. */
+      memoryHost: z.string().trim().max(512).nullable().optional()
     })
     .strict()
     .default({})
