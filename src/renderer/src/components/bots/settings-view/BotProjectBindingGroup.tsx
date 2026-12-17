@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
 import { BotProjectMark } from '../BotProjectPicker'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 
@@ -33,15 +34,27 @@ export function BotProjectBindingGroup({
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
   const [workspaceDraft, setWorkspaceDraft] = useState(bot.workspace ?? '')
+  const [editingWorkspace, setEditingWorkspace] = useState(false)
 
   // Commit on blur or Enter; an empty value clears it, so chats run in the bot's home folder again.
   const commitWorkspace = (): void => {
     const next = workspaceDraft.trim()
+    setEditingWorkspace(false)
     if (next === (bot.workspace ?? '')) {
       return
     }
     setWorkspaceDraft(next)
     void update({ workspace: next === '' ? null : next })
+  }
+
+  const startEditingWorkspace = (): void => {
+    setWorkspaceDraft(bot.workspace ?? '')
+    setEditingWorkspace(true)
+  }
+
+  const cancelWorkspaceEdit = (): void => {
+    setWorkspaceDraft(bot.workspace ?? '')
+    setEditingWorkspace(false)
   }
 
   const handleProjectChange = (value: string): void => {
@@ -132,27 +145,45 @@ export function BotProjectBindingGroup({
       />
       <SettingsInsetRow
         icon={<FolderOpen />}
-        title={t('bots.settingsView.workspace', 'Workspace')}
-        detail={t(
-          'bots.settingsView.workspaceDetail',
-          'Optional absolute folder its new chats run in. Leave empty to follow the bound project’s main repository; unbound bots run in their home folder.'
-        )}
+        title={t('bots.settingsView.workspace', '工作区')}
+        detail={
+          !editingWorkspace && bot.workspace
+            ? bot.workspace
+            : t(
+                'bots.settingsView.workspaceDetail',
+                '留空跟随绑定项目的主仓库；未绑定项目的 bot 留空时在自己的主目录运行'
+              )
+        }
         wrapDetail
         wrapEnd="select"
         end={
-          <Input
-            className="max-w-64"
-            value={workspaceDraft}
-            placeholder="D:\\Works\\project"
-            aria-label={t('bots.settingsView.workspace', 'Workspace')}
-            onChange={(event) => setWorkspaceDraft(event.currentTarget.value)}
-            onBlur={commitWorkspace}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                commitWorkspace()
-              }
-            }}
-          />
+          editingWorkspace ? (
+            <Input
+              className="max-w-64"
+              value={workspaceDraft}
+              placeholder="D:\\Works\\project"
+              aria-label={t('bots.settingsView.workspace', '工作区')}
+              autoFocus
+              onChange={(event) => setWorkspaceDraft(event.currentTarget.value)}
+              onBlur={commitWorkspace}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  commitWorkspace()
+                } else if (event.key === 'Escape') {
+                  cancelWorkspaceEdit()
+                }
+              }}
+            />
+          ) : (
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={startEditingWorkspace}
+              aria-label={t('bots.settingsView.changeWorkspace', '变更工作区')}
+            >
+              {t('bots.settingsView.changeWorkspace', '变更工作区')}
+            </Button>
+          )
         }
       />
       {boundProject && declaredSecrets.length > 0

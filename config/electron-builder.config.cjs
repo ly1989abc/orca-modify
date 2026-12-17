@@ -604,8 +604,6 @@ module.exports = {
     if (!existsSync(resourcesDir)) {
       throw new Error(`Missing packaged resources directory: ${resourcesDir}`)
     }
-    // Fork: never ship the upstream updater config, or electron-updater pulls stablyai/orca over Yard.
-    rmSync(join(resourcesDir, 'app-update.yml'), { force: true })
     // FpmTarget replaces this with deb/rpm while building those artifacts from the shared app tree.
     if (context.electronPlatformName === 'linux') {
       writeFileSync(join(resourcesDir, 'package-type'), 'AppImage')
@@ -1130,8 +1128,9 @@ module.exports = {
   npmRebuild: true,
   publish: {
     provider: 'github',
-    owner: 'stablyai',
-    repo: devChannelRepo ?? 'orca',
+    // Fork: app-update.yml points at our own releases so updates never come from upstream stablyai/orca.
+    owner: 'ly1989abc',
+    repo: devChannelRepo ?? 'orca-modify',
     // Keep main-repo releases draft until release-cut verifies all assets; early --publish always would expose missing Windows installers.
     releaseType: devChannelRepo ? 'prerelease' : 'draft',
     ...getWindowsUpdateChannelPublishOptions()

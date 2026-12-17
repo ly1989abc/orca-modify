@@ -9,6 +9,7 @@ import { getHostSettingOverride } from '../../../../../../shared/execution-host/
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { physicalWorkspaceOf } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import {
@@ -16,6 +17,7 @@ import {
   selectFolderWorkspaces,
   selectDetectedWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { findKnownWorktreeByPath, pathBasename } from './native-chat-composer-launch-row'
 import {
   isUnresolvedOwnerHostId,
   parseExecutionHostId,
@@ -29,7 +31,10 @@ import {
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { createNativeChatTabOwnerSelector } from '../../pane/ownership/native-chat-tab-owner'
 import { FILE_LINK_CONTEXT_INPUT_KEYS } from '../../links/actions/native-chat-file-link-context'
-import { resolveNativeChatTabDirectory } from '../../pane/routing/native-chat-tab-directory'
+import {
+  resolveNativeChatSessionFolder,
+  resolveNativeChatTabDirectory
+} from '../../pane/routing/native-chat-tab-directory'
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
@@ -127,12 +132,23 @@ export function createNativeChatComposerWorkspaceSelector(
         ? pendingOwner.hostId
         : (explicitHost ?? getKnownExecutionHostIdForWorktree(state, worktreeId))
       const path = worktreeId ? resolveNativeChatTabDirectory(state, tabId, worktreeId, host) : null
-      const row =
-        path && worktreeId
+      // A bot chat launches in a directory outside its home workspace; that directory is the chat's cwd.
+      const launchDirectory =
+        path && worktreeId && !isFloatingWorkspaceId(worktreeId)
+          ? resolveNativeChatSessionFolder(state, tabId, worktreeId)
+          : null
+      const runsOutsideWorkspace = Boolean(
+        path && launchDirectory && !isPathInsideOrEqual(path, launchDirectory)
+      )
+      const row = runsOutsideWorkspace
+        ? findKnownWorktreeByPath(catalog, launchDirectory)
+        : path && worktreeId
           ? isFloatingWorkspaceId(worktreeId)
             ? floatingWorkspaceToWorktree(path)
             : findKnownWorktreeById(catalog, worktreeId, host ?? undefined)
           : undefined
+      // No catalog row owns the launch directory; show its folder name.
+      const launchDirectoryName = runsOutsideWorkspace && !row ? launchDirectory : null
       const repo = row
         ? findIndexedRepoOwnerForHost(state.repos, row.repoId, host ?? 'local')
         : undefined
@@ -142,30 +158,33 @@ export function createNativeChatComposerWorkspaceSelector(
         repo,
         path: path ?? undefined
       }
-      const kind = row
-        ? (repo && isFolderRepo(repo)) ||
-          parseWorkspaceKey(physicalWorkspaceOf(row.id))?.type === 'folder' ||
-          isFloatingWorkspaceId(row.id)
-          ? 'folder'
-          : row.isMainWorktree
-            ? 'main'
-            : 'worktree'
-        : undefined
+      const kind = launchDirectoryName
+        ? 'folder'
+        : row
+          ? (repo && isFolderRepo(repo)) ||
+            parseWorkspaceKey(physicalWorkspaceOf(row.id))?.type === 'folder' ||
+            isFloatingWorkspaceId(row.id)
+            ? 'folder'
+            : row.isMainWorktree
+              ? 'main'
+              : 'worktree'
+          : undefined
       const identity = row
         ? getWorktreeGitIdentityDisplay({ branch: row.branch, head: row.head })
         : null
       const rawBranch = row?.branch?.replace(/^refs\/heads\//, '')
       const repoName = repo?.displayName?.trim()
       // Show the repo name when an unpinned checkout label duplicates the branch beside the branch picker.
-      const checkout =
-        kind &&
-        kind !== 'folder' &&
-        identity?.kind === 'branch' &&
-        rawBranch === identity.branchName &&
-        row?.displayNameMode !== 'fixed' &&
-        row?.displayName === rawBranch &&
-        repoName &&
-        repoName !== identity.branchName
+      const checkout = launchDirectoryName
+        ? pathBasename(launchDirectoryName)
+        : kind &&
+            kind !== 'folder' &&
+            identity?.kind === 'branch' &&
+            rawBranch === identity.branchName &&
+            row?.displayNameMode !== 'fixed' &&
+            row?.displayName === rawBranch &&
+            repoName &&
+            repoName !== identity.branchName
           ? repoName
           : row?.displayName
       presentation = {
@@ -173,7 +192,7 @@ export function createNativeChatComposerWorkspaceSelector(
         repoId: repo?.id,
         checkout,
         kind,
-        path: path ?? undefined,
+        path: (runsOutsideWorkspace ? launchDirectory : path) ?? undefined,
         branch: row?.branch,
         head: row?.head
       }

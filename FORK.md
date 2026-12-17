@@ -109,14 +109,8 @@ PreToolUse 钩子：按 `YARD_BOT_ROLE` 拦 worker 写各项目 MEMORY.md（见 
 ## 安装与升级（覆盖更新，不卸载）
 
 - **升级一律覆盖安装**：先退出运行中的 Yard（`Stop-Process Yard`），再静默运行新安装包（`yard-windows-setup.exe /S`）；**不要走「卸载再装」**，卸载会清掉快捷方式与文件关联。
-- 安装包在 `afterPack` 阶段**主动删除 `resources/app-update.yml`**：electron-updater 没有配置文件就不会去拉 `stablyai/orca` 的官方版本。官方 Orca（`Programs\orca`）那边的同一文件也已手动删除并保持删除。
-- 因此升级节奏完全由我们自己控制：拉上游 → 合入 `fork/stable` → 重新打包 → 覆盖安装。
-
-### 将来（自有更新服务端）
-
-现在安装包不带 `app-update.yml`，等于**关闭更新**。等我们有自建更新服务端后，再按下面恢复：
-
-1. 在 `config/electron-builder.config.cjs` 配 `publish` 指向我们的服务端（generic 提供方，`url` 用我们自己的域名）；
-2. 去掉 `afterPack` 里删除 `app-update.yml` 的那一行——安装包会带上一份指向**我们服务端**的配置；
-3. 服务端按 electron-updater 约定发布 `latest.yml` + 安装包；签名为自有（或暂不签，但必须锁死源，不能回落到 stablyai/orca）。
-4. 升级前仍按「退出进程 → 覆盖安装」执行，不卸载。
+- **更新通道 = 自有 fork 仓库**（`ly1989abc/orca-modify` 的 GitHub Releases）：`config/electron-builder.config.cjs` 的 `publish` 与 `src/shared/updater/release-channel.ts` 的 `MAIN_RELEASE_REPO` 都指向它，安装包携带的 `app-update.yml` 与运行时代码里的 feed（`updater-setup.ts` 等）同源；官方 `stablyai/orca` 通道不再生效。
+- 发版：`--publish always` 打出的 release 为 **draft**；GitHub 的 `releases/latest` 只认已发布的 release，**要点「Publish」发布后才对存量安装可见**。
+- 升级节奏：拉上游 → 合入 `fork/stable` → 重新打包发 release → 发布（publish）→ 客户端检查更新走覆盖安装。
+- 本机旧 stablyai 通道的更新缓存（`%LOCALAPPDATA%\orca-updater`、`%LOCALAPPDATA%\yard-updater`）已删除；若旧版 Yard 再弹「可用更新 Orca v1.4.312」，直接忽略，装上新构建即消失。
+- 官方 Orca（`Programs\orca`）侧的 `app-update.yml` 仍保持删除，避免它自我更新。
