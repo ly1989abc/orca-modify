@@ -43,28 +43,28 @@ export function BotTlCreateSettings({
     {
       key: 'botsTlCreateMaxLivePerTl',
       resolved: 'maxLivePerTl',
-      label: t('settings.bots.tlCreate.maxLivePerTl', '每个 TL 可存活创建的 bot 上限'),
+      label: t('settings.bots.tlCreate.maxLivePerTl', 'Living bots per TL'),
       description: t(
         'settings.bots.tlCreate.maxLivePerTlDetail',
-        '每个 TL 直接创建且仍存活的 bot 数量；删除 bot 会释放名额。'
+        'How many bots one TL may have created directly and still keep; deleting a bot frees its place.'
       )
     },
     {
       key: 'botsTlCreateMaxPerTlPerDay',
       resolved: 'maxPerTlPerDay',
-      label: t('settings.bots.tlCreate.maxPerTlPerDay', '每个 TL 24 小时创建次数上限'),
+      label: t('settings.bots.tlCreate.maxPerTlPerDay', 'Creations per TL per 24 hours'),
       description: t(
         'settings.bots.tlCreate.maxPerTlPerDayDetail',
-        '按滚动 24 小时计数；删除 bot 不释放次数，超过 24 小时的记录会清理。'
+        'Rolling 24-hour count; deleting a bot does not free a slot, and entries older than 24 hours are cleaned up.'
       )
     },
     {
       key: 'botsTlCreateMaxTotalBots',
       resolved: 'maxTotalBots',
-      label: t('settings.bots.tlCreate.maxTotalBots', '全局 bot 总数上限'),
+      label: t('settings.bots.tlCreate.maxTotalBots', 'Total bots on this computer'),
       description: t(
         'settings.bots.tlCreate.maxTotalBotsDetail',
-        '这台电脑上的 bot 总数（含 owner 创建的）。'
+        'All bots on this computer, including those the owner created.'
       )
     }
   ]
@@ -81,7 +81,9 @@ export function BotTlCreateSettings({
     })
     const value = Number(raw)
     if (!Number.isInteger(value) || value < 1 || value > BOTS_TL_CREATE_LIMIT_MAX) {
-      toast.error(t('settings.bots.tlCreate.invalidLimit', '请输入 1–100000 之间的整数'))
+      toast.error(
+        t('settings.bots.tlCreate.invalidLimit', 'Enter an integer between 1 and 100000.')
+      )
       return
     }
     if (value !== resolved[resolvedKey]) {
@@ -105,17 +107,17 @@ export function BotTlCreateSettings({
   return (
     <div className="space-y-3">
       <SettingsGroupHeader
-        title={t('settings.bots.tlCreate.title', 'TL 直接创建 bot')}
+        title={t('settings.bots.tlCreate.title', 'Direct bot creation by TLs')}
         description={t(
           'settings.bots.tlCreate.description',
-          '允许全局 TL（root）和项目 TL（lead，仅限其托管项目）在聊天里用 orca bot create --direct 直接新建 worker bot；关闭时仍可使用 --offer 卡片提案。'
+          'Allow global TLs (root) and project TLs (lead, for their hosted projects only) to create worker bots directly with orca bot create --direct; when off, they can still propose bots with --offer.'
         )}
       />
       <SettingsSwitchRow
-        label={t('settings.bots.tlCreate.enabled', '允许 TL 直接新建 bot')}
+        label={t('settings.bots.tlCreate.enabled', 'Allow TLs to create bots directly')}
         description={t(
           'settings.bots.tlCreate.enabledDescription',
-          '开启后 root / lead 免确认直接创建 bot；每次创建都会记录来源并通知你。'
+          'Lets root and lead bots create bots without a card; each creation records its creator and notifies you.'
         )}
         checked={resolved.enabled}
         onChange={() => void updateSettings({ botsTlCreateEnabled: !resolved.enabled })}
@@ -146,10 +148,10 @@ export function BotTlCreateSettings({
         />
       ))}
       <SettingsSwitchRow
-        label={t('settings.bots.tlCreate.allowOverQuota', '临时放行超配额创建')}
+        label={t('settings.bots.tlCreate.allowOverQuota', 'Temporarily allow over-quota creation')}
         description={t(
           'settings.bots.tlCreate.allowOverQuotaDescription',
-          '开启后上述配额只记录不拦截；关闭即恢复限额。'
+          'When on, quotas are still recorded but do not block; turn off to restore limits.'
         )}
         checked={resolved.allowOverQuota}
         onChange={() =>
@@ -158,7 +160,7 @@ export function BotTlCreateSettings({
       />
       <div>
         <Button variant="outline" size="xs" onClick={resetLimits}>
-          {t('settings.bots.tlCreate.reset', '恢复默认配额')}
+          {t('settings.bots.tlCreate.reset', 'Reset quotas to default')}
         </Button>
       </div>
     </div>

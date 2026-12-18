@@ -47,7 +47,7 @@ export function emitRuntimeClientWindowEvent(
   }
   if (event.type === 'botCreatedByTl') {
     toast.info(
-      translate('bots.createdByTlNotice', '{{name}} 创建了新 bot：{{bot}}', {
+      translate('bots.createdByTlNotice', '{{name}} created a new bot: {{bot}}', {
         name: event.createdBy.name,
         bot: event.botName
       })

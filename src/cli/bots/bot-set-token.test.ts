@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ORCA_AGENT_SESSION_ID_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { BOT_SET_HANDLERS } from './bot-set'
 
 async function runSet(flags: [string, string | boolean][]) {
@@ -41,6 +42,7 @@ async function runSet(flags: [string, string | boolean][]) {
 }
 
 beforeEach(() => {
+  vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, undefined)
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
   vi.spyOn(console, 'log').mockImplementation(() => {})
 })
@@ -69,6 +71,31 @@ describe('orca bot set with a bot run token', () => {
     expect(calls.find((call) => call.method === 'bots.update')?.params).toEqual({
       botId: 'bot-1',
       updates: { memoryRole: 'lead' }
+    })
+  })
+
+  it('sends callerSessionId with the bot token when run from a chat', async () => {
+    vi.stubEnv('ORCA_BOT_TOOLS_TOKEN', 'tok-1')
+    vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, 'session-1')
+    const { calls, failure } = await runSet([])
+    expect(failure).toBeNull()
+    expect(calls.find((call) => call.method === 'bots.update')?.params).toEqual({
+      botId: 'bot-1',
+      updates: { memoryRole: 'lead' },
+      botToken: 'tok-1',
+      callerSessionId: 'session-1'
+    })
+  })
+
+  it('sends callerSessionId without a token when a bot run has no injected token', async () => {
+    vi.stubEnv('ORCA_BOT_TOOLS_TOKEN', undefined)
+    vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, 'session-1')
+    const { calls, failure } = await runSet([])
+    expect(failure).toBeNull()
+    expect(calls.find((call) => call.method === 'bots.update')?.params).toEqual({
+      botId: 'bot-1',
+      updates: { memoryRole: 'lead' },
+      callerSessionId: 'session-1'
     })
   })
 })

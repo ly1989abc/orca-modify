@@ -28,9 +28,10 @@ function makeContext(
   )
   const runtime = {
     bots: { enabled: () => true, list: () => bots, update },
+    lookAround: { botOfLook: (sessionId: string) => (sessionId === 'sess-self' ? 'self-1' : null) },
     requireStore: () => ({ getSettings: () => ({}) })
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads only runtime.bots, botOfToken and requireStore, all supplied here.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads only runtime.bots, lookAround, requireStore and the caller identity, all supplied here.
   const context = { runtime } as unknown as RpcContext
   return { context, update, current: () => saved, bots }
 }
@@ -60,6 +61,32 @@ describe('bots.update bot-token guard', () => {
     expect(update).toHaveBeenCalled()
     expect(result.bot.name).toBe('Renamed')
     expect(current().name).toBe('Renamed')
+  })
+
+  it.each<[string, { botToken?: string; callerSessionId?: string }]>([
+    ['only a bot chat session (token dropped)', { callerSessionId: 'sess-self' }],
+    [
+      'a bot token with its matching chat session',
+      { botToken: 'tok-self', callerSessionId: 'sess-self' }
+    ],
+    ['an empty token with a bot chat session', { botToken: '', callerSessionId: 'sess-self' }]
+  ])('refuses sensitive changes from %s', async (_label, identity) => {
+    const { context, update } = makeContext()
+    await expect(
+      updateBot({ botId: 'self-1', ...identity, updates: { memoryRole: 'root' } }, context)
+    ).rejects.toThrow(/Ask your owner/)
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('still lets a session-marked bot change ordinary fields when its token is absent', async () => {
+    const { context, update, current } = makeContext()
+    const result = await updateBot(
+      { botId: 'self-1', callerSessionId: 'sess-self', updates: { name: 'Renamed by session' } },
+      context
+    )
+    expect(update).toHaveBeenCalled()
+    expect(result.bot.name).toBe('Renamed by session')
+    expect(current().name).toBe('Renamed by session')
   })
 
   it('lets the owner without a bot token change roles, projects and workspace', async () => {

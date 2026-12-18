@@ -1,6 +1,6 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BOT_TL_CREATE_DAY_MS, BotTlCreateLedger } from './bot-tl-create-ledger'
 
@@ -53,5 +53,23 @@ describe('BotTlCreateLedger', () => {
       JSON.stringify({ entries: [{ botId: 'tl-a', at: 10 }, { botId: '', at: 10 }, { at: 10 }] })
     )
     expect(await new BotTlCreateLedger(file).countForTl('tl-a', 20)).toBe(1)
+  })
+
+  it('serializes concurrent records without losing entries', async () => {
+    const file = tempLedgerFile()
+    const at = 1_700_000_000_000
+    const ledger = new BotTlCreateLedger(file)
+    await Promise.all(Array.from({ length: 25 }, (_, index) => ledger.record('tl-a', at + index)))
+    expect(await ledger.countForTl('tl-a', at + 1000)).toBe(25)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ledger wrote this JSON shape itself.
+    const saved = JSON.parse(readFileSync(file, 'utf8')) as { entries: unknown[] }
+    expect(saved.entries).toHaveLength(25)
+  })
+
+  it('rejects a failed write but still counts the entry in this run', async () => {
+    const missingFile = join(dirname(tempLedgerFile()), 'missing-dir', 'ledger.json')
+    const ledger = new BotTlCreateLedger(missingFile)
+    await expect(ledger.record('tl-a', 100)).rejects.toThrow()
+    expect(await ledger.countForTl('tl-a', 200)).toBe(1)
   })
 })

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ORCA_AGENT_SESSION_ID_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { BOTS_CREATE_BY_TL_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import { BOT_TEMPLATES } from '../../shared/bots/bot-templates'
 import type { RuntimeRequestSelection } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -52,6 +53,7 @@ async function directOn(capabilities: string[], flags: [string, string | boolean
 
 beforeEach(() => {
   vi.stubEnv('ORCA_BOT_TOOLS_TOKEN', 'tok-1')
+  vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, undefined)
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
   vi.spyOn(console, 'log').mockImplementation(() => {})
 })
@@ -106,11 +108,23 @@ describe('orca bot create --direct', () => {
     ])
   })
 
-  it('omits botToken when the owner runs it from their own terminal', async () => {
+  it('sends callerSessionId alongside the bot token when run from a chat', async () => {
+    vi.stubEnv(ORCA_AGENT_SESSION_ID_ENV, 'session-1')
+    const { sent, failure } = await directOn([BOTS_CREATE_BY_TL_RUNTIME_CAPABILITY], BASE)
+    expect(failure).toBeNull()
+    expect(sent[0]?.params).toMatchObject({
+      name: '设计评审',
+      botToken: 'tok-1',
+      callerSessionId: 'session-1'
+    })
+  })
+
+  it('omits botToken and callerSessionId when the owner runs it from their own terminal', async () => {
     vi.stubEnv('ORCA_BOT_TOOLS_TOKEN', undefined)
     const { sent, failure } = await directOn([BOTS_CREATE_BY_TL_RUNTIME_CAPABILITY], BASE)
     expect(failure).toBeNull()
     expect(sent[0]?.params).not.toHaveProperty('botToken')
+    expect(sent[0]?.params).not.toHaveProperty('callerSessionId')
     expect(sent[0]?.params).toMatchObject({
       name: '设计评审',
       seed: { purpose: '评审设计稿' }

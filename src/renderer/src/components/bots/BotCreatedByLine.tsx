@@ -14,9 +14,16 @@ export function BotCreatedByLine({
   if (!by) {
     return null
   }
+  if ('kind' in by) {
+    return (
+      <div className={className} title="owner">
+        {t('bots.createdBy.ownerLine', 'Created by owner')}
+      </div>
+    )
+  }
   return (
     <div className={className} title={`${by.name} · ${by.role}`}>
-      {t('bots.createdBy.line', '由 {{name}} 创建', { name: by.name })}
+      {t('bots.createdBy.line', 'Created by {{name}}', { name: by.name })}
     </div>
   )
 }

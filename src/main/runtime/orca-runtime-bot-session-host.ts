@@ -14,6 +14,7 @@ import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/str
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
 import { botCreatedByTlEvent, type BotCreatedByTlSource } from '../bots/bot-created-by-tl-notice'
+import { BotTlCreateLedger } from '../bots/bot-tl-create-ledger'
 import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -25,6 +26,9 @@ import { OrcaRuntimeWithBots } from './orca-runtime-bots'
 
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
+  /** This host's rolling 24h ledger of bots TLs created directly. */
+  readonly botTlCreateLedger = new BotTlCreateLedger()
+
   protected abstract scrubBotToolSecrets(bot: WiredBot): Promise<void>
 
   /** A bot session's gate on a queued message; the runtime overrides it. */

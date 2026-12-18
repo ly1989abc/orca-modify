@@ -154,8 +154,10 @@ const BotMemberKeySchema = lazyZodSchema(() =>
 export const BotCreateByTlRequest = lazyZodSchema(() =>
   z
     .object({
-      /** The calling bot's run token; absent for the owner's own terminal. */
+      /** The calling bot's run token. */
       botToken: OptionalString,
+      /** The chat session the command ran in; a bot-owned session without a token is refused. */
+      callerSessionId: OptionalString,
       name: NewBotNameSchema,
       agent: z.enum(BOT_AGENTS).optional(),
       launch: BotLaunchSchema.optional(),
@@ -183,6 +185,8 @@ export const BotUpdate = lazyZodSchema(() =>
     botId: requiredString('Missing bot id'),
     /** The calling bot's run token; lets the host refuse sensitive fields to a bot's own CLI. */
     botToken: OptionalString,
+    /** The chat session the command ran in; a bot-owned session also marks a bot caller. */
+    callerSessionId: OptionalString,
     updates: z
       .object({
         name: BotNameSchema.optional(),

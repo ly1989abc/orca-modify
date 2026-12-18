@@ -14,6 +14,7 @@ import {
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { applyBotAgentSetupEdit } from './bot-agent-setup-edit'
+import { callerChat } from '../automations/automation-caller-chat'
 import { agentFlag, OfferHostStatus } from './bot-create-shared'
 
 function directRoleFlag(
@@ -110,7 +111,8 @@ export async function directCreate({
     ...(projectId ? { projectId } : {}),
     ...(memoryRole ? { memoryRole } : {}),
     ...(hostProjects.length ? { hostProjects } : {}),
-    ...(botToken ? { botToken } : {})
+    ...(botToken ? { botToken } : {}),
+    ...callerChat()
   }
   const result = await client.call<{ bot: Bot }>('bots.createByTl', params, {
     requestSelection: {

@@ -150,14 +150,24 @@ export const BotItemsStaleSchema = lazyZodSchema(() =>
 )
 export type BotItemsStale = z.infer<typeof BotItemsStaleSchema>
 
-/** The TL that created a bot directly (`orca bot create --direct`), and its role then. */
-export const BotCreatedBySchema = lazyZodSchema(() =>
+/** A TL that created a bot directly (`orca bot create --direct`), and its role then. */
+export const BotCreatedByTlSchema = lazyZodSchema(() =>
   z.object({
     botId: z.string().min(1),
     role: z.enum(['root', 'lead']),
     name: z.string(),
     at: z.number()
   })
+)
+/** The owner's own terminal created a bot directly. */
+export const BotCreatedByOwnerSchema = lazyZodSchema(() =>
+  z.object({
+    kind: z.literal('owner'),
+    at: z.number()
+  })
+)
+export const BotCreatedBySchema = lazyZodSchema(() =>
+  z.union([BotCreatedByTlSchema, BotCreatedByOwnerSchema])
 )
 export type BotCreatedBy = z.infer<typeof BotCreatedBySchema>
 
@@ -316,7 +326,7 @@ export const BotSchema = lazyZodSchema(() =>
     sharedFrom: BotSharedFromSchema.optional().catch(undefined),
     /** The built-in template it was made from. */
     templateId: z.string().max(64).optional().catch(undefined),
-    /** The TL that created this bot directly; absent when the owner created it. Older hosts drop it. */
+    /** The TL or owner terminal that created this bot directly; absent when the owner created it in Orca. Older hosts drop it. */
     createdBy: BotCreatedBySchema.optional().catch(undefined),
     createdAt: z.number(),
     updatedAt: z.number()

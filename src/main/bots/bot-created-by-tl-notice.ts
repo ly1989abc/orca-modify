@@ -8,7 +8,7 @@ export function botCreatedByTlEvent(
   bot: BotCreatedByTlSource
 ): Extract<RuntimeClientEvent, { type: 'botCreatedByTl' }> | null {
   const by = bot.createdBy
-  if (!by) {
+  if (!by || 'kind' in by) {
     return null
   }
   return {

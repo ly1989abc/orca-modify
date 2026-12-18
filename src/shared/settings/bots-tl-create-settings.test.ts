@@ -50,5 +50,11 @@ describe('bots TL create settings', () => {
       enabled: false,
       maxLivePerTl: 100
     })
+    expect(
+      resolveBotsTlCreateSettings({
+        botsTlCreateMaxPerTlPerDay: -5,
+        botsTlCreateMaxTotalBots: 2.5
+      })
+    ).toMatchObject({ maxPerTlPerDay: 20, maxTotalBots: 300 })
   })
 })

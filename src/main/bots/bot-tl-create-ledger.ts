@@ -48,11 +48,21 @@ function parseEntries(text: string): BotTlCreateLedgerEntry[] {
 
 export class BotTlCreateLedger {
   private entries: BotTlCreateLedgerEntry[] | null = null
+  private tail: Promise<void> = Promise.resolve()
 
   constructor(
     private readonly filePath: string | (() => string) = () =>
       botTlCreateLedgerFile(getProfileUserDataPath())
   ) {}
+
+  private serialize<T>(operation: () => Promise<T>): Promise<T> {
+    const current = this.tail.then(operation)
+    this.tail = current.then(
+      () => undefined,
+      () => undefined
+    )
+    return current
+  }
 
   private path(): string {
     return typeof this.filePath === 'function' ? this.filePath() : this.filePath
@@ -73,31 +83,46 @@ export class BotTlCreateLedger {
   }
 
   /** Creations by `botId` within the rolling 24 hours ending at `now`. */
-  async countForTl(botId: string, now = Date.now()): Promise<number> {
-    const cutoff = now - BOT_TL_CREATE_DAY_MS
-    return (await this.current()).filter((entry) => entry.botId === botId && entry.at > cutoff)
-      .length
+  countForTl(botId: string, now = Date.now()): Promise<number> {
+    return this.serialize(async () => {
+      const cutoff = now - BOT_TL_CREATE_DAY_MS
+      return (await this.current()).filter((entry) => entry.botId === botId && entry.at > cutoff)
+        .length
+    })
   }
 
   /** Records one successful creation; entries older than 24 hours are dropped as it saves. */
-  async record(botId: string, now = Date.now()): Promise<void> {
+  record(botId: string, now = Date.now()): Promise<void> {
+    return this.serialize(() => this.recordNow(botId, now))
+  }
+
+  private async recordNow(botId: string, now: number): Promise<void> {
     const cutoff = now - BOT_TL_CREATE_DAY_MS
     const entries = (await this.current()).filter((entry) => entry.at > cutoff)
     entries.push({ botId, at: now })
     const kept = entries.slice(-LEDGER_ENTRIES_MAX)
-    const target = this.path()
-    const temporary = `${target}.${process.pid}.${randomUUID()}.tmp`
-    try {
-      await writeFile(temporary, `${JSON.stringify({ entries: kept })}\n`, {
-        encoding: 'utf8',
-        mode: 0o600
-      })
-      await rename(temporary, target)
-    } catch (error) {
-      await rm(temporary, { force: true }).catch(() => undefined)
-      throw error
-    }
+    // Kept in memory even if disk writes fail, so this run's quota still counts the new bot;
+    // a later successful write persists the whole current list.
     this.entries = kept
+    await this.persist(kept)
+  }
+
+  private async persist(entries: BotTlCreateLedgerEntry[]): Promise<void> {
+    const target = this.path()
+    const contents = `${JSON.stringify({ entries })}\n`
+    let lastError: unknown
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const temporary = `${target}.${process.pid}.${randomUUID()}.tmp`
+      try {
+        await writeFile(temporary, contents, { encoding: 'utf8', mode: 0o600 })
+        await rename(temporary, target)
+        return
+      } catch (error) {
+        lastError = error
+        await rm(temporary, { force: true }).catch(() => undefined)
+      }
+    }
+    throw lastError
   }
 }
 
