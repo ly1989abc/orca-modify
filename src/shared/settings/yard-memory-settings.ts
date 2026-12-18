@@ -8,3 +8,9 @@ export type YardMemoryGlobalSettings = {
   /** State migrated, but some bot.json mirrors failed to refresh and need another pass. */
   forkOriginProjectIdentityBotMirrorSyncPending?: boolean
 }
+
+export const DEFAULT_YARD_MEMORY_SETTINGS = {
+  memoryHost: null,
+  forkOriginProjectIdentityMigrated: false,
+  forkOriginProjectIdentityBotMirrorSyncPending: false
+} as const

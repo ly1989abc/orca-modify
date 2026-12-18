@@ -3958,6 +3958,10 @@
       "count_other": "{{count}} running terminals"
     }
   },
+  "tray": {
+    "activityWaiting": "Orca - activity waiting",
+    "openOrca": "Open Orca"
+  },
   "updates": {
     "failure": {
       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",

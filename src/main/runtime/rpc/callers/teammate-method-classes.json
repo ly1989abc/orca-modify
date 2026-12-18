@@ -768,6 +768,7 @@
     "bots.connector.offer",
     "bots.connectors",
     "bots.create",
+    "bots.createByTl",
     "bots.createOffer",
     "bots.delete",
     "bots.discord.disconnect",

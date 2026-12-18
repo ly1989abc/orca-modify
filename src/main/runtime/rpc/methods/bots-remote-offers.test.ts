@@ -9,7 +9,11 @@ import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { BotRemoteOfferReservation } from '../../../../shared/rpc-contract/bot-remote-offer-params'
 import { BotController } from '../../../bots/bot-controller'
 import { deleteAutomationsOfBot } from '../../../bots/bot-automations-removal'
-import { type botHomeFolder, localBotHomeFilesystem } from '../../../bots/bot-home'
+import {
+  type botHomeFolder,
+  type botsRootFolder,
+  localBotHomeFilesystem
+} from '../../../bots/bot-home'
 import { Store } from '../../../persistence/loading-store/store'
 import {
   closeTestStores,
@@ -37,10 +41,15 @@ const { sendToChat, admitted } = vi.hoisted(() => ({
 }))
 const homes = new AsyncLocalStorage<string>()
 vi.mock('../../../bots/bot-home', async (importOriginal) => {
-  const original = await importOriginal<{ botHomeFolder: typeof botHomeFolder }>()
+  const original = await importOriginal<{
+    botHomeFolder: typeof botHomeFolder
+    botsRootFolder: typeof botsRootFolder
+  }>()
   return {
     ...original,
-    botsRootFolder: () => homes.getStore(),
+    // The store's ~/.yard migration asks with explicit paths before a test enters its homes run.
+    botsRootFolder: (paths: Parameters<typeof original.botsRootFolder>[0]) =>
+      homes.getStore() ?? original.botsRootFolder(paths),
     botHomeFolder: (bot: Parameters<typeof botHomeFolder>[0], root?: string) =>
       original.botHomeFolder(bot, root ?? homes.getStore())
   }

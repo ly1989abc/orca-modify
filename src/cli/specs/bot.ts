@@ -1,6 +1,3 @@
-/* eslint-disable max-lines -- Why: one entry per command, and the fork's `bot set` entry spells out the shared-memory role flags
- * (--memory-role/--host-project/--host-project-clear) the way every other entry spells out its own. Trimming upstream entries'
- * notes to fit the cap would re-conflict on every upstream sync. */
 import {
   CONNECTOR_REPLY_CHOICE_MAX_CHARS,
   CONNECTOR_REPLY_MAX_CHOICES,
@@ -9,41 +6,12 @@ import {
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
+import { BOT_CREATE_SETUP_SPECS } from './bot-create-setup'
 
 const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.yard/bots/<name>.']
 
 export const BOT_COMMAND_SPECS: CommandSpec[] = [
-  {
-    path: ['bot', 'create'],
-    summary:
-      'Propose a new bot to your owner as a card in your chat; it is created only when they accept',
-    usage:
-      'orca bot create --offer --name <name> --purpose <one sentence> [--on <saved Orca server>] [--template <id>] [--agent <agent>] [--model <id>] [--effort <level>] [--watches <text>] [--does <text>] [--reports <text>] [--worktree <selector>]... [--json]',
-    allowedFlags: [
-      ...GLOBAL_FLAGS,
-      'name',
-      'offer',
-      'on',
-      'purpose',
-      'template',
-      'agent',
-      'model',
-      'effort',
-      'watches',
-      'does',
-      'reports',
-      'worktree'
-    ],
-    repeatableFlags: ['worktree'],
-    notes: [
-      "Run it from a bot's chat when your owner asks for a new bot, or work fits no bot `orca bot list` shows. Nothing is created until they press Create bot (or Edit it first).",
-      '--on names the saved Orca server where the bot would live. Omit it to propose a bot on this chat’s computer. --environment still selects the runtime receiving the command. A remote offer requires remote creation support to accept and cannot include --worktree.',
-      '--purpose becomes the first line of its SOUL.md, written before its first turn; it starts by reading and reporting only. --template takes a built-in template id (pr-review, release, support…; a wrong id lists them all) and fills --name, --purpose, --watches, --does and --reports when you leave them out.',
-      "--worktree takes id:<id> or name:<workspace name>, as `orca worktree ps` shows them; the new bot's first turn takes each over. Repeat it for several.",
-      '--agent: the agent the new bot runs on (claude, codex…; a wrong id lists them all). Your owner sees it on the card and can change it. Default: the agent you run on.',
-      '--model and --effort propose a model id and reasoning effort for that agent.'
-    ]
-  },
+  ...BOT_CREATE_SETUP_SPECS,
   {
     path: ['bot', 'list'],
     summary: 'List the bots you can reach, what each is for, and the address that reaches it',
@@ -53,29 +21,6 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       ...BOT_NOTES,
       "What each is for is the first paragraph of its SOUL.md. `orca orchestration send --to bot:<name>` mails that bot's Chat.",
       "It also lists paired servers' bots (`--on <server>`) and, on a paired server, its connected paired computers with the bots each lets this Orca ask (`--on-client <computer>`)."
-    ]
-  },
-  {
-    path: ['bot', 'set'],
-    summary: 'Set the model, reasoning effort, workspace, or memory role an existing bot uses',
-    usage:
-      'orca bot set --bot <name> [--model <id>] [--effort <level>] [--workspace <path|->] [--memory-role root|lead|worker|-] [--host-project <projectId>]... [--host-project-clear] [--json]',
-    allowedFlags: [
-      ...GLOBAL_FLAGS,
-      'bot',
-      'model',
-      'effort',
-      'workspace',
-      'memory-role',
-      'host-project',
-      'host-project-clear'
-    ],
-    booleanFlags: ['host-project-clear'],
-    repeatableFlags: ['host-project'],
-    notes: [
-      'Pass --model, --effort, --workspace, --memory-role, --host-project or a combination. A choice you leave out keeps its current value; on hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.',
-      "`--workspace` pins the bot's new chats to a folder, so that folder's rules, skills, MCP servers and Claude Code memory load; `-` clears it and chats run in the bot's home folder again.",
-      "`--memory-role root` makes it the one global host: it keeps every project's shared-memory index (and demotes any other root to lead). `--memory-role lead` makes it a project host: it keeps the index of each project in --host-project, taking each from any other lead that hosts it. Workers only add their own fact files. `-` clears the role (reads as worker). `--host-project <projectId>` adds a hosted project (repeatable); `--host-project-clear` empties the list first, so both together replace it. A root hosts every project already."
     ]
   },
   {

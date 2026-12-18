@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
 import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
 import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
@@ -41,6 +43,15 @@ export function emitRuntimeClientWindowEvent(
   }
   if (event.type === 'workspaceCleanupRunFinished') {
     emitWorkspaceCleanupRunFinishedWindowEvent({ environmentId, run: event.run })
+    return true
+  }
+  if (event.type === 'botCreatedByTl') {
+    toast.info(
+      translate('bots.createdByTlNotice', '{{name}} created a new bot: {{bot}}', {
+        name: event.createdBy.name,
+        bot: event.botName
+      })
+    )
     return true
   }
   return relistOnRelayHostsChanged(environmentId, event)

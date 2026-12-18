@@ -24,6 +24,7 @@ import {
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotAvatar } from './BotAvatar'
+import { BotCreatedByLine } from './BotCreatedByLine'
 import { BotHoverNeedsYou } from './BotHoverNeedsYou'
 import { BotHoverLatestLine, botHostDownText, useBotRowLine } from './BotRowActivityLine'
 import { useBotSoulDescription } from './bot-soul-description'
@@ -153,6 +154,10 @@ export function BotHoverDetails({
         </Tooltip>
       </div>
       {shareLine ? <BotHoverShareLine line={shareLine} /> : null}
+      <BotCreatedByLine
+        bot={bot}
+        className="mt-1 truncate text-xs leading-4 text-muted-foreground"
+      />
       {/* Needs you names its asks below, so the bare count line would repeat it. */}
       {line?.kind === 'needYouElsewhere' ? null : (
         <BotHoverLatestLine line={line} now={now} belowShareLine={shareLine !== null} />

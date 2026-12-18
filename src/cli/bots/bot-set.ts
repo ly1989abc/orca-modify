@@ -1,9 +1,11 @@
 import type { Bot } from '../../shared/bot-types'
+import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { getRepeatedStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { applyBotAgentSetupEdit, getBotAgentSetupEdit } from '../automations/automation-bot-create'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { callerChat } from '../automations/automation-caller-chat'
 import { callBots, findBot } from './bot'
 
 const MEMORY_ROLES = ['root', 'lead', 'worker'] as const
@@ -80,9 +82,12 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       updates.workspace = workspaceValue === '-' || workspaceValue === '' ? null : workspaceValue
     }
 
+    const botToken = readInjectedBotToken()
     const result = await callBots<{ bot: Bot }>(client, 'bots.update', {
       botId: bot.id,
-      updates
+      updates,
+      ...(botToken ? { botToken } : {}),
+      ...callerChat()
     })
     printResult(result, json, ({ bot: updated }) => {
       const model = updated.launch?.model ?? 'the default model'

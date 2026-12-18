@@ -1654,7 +1654,17 @@
       "reasoningEffort": "Reasoning effort",
       "search": {
         "duration": "duration"
-      }
+      },
+      "memoryHostLocal": "本机",
+      "memoryHost": "记忆主副本",
+      "memoryHostDetail": "项目共享记忆的主副本保存在哪台电脑；选「本机」表示由这台电脑保管。",
+      "routerGatewayChecking": "正在检查…",
+      "routerGatewayOff": "模型路由台：未启用",
+      "routerGatewayOnline": "模型路由台：运行中",
+      "routerGatewayOffline": "模型路由台：未运行（已暂切直连，上线后自动启用）",
+      "routerGateway": "模型路由台",
+      "routerGatewayUrl": "模型路由地址",
+      "routerGatewayUrlDetail": "新会话经此地址使用模型路由台；留空表示不启用路由。"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "symlink",
@@ -2333,7 +2343,23 @@
       },
       "noDiscordBots": "No bots on Discord yet",
       "noTelegramBots": "No bots on Telegram yet",
-      "noLarkBots": "No bots on Feishu / Lark yet"
+      "noLarkBots": "No bots on Feishu / Lark yet",
+      "tlCreate": {
+        "maxLivePerTl": "Living bots per TL",
+        "maxLivePerTlDetail": "How many bots one TL may have created directly and still keep; deleting a bot frees its place.",
+        "maxPerTlPerDay": "Creations per TL per 24 hours",
+        "maxPerTlPerDayDetail": "Rolling 24-hour count; deleting a bot does not free a slot, and entries older than 24 hours are cleaned up.",
+        "maxTotalBots": "Total bots on this computer",
+        "maxTotalBotsDetail": "All bots on this computer, including those the owner created.",
+        "invalidLimit": "Enter an integer between 1 and 100000.",
+        "title": "Direct bot creation by TLs",
+        "description": "Allow global TLs (root) and project TLs (lead, for their hosted projects only) to create worker bots directly with orca bot create --direct; when off, they can still propose bots with --offer.",
+        "enabled": "Allow TLs to create bots directly",
+        "enabledDescription": "Lets root and lead bots create bots without a card; each creation records its creator and notifies you.",
+        "allowOverQuota": "Temporarily allow over-quota creation",
+        "allowOverQuotaDescription": "When on, quotas are still recorded but do not block; turn off to restore limits.",
+        "reset": "Reset quotas to default"
+      }
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -33188,7 +33214,16 @@
       "boundProject": "Bound project",
       "boundProjectDetail": "Optional. Leave unset to keep this bot as a standalone folder bot.",
       "standaloneBot": "None (standalone)",
-      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
+      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs.",
+      "memoryRoot": "全局主持人（Global host）",
+      "memoryRootDetail": "唯一的全局 TL：维护所有项目的共享记忆索引与自己的 MEMORY.md。打开后其他全局主持人降为项目主持人。",
+      "memoryLead": "项目主持人（Project host）",
+      "memoryLeadDetail": "主持人维护所负责项目的共享记忆索引；在下方勾选负责的项目。全局主持人天然负责所有项目。",
+      "hostProjectToggle": "主持 {{name}}",
+      "noHostProjects": "还没有项目；先在左侧添加一个项目再回来勾选",
+      "workspace": "工作区",
+      "workspaceDetail": "留空跟随绑定项目的主仓库；未绑定项目的 bot 留空时在自己的主目录运行",
+      "changeWorkspace": "变更工作区"
     },
     "items": {
       "activity": {
@@ -34163,7 +34198,12 @@
       "ownerPlaceholder": "+1 415 555 0123 or maya@example.com",
       "invalidOwner": "Enter an email or a phone number with + and the country code.",
       "sameOwner": "Use a different address from the accounts on this Mac."
-    }
+    },
+    "createdBy": {
+      "line": "Created by {{name}}",
+      "ownerLine": "Created by owner"
+    },
+    "createdByTlNotice": "{{name}} created a new bot: {{bot}}"
   },
   "plugins": {
     "blockedByTeam": "Blocked by your team.",
