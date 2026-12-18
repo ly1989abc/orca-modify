@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   readYardMemoryIndex,
   writeYardMemoryFact,
@@ -14,6 +14,10 @@ import {
   YardMemoryReadParams,
   YardMemoryWriteFactParams
 } from '../../../../shared/rpc-contract/yard-memory-params'
+import {
+  legacyProjectMemoryFolder,
+  projectMemoryFolder
+} from '../../../../shared/yard-memory/memory-fs'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: memory RPC handlers ignore RpcContext; these tests pass an empty stand-in.
 const emptyRpcContext = {} as never
@@ -118,6 +122,7 @@ describe('yardMemory RPC：主副本 key 迁移', () => {
   const previousRoot = process.env.YARD_MEMORY_ROOT
   const OLD_KEY = 'git:github.com/stablyai/orca'
   const NEW_KEY = 'git:github.com/ly1989abc/orca-modify'
+  const NEW_PROJECT_ID = 'github:ly1989abc/orca-modify'
   const OLD_HEADER =
     '> 项目身份：`git:github.com/stablyai/orca`（项目 `github:stablyai/orca`；仓库 `E:\\works\\orca-modify`，Orca fork）。\n'
   const NEW_HEADER =
@@ -220,5 +225,141 @@ describe('yardMemory RPC：主副本 key 迁移', () => {
       fromKey: OLD_KEY,
       toKey: NEW_KEY
     })
+  })
+
+  it('handles prefix keys/project ids once and stays idempotent on repeat calls', async () => {
+    const fromKey = 'git:github.com/acme/app'
+    const toKey = 'git:github.com/acme/app-fork'
+    const fromId = 'github:acme/app'
+    const toId = 'github:acme/app-fork'
+    const oldHeader = `> 项目身份：\`${fromKey}\`（项目 \`${fromId}\`）。\n`
+    const newHeader = `> 项目身份：\`${toKey}\`（项目 \`${toId}\`）。\n`
+    const oldFolder = projectMemoryFolder(fromKey, root)
+    const newFolder = projectMemoryFolder(toKey, root)
+    await mkdir(oldFolder, { recursive: true })
+    await writeFile(join(oldFolder, 'MEMORY.md'), `${oldHeader}- 旧行\n`, 'utf8')
+
+    const migrate = YARD_MEMORY_METHODS.find((method) => method.name === 'yardMemory.migrateKey')
+    await expect(migrate!.handler({ fromKey, toKey }, emptyRpcContext)).resolves.toMatchObject({
+      status: 'moved'
+    })
+    expect(await readFile(join(newFolder, 'MEMORY.md'), 'utf8')).toBe(`${newHeader}- 旧行\n`)
+    expect(await readFile(join(newFolder, 'MEMORY.md'), 'utf8')).not.toContain('app-fork-fork')
+
+    await expect(migrate!.handler({ fromKey, toKey }, emptyRpcContext)).resolves.toMatchObject({
+      status: 'no-source'
+    })
+    expect(await readFile(join(newFolder, 'MEMORY.md'), 'utf8')).toBe(`${newHeader}- 旧行\n`)
+  })
+
+  it('merges prefix keys into an already-migrated target without doubling the suffix', async () => {
+    const fromKey = 'git:github.com/acme/app'
+    const toKey = 'git:github.com/acme/app-fork'
+    const fromId = 'github:acme/app'
+    const toId = 'github:acme/app-fork'
+    const oldHeader = `> 项目身份：\`${fromKey}\`（项目 \`${fromId}\`）。\n`
+    const newHeader = `> 项目身份：\`${toKey}\`（项目 \`${toId}\`）。\n`
+    const oldFolder = projectMemoryFolder(fromKey, root)
+    const newFolder = projectMemoryFolder(toKey, root)
+    await mkdir(oldFolder, { recursive: true })
+    await mkdir(newFolder, { recursive: true })
+    await writeFile(join(oldFolder, 'MEMORY.md'), `${oldHeader}- 旧行\n`, 'utf8')
+    await writeFile(join(newFolder, 'MEMORY.md'), `${newHeader}- 新行\n`, 'utf8')
+
+    const migrate = YARD_MEMORY_METHODS.find((method) => method.name === 'yardMemory.migrateKey')
+    await expect(migrate!.handler({ fromKey, toKey }, emptyRpcContext)).resolves.toMatchObject({
+      status: 'merged'
+    })
+    const merged = await readFile(join(newFolder, 'MEMORY.md'), 'utf8')
+    expect(merged).toBe(`${newHeader}- 新行\n- 旧行\n`)
+    expect(merged).not.toContain('app-fork-fork')
+  })
+
+  it('updates only an explicit identity metadata line and leaves fact body text unchanged', async () => {
+    const oldId = 'github:stablyai/orca'
+    const oldFolder = projectMemoryFolder(OLD_KEY, root)
+    const newFolder = projectMemoryFolder(NEW_KEY, root)
+    await mkdir(oldFolder, { recursive: true })
+    await writeFile(
+      join(oldFolder, 'MEMORY.md'),
+      [
+        '# Memory',
+        `项目身份：\`${OLD_KEY}\`（项目 \`${oldId}\`）`,
+        `- 事实里引用 ${OLD_KEY} 与 ${oldId} 保持原样`,
+        ''
+      ].join('\n'),
+      'utf8'
+    )
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const migrate = YARD_MEMORY_METHODS.find((method) => method.name === 'yardMemory.migrateKey')
+      await migrate!.handler({ fromKey: OLD_KEY, toKey: NEW_KEY }, emptyRpcContext)
+      expect(await readFile(join(newFolder, 'MEMORY.md'), 'utf8')).toBe(
+        [
+          '# Memory',
+          `项目身份：\`${NEW_KEY}\`（项目 \`${NEW_PROJECT_ID}\`）`,
+          `- 事实里引用 ${OLD_KEY} 与 ${oldId} 保持原样`,
+          ''
+        ].join('\n')
+      )
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('left 1 MEMORY.md body line(s)'))
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('leaves a body-only old-key mention untouched and records the skipped mention', async () => {
+    const oldFolder = projectMemoryFolder(OLD_KEY, root)
+    const newFolder = projectMemoryFolder(NEW_KEY, root)
+    await mkdir(oldFolder, { recursive: true })
+    const body = `# Notes\n- fact mentions ${OLD_KEY} only\n`
+    await writeFile(join(oldFolder, 'MEMORY.md'), body, 'utf8')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const migrate = YARD_MEMORY_METHODS.find((method) => method.name === 'yardMemory.migrateKey')
+      await migrate!.handler({ fromKey: OLD_KEY, toKey: NEW_KEY }, emptyRpcContext)
+      expect(await readFile(join(newFolder, 'MEMORY.md'), 'utf8')).toBe(body)
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('left 1 MEMORY.md body line(s)'))
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('migrates a legacy split-path source folder to the canonical encoded target', async () => {
+    const legacySource = legacyProjectMemoryFolder(OLD_KEY, root)!
+    expect(legacySource).not.toBeNull()
+    await mkdir(legacySource, { recursive: true })
+    await writeFile(join(legacySource, 'MEMORY.md'), `${OLD_HEADER}- 旧索引\n`, 'utf8')
+    await writeFile(join(legacySource, 'TL-build.md'), '构建用 pnpm\n', 'utf8')
+
+    const migrate = YARD_MEMORY_METHODS.find((method) => method.name === 'yardMemory.migrateKey')
+    await expect(
+      migrate!.handler({ fromKey: OLD_KEY, toKey: NEW_KEY }, emptyRpcContext)
+    ).resolves.toMatchObject({ status: 'moved' })
+
+    const newFolder = projectMemoryFolder(NEW_KEY, root)
+    expect(existsSync(legacySource)).toBe(false)
+    expect(await readFile(join(newFolder, 'MEMORY.md'), 'utf8')).toBe(`${NEW_HEADER}- 旧索引\n`)
+    expect(await readFile(join(newFolder, 'TL-build.md'), 'utf8')).toBe('构建用 pnpm\n')
+  })
+
+  it('canonicalizes a legacy target layout and merges an encoded source into it', async () => {
+    const sourceFolder = projectMemoryFolder(OLD_KEY, root)
+    const legacyTarget = legacyProjectMemoryFolder(NEW_KEY, root)!
+    await mkdir(sourceFolder, { recursive: true })
+    await mkdir(legacyTarget, { recursive: true })
+    await writeFile(join(sourceFolder, 'MEMORY.md'), `${OLD_HEADER}- 旧索引\n`, 'utf8')
+    await writeFile(join(legacyTarget, 'MEMORY.md'), `${NEW_HEADER}- 新索引\n`, 'utf8')
+
+    const migrate = YARD_MEMORY_METHODS.find((method) => method.name === 'yardMemory.migrateKey')
+    await expect(
+      migrate!.handler({ fromKey: OLD_KEY, toKey: NEW_KEY }, emptyRpcContext)
+    ).resolves.toMatchObject({ status: 'merged' })
+
+    const newFolder = projectMemoryFolder(NEW_KEY, root)
+    expect(existsSync(legacyTarget)).toBe(false)
+    expect(await readFile(join(newFolder, 'MEMORY.md'), 'utf8')).toBe(
+      `${NEW_HEADER}- 新索引\n- 旧索引\n`
+    )
   })
 })

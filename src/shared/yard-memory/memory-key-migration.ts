@@ -1,9 +1,19 @@
 // Moves a project's shared memory between memory keys on this host: whole-folder move when the
 // target is new, or a non-destructive merge when both exist (conflicting facts are kept).
-import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
-import { basename, dirname, extname, join } from 'node:path'
+import { mkdir, readFile, readdir, rename, rmdir, stat, unlink, writeFile } from 'node:fs/promises'
+import { basename, dirname, extname, join, relative } from 'node:path'
 import { isSafeMemoryKey } from '../project/project-memory-key'
-import { defaultProjectMemoryRoot, projectMemoryFolder } from './memory-fs'
+import {
+  defaultProjectMemoryRoot,
+  legacyProjectMemoryFolder,
+  projectMemoryFolder
+} from './memory-fs'
+import {
+  applyIdentityReplacements,
+  mergeMemoryIndexText,
+  warnSkippedBodyMentions,
+  type IdentityReplacement
+} from './memory-key-migration-replacements'
 
 export type YardMemoryKeyMigrationResult = {
   status: 'moved' | 'merged' | 'no-source'
@@ -18,7 +28,10 @@ export type YardMemoryKeyMigrationOptions = {
   toProjectId?: string
 }
 
-type IdentityReplacement = { from: string; to: string }
+type ResolvedMemoryFolder = {
+  folder: string
+  layout: 'encoded' | 'legacy'
+}
 
 function projectIdFromGitMemoryKey(key: string): string | null {
   if (!key.startsWith('git:')) {
@@ -66,74 +79,56 @@ async function pathExists(path: string): Promise<boolean> {
   }
 }
 
-function replaceIdentityTokens(
-  line: string,
-  replacements: readonly IdentityReplacement[]
-): { line: string; changed: boolean } {
-  let next = line
-  let changed = false
-  for (const { from, to } of replacements) {
-    if (!from || from === to || !next.includes(from)) {
-      continue
-    }
-    next = next.split(from).join(to)
-    changed = true
+async function resolveExistingFolder(
+  key: string,
+  memoryRoot: string
+): Promise<ResolvedMemoryFolder | null> {
+  const encoded = projectMemoryFolder(key, memoryRoot)
+  if (await pathExists(encoded)) {
+    return { folder: encoded, layout: 'encoded' }
   }
-  return { line: next, changed }
+  const legacy = legacyProjectMemoryFolder(key, memoryRoot)
+  if (legacy && (await pathExists(legacy))) {
+    return { folder: legacy, layout: 'legacy' }
+  }
+  return null
 }
 
-/** Updates only the leading `>` metadata block, falling back to exact token replacement. */
-function applyIdentityReplacements(
-  text: string,
-  replacements: readonly IdentityReplacement[]
-): string {
-  if (replacements.length === 0) {
-    return text
-  }
-  const lines = text.split('\n')
-  let headerEnd = 0
-  while (headerEnd < lines.length) {
-    const trimmed = lines[headerEnd]!.trim()
-    if (trimmed === '' || trimmed.startsWith('>')) {
-      headerEnd += 1
-    } else {
-      break
+async function pruneEmptyLegacyAncestors(startDir: string, memoryRoot: string): Promise<void> {
+  let current = startDir
+  while (current !== memoryRoot) {
+    const relativePath = relative(memoryRoot, current)
+    if (!relativePath || relativePath.startsWith('..') || relativePath === '.') {
+      return
     }
-  }
-  let replaced = false
-  if (headerEnd > 0) {
-    for (let index = 0; index < headerEnd; index += 1) {
-      const result = replaceIdentityTokens(lines[index]!, replacements)
-      if (result.changed) {
-        lines[index] = result.line
-        replaced = true
-      }
+    try {
+      await rmdir(current)
+    } catch {
+      return
     }
+    const parent = dirname(current)
+    if (parent === current) {
+      return
+    }
+    current = parent
   }
-  if (replaced) {
-    return lines.join('\n')
-  }
-  return lines.map((line) => replaceIdentityTokens(line, replacements).line).join('\n')
 }
 
-function mergeMemoryIndexText(target: string, source: string): string {
-  const lines = target.split(/\r?\n/)
-  const seen = new Set(lines.map((line) => line.trim()).filter(Boolean))
-  const appended: string[] = []
-  for (const rawLine of source.split(/\r?\n/)) {
-    const line = rawLine.trimEnd()
-    const key = line.trim()
-    if (!key || seen.has(key)) {
-      continue
+/** Moves a legacy split-path target folder to the canonical encoded name when needed. */
+async function canonicalizeTargetFolder(targetKey: string, memoryRoot: string): Promise<string> {
+  const encoded = projectMemoryFolder(targetKey, memoryRoot)
+  if (!(await pathExists(encoded))) {
+    const legacy = legacyProjectMemoryFolder(targetKey, memoryRoot)
+    if (legacy && (await pathExists(legacy))) {
+      await mkdir(dirname(encoded), { recursive: true })
+      await rename(legacy, encoded)
+      await pruneEmptyLegacyAncestors(dirname(legacy), memoryRoot)
+      console.info(
+        `[yard-memory] canonicalized legacy key folder ${basename(legacy)} -> ${basename(encoded)}`
+      )
     }
-    seen.add(key)
-    appended.push(line)
   }
-  if (appended.length === 0) {
-    return target
-  }
-  const base = target.length === 0 ? '' : target.endsWith('\n') ? target : `${target}\n`
-  return `${base}${appended.join('\n')}\n`
+  return encoded
 }
 
 async function rewriteMemoryIndexIdentity(
@@ -150,9 +145,10 @@ async function rewriteMemoryIndexIdentity(
     }
     throw error
   }
-  const next = applyIdentityReplacements(text, replacements)
-  if (next !== text) {
-    await writeFile(indexPath, next, 'utf8')
+  const result = applyIdentityReplacements(text, replacements)
+  warnSkippedBodyMentions(result.skippedBodyMentions, indexPath)
+  if (result.changed) {
+    await writeFile(indexPath, result.text, 'utf8')
   }
 }
 
@@ -173,6 +169,23 @@ type MergeDirectoryContext = {
   conflicts: string[]
 }
 
+async function mergeMemoryIndexFile(
+  sourcePath: string,
+  targetPath: string,
+  replacements: readonly IdentityReplacement[]
+): Promise<void> {
+  const sourceResult = applyIdentityReplacements(await readFile(sourcePath, 'utf8'), replacements)
+  warnSkippedBodyMentions(sourceResult.skippedBodyMentions, sourcePath)
+  const targetRaw = await readFile(targetPath, 'utf8')
+  const targetResult = applyIdentityReplacements(targetRaw, replacements)
+  warnSkippedBodyMentions(targetResult.skippedBodyMentions, targetPath)
+  const merged = mergeMemoryIndexText(targetResult.text, sourceResult.text)
+  if (merged !== targetRaw) {
+    await writeFile(targetPath, merged, 'utf8')
+  }
+  await unlink(sourcePath)
+}
+
 async function mergeMemoryDirectory(
   sourceDir: string,
   targetDir: string,
@@ -191,17 +204,7 @@ async function mergeMemoryDirectory(
       continue
     }
     if (entry.name === 'MEMORY.md') {
-      const sourceText = applyIdentityReplacements(
-        await readFile(sourcePath, 'utf8'),
-        context.replacements
-      )
-      const targetRaw = await readFile(targetPath, 'utf8')
-      const targetText = applyIdentityReplacements(targetRaw, context.replacements)
-      const merged = mergeMemoryIndexText(targetText, sourceText)
-      if (merged !== targetRaw) {
-        await writeFile(targetPath, merged, 'utf8')
-      }
-      await unlink(sourcePath)
+      await mergeMemoryIndexFile(sourcePath, targetPath, context.replacements)
       continue
     }
     const conflictName = await uniqueConflictName(targetDir, entry.name)
@@ -225,6 +228,7 @@ async function uniqueBackupPath(sourceFolder: string): Promise<string> {
  * Moves or merges one project's shared memory to another key on this host's memory root.
  * Never overwrites existing target files: colliding fact files are kept under a `.migrated` name,
  * and a pre-existing target merges the old index lines and leaves the old folder as a backup.
+ * Legacy split-path folders are resolved as migration sources/targets and moved to encoded keys.
  */
 export async function migrateYardMemoryKey(
   fromKey: string,
@@ -247,17 +251,20 @@ export async function migrateYardMemoryKey(
   if (fromProjectId && toProjectId && fromProjectId !== toProjectId) {
     replacements.push({ from: fromProjectId, to: toProjectId })
   }
-  const sourceFolder = projectMemoryFolder(fromKey, memoryRoot)
-  const targetFolder = projectMemoryFolder(toKey, memoryRoot)
-  if (!(await pathExists(sourceFolder))) {
+  const targetFolder = await canonicalizeTargetFolder(toKey, memoryRoot)
+  const source = await resolveExistingFolder(fromKey, memoryRoot)
+  if (!source) {
     await rewriteMemoryIndexIdentity(targetFolder, replacements)
     return { status: 'no-source', conflicts: [] }
   }
   if (!(await pathExists(targetFolder))) {
     await mkdir(dirname(targetFolder), { recursive: true })
-    await rename(sourceFolder, targetFolder)
+    await rename(source.folder, targetFolder)
+    if (source.layout === 'legacy') {
+      await pruneEmptyLegacyAncestors(dirname(source.folder), memoryRoot)
+    }
     await rewriteMemoryIndexIdentity(targetFolder, replacements)
-    console.info(`[yard-memory] moved ${basename(sourceFolder)} -> ${basename(targetFolder)}`)
+    console.info(`[yard-memory] moved ${basename(source.folder)} -> ${basename(targetFolder)}`)
     return { status: 'moved', conflicts: [] }
   }
   const targetStat = await stat(targetFolder)
@@ -265,19 +272,18 @@ export async function migrateYardMemoryKey(
     throw new Error(`Memory target is not a directory: ${targetFolder}`)
   }
   const context: MergeDirectoryContext = { replacements, conflicts: [] }
-  await mergeMemoryDirectory(sourceFolder, targetFolder, context)
-  await rewriteMemoryIndexIdentity(targetFolder, replacements)
+  await mergeMemoryDirectory(source.folder, targetFolder, context)
   let backupFolder: string | undefined
   try {
-    const backup = await uniqueBackupPath(sourceFolder)
-    await rename(sourceFolder, backup)
+    const backup = await uniqueBackupPath(source.folder)
+    await rename(source.folder, backup)
     backupFolder = backup
     console.info(
-      `[yard-memory] merged ${basename(sourceFolder)} into ${basename(targetFolder)}; backup: ${basename(backup)}`
+      `[yard-memory] merged ${basename(source.folder)} into ${basename(targetFolder)}; backup: ${basename(backup)}`
     )
   } catch (error) {
     console.warn(
-      `[yard-memory] merged ${basename(sourceFolder)} but could not move it to backup`,
+      `[yard-memory] merged ${basename(source.folder)} but could not move it to backup`,
       error
     )
   }

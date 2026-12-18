@@ -52,7 +52,7 @@ function makeOldProject(overrides: Partial<Project> = {}): Project {
   }
 }
 
-function makeState(overrides: Partial<PersistedState> = {}): PersistedState {
+function makeState(overrides: Partial<Record<keyof PersistedState, unknown>> = {}): PersistedState {
   const partial = {
     repos: [makeOldRepo()],
     projects: [makeOldProject()],
@@ -221,5 +221,312 @@ describe('applyForkOriginProjectIdentityMigration', () => {
       providerIdentity: { provider: 'github', owner: 'ly1989abc', repo: 'orca-modify' },
       gitRemoteIdentity: NEW_IDENTITY
     })
+  })
+
+  it('still re-keys old references when the repo identity was already enriched to origin', () => {
+    const state = makeState({
+      repos: [makeOldRepo({ gitRemoteIdentity: NEW_IDENTITY })]
+    })
+    const plan = planForkOriginProjectIdentityMigration(state, [
+      { repoId: 'r1', identity: NEW_IDENTITY }
+    ])
+
+    expect(plan.projectRemaps).toEqual([
+      { repoId: 'r1', fromProjectId: OLD_PROJECT_ID, toProjectId: NEW_PROJECT_ID }
+    ])
+    const outcome = applyForkOriginProjectIdentityMigration(state, plan)
+
+    expect(outcome.changed).toBe(true)
+    expect(state.projects[0]!.id).toBe(NEW_PROJECT_ID)
+    expect(state.bots![0]!.hostProjects).toEqual([NEW_PROJECT_ID, 'github:ly1989abc/agentrouter'])
+    expect(state.projectHostSetups[0]!.projectId).toBe(NEW_PROJECT_ID)
+  })
+
+  it('applies a precomputed plan even after the repo identity changed to origin', () => {
+    const state = makeState()
+    const plan = planForkOriginProjectIdentityMigration(state, [
+      { repoId: 'r1', identity: NEW_IDENTITY }
+    ])
+    state.repos[0]!.gitRemoteIdentity = NEW_IDENTITY
+    const outcome = applyForkOriginProjectIdentityMigration(state, plan)
+
+    expect(outcome.changed).toBe(true)
+    expect(state.projects[0]!.id).toBe(NEW_PROJECT_ID)
+    expect(state.bots![0]!.projectId).toBe(NEW_PROJECT_ID)
+  })
+
+  it('discovers the old project from a surviving row when upstream metadata is absent', () => {
+    const state = makeState({
+      repos: [makeOldRepo({ upstream: undefined, gitRemoteIdentity: NEW_IDENTITY })],
+      projects: [
+        makeOldProject({
+          id: 'github:parent/repo',
+          providerIdentity: { provider: 'github', owner: 'parent', repo: 'repo' },
+          gitRemoteIdentity: {
+            canonicalKey: 'github.com/parent/repo',
+            remoteName: 'origin',
+            remoteUrl: 'https://github.com/parent/repo.git'
+          }
+        })
+      ],
+      bots: [
+        {
+          id: 'bot-yard',
+          projectId: 'github:parent/repo',
+          hostProjects: ['github:parent/repo'],
+          memoryRole: 'lead'
+        }
+      ]
+    })
+    const plan = planForkOriginProjectIdentityMigration(state, [
+      { repoId: 'r1', identity: NEW_IDENTITY }
+    ])
+
+    expect(plan.projectRemaps).toEqual(
+      expect.arrayContaining([
+        { repoId: 'r1', fromProjectId: 'github:parent/repo', toProjectId: NEW_PROJECT_ID }
+      ])
+    )
+    applyForkOriginProjectIdentityMigration(state, plan)
+    expect(state.projects.map((project) => project.id)).toEqual([NEW_PROJECT_ID])
+    expect(state.bots![0]!.hostProjects).toEqual([NEW_PROJECT_ID])
+  })
+
+  it('discovers the upstream old id from stale bot refs even after the old project row is gone', () => {
+    const state = makeState({
+      repos: [makeOldRepo({ gitRemoteIdentity: NEW_IDENTITY })],
+      projects: []
+    })
+    const plan = planForkOriginProjectIdentityMigration(state, [
+      { repoId: 'r1', identity: NEW_IDENTITY }
+    ])
+
+    expect(plan.projectRemaps).toEqual([
+      { repoId: 'r1', fromProjectId: OLD_PROJECT_ID, toProjectId: NEW_PROJECT_ID }
+    ])
+    expect(plan.memoryKeyMigrations).toEqual([
+      {
+        fromKey: OLD_KEY,
+        toKey: NEW_KEY,
+        fromProjectId: OLD_PROJECT_ID,
+        toProjectId: NEW_PROJECT_ID
+      }
+    ])
+    applyForkOriginProjectIdentityMigration(state, plan)
+    expect(state.projects.map((project) => project.id)).toEqual([NEW_PROJECT_ID])
+    expect(state.bots![0]!.projectId).toBe(NEW_PROJECT_ID)
+    expect(state.bots![0]!.hostProjects).toEqual([NEW_PROJECT_ID, 'github:ly1989abc/agentrouter'])
+  })
+
+  it('adds the mapped repo to an existing target project (sourceRepoIds) and stays idempotent', () => {
+    const state = makeState({
+      projects: [
+        {
+          id: NEW_PROJECT_ID,
+          displayName: 'Yard',
+          badgeColor: '#222222',
+          sourceRepoIds: ['other-repo'],
+          createdAt: 1,
+          updatedAt: 2
+        }
+      ]
+    })
+    const plan = planForkOriginProjectIdentityMigration(state, [
+      { repoId: 'r1', identity: NEW_IDENTITY }
+    ])
+    const first = applyForkOriginProjectIdentityMigration(state, plan)
+    expect(first.changed).toBe(true)
+    expect(state.projects[0]).toMatchObject({
+      id: NEW_PROJECT_ID,
+      sourceRepoIds: ['other-repo', 'r1'],
+      providerIdentity: { provider: 'github', owner: 'ly1989abc', repo: 'orca-modify' },
+      gitRemoteIdentity: NEW_IDENTITY
+    })
+
+    const second = applyForkOriginProjectIdentityMigration(state, plan)
+    expect(second.changed).toBe(false)
+  })
+
+  it('keeps user-set name/color/icon when the successor only carries projection defaults', () => {
+    const defaultIcon = {
+      type: 'image' as const,
+      src: 'https://github.com/default.png',
+      source: 'github' as const,
+      label: 'default/repo'
+    }
+    const customIcon = {
+      type: 'image' as const,
+      src: 'https://github.com/custom.png',
+      source: 'github' as const,
+      label: 'custom/repo'
+    }
+    const state = makeState({
+      repos: [makeOldRepo({ displayName: 'Yard', badgeColor: '#111111', repoIcon: defaultIcon })],
+      projects: [
+        makeOldProject({
+          displayName: '用户改的 Yard',
+          badgeColor: '#333333',
+          repoIcon: customIcon
+        }),
+        {
+          id: NEW_PROJECT_ID,
+          displayName: 'Yard',
+          badgeColor: '#111111',
+          repoIcon: defaultIcon,
+          sourceRepoIds: ['r1'],
+          createdAt: 1,
+          updatedAt: 2
+        }
+      ]
+    })
+    const plan = planForkOriginProjectIdentityMigration(state, [
+      { repoId: 'r1', identity: NEW_IDENTITY }
+    ])
+    applyForkOriginProjectIdentityMigration(state, plan)
+
+    expect(state.projects[0]).toMatchObject({
+      id: NEW_PROJECT_ID,
+      displayName: '用户改的 Yard',
+      badgeColor: '#333333',
+      repoIcon: customIcon
+    })
+  })
+
+  it('splits a shared old project into distinct forks without losing settings or misbinding refs', () => {
+    const secondIdentity = {
+      canonicalKey: 'github.com/ly1989abc/orca-second',
+      remoteName: 'origin' as const,
+      remoteUrl: 'https://github.com/ly1989abc/orca-second.git'
+    }
+    const secondProjectId = 'github:ly1989abc/orca-second'
+    const sharedProject = makeOldProject({
+      displayName: 'Shared Yard',
+      shortCode: 'SH',
+      config: { envVars: { A: '1' } },
+      sourceRepoIds: ['r1', 'r2']
+    })
+    const state = makeState({
+      repos: [
+        makeOldRepo({ id: 'r1', path: 'E:/works/r1', displayName: 'One' }),
+        makeOldRepo({
+          id: 'r2',
+          path: 'E:/works/r2',
+          displayName: 'Two',
+          gitRemoteIdentity: {
+            canonicalKey: 'github.com/stablyai/orca',
+            remoteName: 'upstream',
+            remoteUrl: 'https://github.com/stablyai/orca.git'
+          }
+        })
+      ],
+      projects: [sharedProject],
+      projectHostSetups: [
+        {
+          id: 'r1',
+          projectId: OLD_PROJECT_ID,
+          hostId: 'local',
+          repoId: 'r1',
+          path: 'E:/works/r1',
+          displayName: 'One',
+          kind: 'git',
+          setupState: 'ready',
+          setupMethod: 'legacy-repo',
+          createdAt: 1,
+          updatedAt: 1
+        },
+        {
+          id: 'r2',
+          projectId: OLD_PROJECT_ID,
+          hostId: 'local',
+          repoId: 'r2',
+          path: 'E:/works/r2',
+          displayName: 'Two',
+          kind: 'git',
+          setupState: 'ready',
+          setupMethod: 'legacy-repo',
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ],
+      worktreeMeta: {
+        'r1::w1': {
+          projectId: OLD_PROJECT_ID,
+          projectHostSetupId: 'r1',
+          hostId: 'local',
+          displayName: 'w1'
+        },
+        'r2::w2': {
+          projectId: OLD_PROJECT_ID,
+          projectHostSetupId: 'r2',
+          hostId: 'local',
+          displayName: 'w2'
+        }
+      },
+      bots: [
+        {
+          id: 'bot-r1',
+          projectId: OLD_PROJECT_ID,
+          hostProjects: [OLD_PROJECT_ID],
+          workspace: 'E:\\works\\r1',
+          memoryRole: 'lead'
+        },
+        {
+          id: 'bot-r2',
+          projectId: OLD_PROJECT_ID,
+          hostProjects: [OLD_PROJECT_ID],
+          workspace: 'E:\\works\\r2',
+          memoryRole: 'lead'
+        },
+        {
+          id: 'bot-shared',
+          hostProjects: [OLD_PROJECT_ID],
+          memoryRole: 'lead'
+        }
+      ],
+      folderWorkspaces: [{ id: 'fw1', projectGroupId: 'g1', projectId: OLD_PROJECT_ID }]
+    })
+    const plan = planForkOriginProjectIdentityMigration(state, [
+      { repoId: 'r1', identity: NEW_IDENTITY },
+      { repoId: 'r2', identity: secondIdentity }
+    ])
+
+    expect(plan.projectRemaps).toEqual(
+      expect.arrayContaining([
+        { repoId: 'r1', fromProjectId: OLD_PROJECT_ID, toProjectId: NEW_PROJECT_ID },
+        { repoId: 'r2', fromProjectId: OLD_PROJECT_ID, toProjectId: secondProjectId }
+      ])
+    )
+    const outcome = applyForkOriginProjectIdentityMigration(state, plan)
+
+    expect(outcome.warnings.some((warning) => warning.includes('split into'))).toBe(true)
+    const first = state.projects.find((project) => project.id === NEW_PROJECT_ID)!
+    const second = state.projects.find((project) => project.id === secondProjectId)!
+    expect(first).toMatchObject({
+      displayName: 'Shared Yard',
+      shortCode: 'SH',
+      config: { envVars: { A: '1' } },
+      sourceRepoIds: ['r1']
+    })
+    expect(second).toMatchObject({
+      displayName: 'Shared Yard',
+      shortCode: 'SH',
+      config: { envVars: { A: '1' } },
+      sourceRepoIds: ['r2']
+    })
+    expect(state.projectHostSetups.find((setup) => setup.repoId === 'r1')!.projectId).toBe(
+      NEW_PROJECT_ID
+    )
+    expect(state.projectHostSetups.find((setup) => setup.repoId === 'r2')!.projectId).toBe(
+      secondProjectId
+    )
+    expect(state.worktreeMeta['r1::w1']!.projectId).toBe(NEW_PROJECT_ID)
+    expect(state.worktreeMeta['r2::w2']!.projectId).toBe(secondProjectId)
+    const botR1 = state.bots!.find((bot) => bot.id === 'bot-r1')!
+    const botR2 = state.bots!.find((bot) => bot.id === 'bot-r2')!
+    const botShared = state.bots!.find((bot) => bot.id === 'bot-shared')!
+    expect(botR1).toMatchObject({ projectId: NEW_PROJECT_ID, hostProjects: [NEW_PROJECT_ID] })
+    expect(botR2).toMatchObject({ projectId: secondProjectId, hostProjects: [secondProjectId] })
+    expect(botShared.hostProjects).toEqual([NEW_PROJECT_ID, secondProjectId])
+    expect(state.folderWorkspaces![0]!.projectId).toBe(NEW_PROJECT_ID)
   })
 })

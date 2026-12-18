@@ -18,6 +18,7 @@ import {
   writeDataFile
 } from '../../persistence/persistence-test-harness'
 import { RuntimeForkOriginProjectIdentityMigration } from './runtime-fork-origin-project-identity-migration'
+import type { RuntimeForkOriginProjectIdentityMigrationOptions } from './runtime-fork-origin-project-identity-migration'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -153,7 +154,8 @@ describe('RuntimeForkOriginProjectIdentityMigration', () => {
 
   function createMigration(
     store: ReturnType<typeof createStore>,
-    probe: (repo: Repo) => Promise<GitRemoteIdentityProbe>
+    probe: (repo: Repo) => Promise<GitRemoteIdentityProbe>,
+    options: Partial<RuntimeForkOriginProjectIdentityMigrationOptions> = {}
   ) {
     return new RuntimeForkOriginProjectIdentityMigration(
       () => store,
@@ -162,7 +164,8 @@ describe('RuntimeForkOriginProjectIdentityMigration', () => {
         probe,
         memoryRoot,
         botsRoot,
-        logger: makeSilentLogger()
+        logger: makeSilentLogger(),
+        ...options
       }
     )
   }
@@ -299,5 +302,159 @@ describe('RuntimeForkOriginProjectIdentityMigration', () => {
       true
     )
     expect(store.getProjects()[0]!.id).toBe(NEW_PROJECT_ID)
+  })
+
+  it('migrates stale bots/memory when enrichment already saved origin identity on the repo', async () => {
+    const store = await seedFixture()
+    const repo = store.getRepos()[0]!
+    const updated = store.updateRepo(
+      { id: repo.id, connectionId: repo.connectionId, executionHostId: repo.executionHostId },
+      { gitRemoteIdentity: FORK_IDENTITY }
+    )
+    expect(updated?.gitRemoteIdentity).toEqual(FORK_IDENTITY)
+    const probe = vi.fn(async (): Promise<GitRemoteIdentityProbe> => ({
+      status: 'resolved',
+      identity: FORK_IDENTITY
+    }))
+
+    const result = await createMigration(store, probe).run()
+
+    expect(probe).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ status: 'migrated', markerSet: true })
+    expect(store.getSettings().forkOriginProjectIdentityMigrated).toBe(true)
+    expect(store.getProjects().map((project) => project.id)).toEqual([NEW_PROJECT_ID])
+    expect(store.getBots()[0]!.hostProjects).toEqual([NEW_PROJECT_ID])
+    expect(store.getBots()[0]!.projectId).toBe(NEW_PROJECT_ID)
+    expect(existsSync(join(memoryRoot, 'git%3Agithub.com%2Fstablyai%2Forca', 'MEMORY.md'))).toBe(
+      false
+    )
+    expect(
+      existsSync(join(memoryRoot, 'git%3Agithub.com%2Fly1989abc%2Forca-modify', 'MEMORY.md'))
+    ).toBe(true)
+  })
+
+  it('migrates an old local memory folder even when persisted refs already use the new project', async () => {
+    const newRepo = makeRepo({
+      id: 'repo-orca',
+      path: 'E:/works/orca-modify',
+      displayName: 'Yard',
+      badgeColor: '#111111',
+      kind: 'git',
+      upstream: { owner: 'stablyai', repo: 'orca', host: 'github.com' },
+      gitRemoteIdentity: FORK_IDENTITY
+    })
+    const newProject = makeProject({
+      id: NEW_PROJECT_ID,
+      displayName: 'Yard',
+      badgeColor: '#111111',
+      providerIdentity: { provider: 'github', owner: 'ly1989abc', repo: 'orca-modify' },
+      gitRemoteIdentity: FORK_IDENTITY,
+      sourceRepoIds: ['repo-orca']
+    })
+    const setup = makeProjectHostSetup({
+      id: 'repo-orca',
+      projectId: NEW_PROJECT_ID,
+      repoId: 'repo-orca',
+      hostId: 'local',
+      path: newRepo.path,
+      displayName: 'Yard'
+    })
+    const bot = makeYardBot({ projectId: NEW_PROJECT_ID, hostProjects: [NEW_PROJECT_ID] })
+    const base = getDefaultPersistedState(stateDir)
+    writeDataFile({
+      ...base,
+      settings: {
+        ...base.settings,
+        memoryHost: null,
+        forkOriginProjectIdentityMigrated: false
+      },
+      repos: [newRepo],
+      projects: [newProject],
+      projectHostSetups: [setup],
+      bots: [bot]
+    })
+    await mkdir(join(memoryRoot, 'git%3Agithub.com%2Fstablyai%2Forca'), { recursive: true })
+    await writeFile(
+      join(memoryRoot, 'git%3Agithub.com%2Fstablyai%2Forca', 'MEMORY.md'),
+      `${OLD_HEADER}- 旧索引\n`,
+      'utf8'
+    )
+    const store = createStore()
+    const probe = vi.fn(async (): Promise<GitRemoteIdentityProbe> => ({
+      status: 'resolved',
+      identity: FORK_IDENTITY
+    }))
+
+    const result = await createMigration(store, probe).run()
+
+    expect(probe).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ status: 'migrated', markerSet: true })
+    expect(existsSync(join(memoryRoot, 'git%3Agithub.com%2Fstablyai%2Forca'))).toBe(false)
+    expect(
+      await readFile(
+        join(memoryRoot, 'git%3Agithub.com%2Fly1989abc%2Forca-modify', 'MEMORY.md'),
+        'utf8'
+      )
+    ).toBe(`${NEW_HEADER}- 旧索引\n`)
+  })
+
+  it('retries after a failed probe even when enrichment later updates the repo identity', async () => {
+    const store = await seedFixture()
+    const first = await createMigration(store, async () => ({
+      status: 'unavailable'
+    })).run()
+    expect(first).toMatchObject({ status: 'pending', markerSet: false })
+    expect(store.getSettings().forkOriginProjectIdentityMigrated).toBe(false)
+
+    const repo = store.getRepos()[0]!
+    store.updateRepo(
+      { id: repo.id, connectionId: repo.connectionId, executionHostId: repo.executionHostId },
+      { gitRemoteIdentity: FORK_IDENTITY }
+    )
+    const probe = vi.fn(async (): Promise<GitRemoteIdentityProbe> => ({
+      status: 'resolved',
+      identity: FORK_IDENTITY
+    }))
+    const retry = await createMigration(store, probe).run()
+
+    expect(probe).not.toHaveBeenCalled()
+    expect(retry).toMatchObject({ status: 'migrated', markerSet: true })
+    expect(store.getSettings().forkOriginProjectIdentityMigrated).toBe(true)
+    expect(store.getProjects()[0]!.id).toBe(NEW_PROJECT_ID)
+    expect(store.getBots()[0]!.hostProjects).toEqual([NEW_PROJECT_ID])
+    expect(
+      existsSync(join(memoryRoot, 'git%3Agithub.com%2Fly1989abc%2Forca-modify', 'MEMORY.md'))
+    ).toBe(true)
+  })
+
+  it('does not set the marker when a bot.json mirror refresh fails, and retries the mirror', async () => {
+    const store = await seedFixture()
+    const syncBotHome = vi.fn(async () => {
+      if (syncBotHome.mock.calls.length === 1) {
+        throw new Error('disk full')
+      }
+    })
+    const first = await createMigration(
+      store,
+      async () => ({ status: 'resolved', identity: FORK_IDENTITY }),
+      { syncBotHome }
+    ).run()
+
+    expect(first).toMatchObject({ status: 'failed', markerSet: false })
+    expect(store.getSettings().forkOriginProjectIdentityMigrated).toBe(false)
+    expect(store.getSettings().forkOriginProjectIdentityBotMirrorSyncPending).toBe(true)
+    expect(store.getProjects()[0]!.id).toBe(NEW_PROJECT_ID)
+    expect(store.getBots()[0]!.hostProjects).toEqual([NEW_PROJECT_ID])
+
+    const retry = await createMigration(
+      store,
+      async () => ({ status: 'resolved', identity: FORK_IDENTITY }),
+      { syncBotHome }
+    ).run()
+
+    expect(retry).toMatchObject({ markerSet: true })
+    expect(store.getSettings().forkOriginProjectIdentityMigrated).toBe(true)
+    expect(store.getSettings().forkOriginProjectIdentityBotMirrorSyncPending).toBe(false)
+    expect(syncBotHome).toHaveBeenCalledTimes(2)
   })
 })

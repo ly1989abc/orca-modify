@@ -1,10 +1,16 @@
 // Moves fork repos keyed by their `upstream` remote onto their origin identity, re-keys the
 // project catalog/bots that referenced the old id, and moves the shared memory folder. Runs once
 // in the background after a window attaches; probe failures keep the marker unset for retry.
-import type { GitRemoteIdentity } from '../../../shared/git/remotes/git-remote-identity'
 import { defaultProjectMemoryRoot } from '../../../shared/yard-memory/memory-fs'
 import { botsRootFolder } from '../../bots/bot-home'
-import { planForkOriginProjectIdentityMigration } from '../../persistence/loading-store/profile-loading/fork-origin-project-identity-migration'
+import type { GitRemoteIdentityProbe } from '../../workspaces/catalog/repo-git-remote-identity'
+import {
+  planForkOriginProjectIdentityMigration,
+  type ForkOriginProjectIdentityDiscoveryState,
+  type ForkOriginProjectIdentityMigrationOutcome,
+  type ForkOriginRepoIdentityPlan
+} from '../../persistence/loading-store/profile-loading/fork-origin-project-identity-migration'
+import { assessForkOriginMigrationRepos } from './runtime-fork-origin-project-identity-migration-assessment'
 import type {
   ForkOriginMigrationRunResult,
   ForkOriginMigrationStore,
@@ -14,10 +20,8 @@ import {
   defaultMigrateLocalMemory,
   defaultMigrateRemoteMemory,
   defaultProbe,
-  defaultSyncBotHome,
-  isForkUpstreamIdentityCandidate
+  defaultSyncBotHome
 } from './runtime-fork-origin-project-identity-migration-support'
-import type { ForkOriginRepoIdentityPlan } from '../../persistence/loading-store/profile-loading/fork-origin-project-identity-migration'
 
 export type {
   ForkOriginMigrationRunResult,
@@ -62,8 +66,19 @@ export class RuntimeForkOriginProjectIdentityMigration {
       pendingRepoIds: [],
       markerSet: false,
       affectedBotIds: [],
+      warnings: [],
       ...overrides
     }
+  }
+
+  private profileState(store: ForkOriginMigrationStore): ForkOriginProjectIdentityDiscoveryState {
+    return (
+      store.getForkOriginProjectIdentityMigrationState?.() ?? {
+        repos: store.getRepos(),
+        projects: store.getProjects?.() ?? [],
+        projectHostSetups: store.getProjectHostSetups?.() ?? []
+      }
+    )
   }
 
   async run(): Promise<ForkOriginMigrationRunResult> {
@@ -71,50 +86,82 @@ export class RuntimeForkOriginProjectIdentityMigration {
     if (!store) {
       return this.result('no-store')
     }
-    const settings = store.getSettings?.()
-    if (settings?.forkOriginProjectIdentityMigrated === true) {
+    let settings = store.getSettings?.() ?? {}
+    if (settings.forkOriginProjectIdentityMigrated === true) {
       return this.result('already-migrated', { markerSet: true })
     }
-    const candidates = store.getRepos().filter(isForkUpstreamIdentityCandidate)
+    const memoryHost = settings.memoryHost?.trim() || null
+    const memoryRoot = this.options.memoryRoot ?? defaultProjectMemoryRoot()
+
+    if (settings.forkOriginProjectIdentityBotMirrorSyncPending === true) {
+      const bots = store.getBots?.() ?? []
+      const failed = await this.syncBotHomes(
+        store,
+        bots.map((bot) => bot.id)
+      )
+      if (failed.length > 0) {
+        this.logger().warn(
+          `[fork-identity] pending bot.json mirror refresh still failing for ${failed.join(', ')}; will retry next start`
+        )
+        return this.result('failed', { affectedBotIds: failed })
+      }
+      this.setPendingMirrorFlag(store, false)
+      settings = { ...settings, forkOriginProjectIdentityBotMirrorSyncPending: false }
+    }
+
+    const state = this.profileState(store)
+    const assessments = assessForkOriginMigrationRepos(state, { memoryHost, memoryRoot })
+    const candidates = assessments.filter((assessment) => assessment.candidate)
     if (candidates.length === 0) {
       return this.result('no-candidates', { markerSet: this.markMigrated(store) })
     }
 
-    const probe = this.options.probe ?? defaultProbe
     const repoUpdates: ForkOriginRepoIdentityPlan[] = []
     const pendingRepoIds: string[] = []
-    for (const repo of candidates) {
-      const result = await probe(repo)
-      if (result.status !== 'resolved') {
+    const settledNoOriginRepoIds = new Set<string>()
+    for (const assessment of candidates) {
+      const { repo } = assessment
+      if (!assessment.probeNeeded) {
+        if (assessment.knownOriginIdentity) {
+          repoUpdates.push({ repoId: repo.id, identity: assessment.knownOriginIdentity })
+        }
+        continue
+      }
+      let probe: GitRemoteIdentityProbe
+      try {
+        probe = this.options.probe
+          ? await this.options.probe(repo)
+          : await defaultProbe(store, repo)
+      } catch (error) {
+        this.logger().warn(`[fork-identity] origin probe threw for repo ${repo.id}`, error)
+        pendingRepoIds.push(repo.id)
+        continue
+      }
+      if (probe.status !== 'resolved') {
         pendingRepoIds.push(repo.id)
         this.logger().warn(
-          `[fork-identity] origin probe did not resolve for repo ${repo.id} (${repo.path}): ${result.status}; will retry next start`
+          `[fork-identity] origin probe did not resolve for repo ${repo.id} (${repo.path}): ${probe.status}; will retry next start`
         )
         continue
       }
-      const next: GitRemoteIdentity = result.identity
-      const current = repo.gitRemoteIdentity
-      if (!current || next.remoteName !== 'origin' || next.canonicalKey === current.canonicalKey) {
+      if (probe.identity.remoteName !== 'origin') {
+        settledNoOriginRepoIds.add(repo.id)
         this.logger().info(
-          `[fork-identity] repo ${repo.id} keeps its project identity (probed ${next.remoteName}:${next.canonicalKey})`
+          `[fork-identity] repo ${repo.id} has no origin remote (probed ${probe.identity.remoteName}); keeping its upstream identity`
         )
         continue
       }
-      repoUpdates.push({ repoId: repo.id, identity: next })
+      repoUpdates.push({ repoId: repo.id, identity: probe.identity })
     }
 
     if (repoUpdates.length === 0) {
-      return this.result(pendingRepoIds.length > 0 ? 'pending' : 'no-updates', {
-        pendingRepoIds,
-        markerSet: pendingRepoIds.length === 0 ? this.markMigrated(store) : false
-      })
+      if (pendingRepoIds.length > 0) {
+        return this.result('pending', { pendingRepoIds })
+      }
+      return this.result('no-updates', { markerSet: this.markMigrated(store) })
     }
 
-    const plan = planForkOriginProjectIdentityMigration(
-      { repos: store.getRepos(), projects: store.getProjects?.() ?? [] },
-      repoUpdates
-    )
-    const memoryHost = settings?.memoryHost?.trim() || null
+    const plan = planForkOriginProjectIdentityMigration(this.profileState(store), repoUpdates)
     for (const migration of plan.memoryKeyMigrations) {
       try {
         const result = memoryHost
@@ -124,7 +171,7 @@ export class RuntimeForkOriginProjectIdentityMigration {
             )
           : await (this.options.migrateLocalMemory ?? defaultMigrateLocalMemory)(
               migration,
-              this.options.memoryRoot ?? defaultProjectMemoryRoot()
+              memoryRoot
             )
         this.logger().info(
           `[fork-identity] memory key ${migration.fromKey} -> ${migration.toKey}: ${result.status}${
@@ -142,13 +189,13 @@ export class RuntimeForkOriginProjectIdentityMigration {
       }
     }
 
-    let outcome
+    let outcome: ForkOriginProjectIdentityMigrationOutcome
     try {
       const apply = store.applyForkOriginProjectIdentityMigration?.bind(store)
       if (!apply) {
         throw new Error('profile store cannot apply the fork project identity migration')
       }
-      outcome = apply(repoUpdates)
+      outcome = apply(plan)
     } catch (error) {
       this.logger().warn(
         '[fork-identity] applying the state migration failed; will retry next start',
@@ -156,11 +203,42 @@ export class RuntimeForkOriginProjectIdentityMigration {
       )
       return this.result('failed', { pendingRepoIds })
     }
+    const warnings = [...outcome.warnings]
+    for (const warning of warnings) {
+      this.logger().warn(`[fork-identity] ${warning}`)
+    }
 
     if (outcome.changed) {
-      await this.syncBotHomes(store, outcome.affectedBotIds)
+      const failedBotIds = await this.syncBotHomes(store, outcome.affectedBotIds)
+      if (failedBotIds.length > 0) {
+        this.setPendingMirrorFlag(store, true)
+        this.logger().warn(
+          `[fork-identity] state migrated but bot.json mirror refresh failed for ${failedBotIds.join(', ')}; marker left unset for retry`
+        )
+        this.onChanged()
+        return this.result('failed', {
+          pendingRepoIds,
+          affectedBotIds: outcome.affectedBotIds,
+          warnings
+        })
+      }
     }
-    const markerSet = pendingRepoIds.length === 0 ? this.markMigrated(store) : false
+
+    const remainingCandidates = assessForkOriginMigrationRepos(this.profileState(store), {
+      memoryHost,
+      memoryRoot
+    })
+      .filter((assessment) => !settledNoOriginRepoIds.has(assessment.repo.id))
+      .filter((assessment) => assessment.candidate)
+      .map((assessment) => assessment.repo.id)
+    const allPendingRepoIds = [...new Set([...pendingRepoIds, ...remainingCandidates])]
+    if (pendingRepoIds.length === 0 && remainingCandidates.length > 0) {
+      warnings.push(
+        `fork origin state still needs migration for repo(s) ${remainingCandidates.join(', ')}; marker left unset`
+      )
+      this.logger().warn(`[fork-identity] ${warnings.at(-1)}`)
+    }
+    const markerSet = allPendingRepoIds.length === 0 ? this.markMigrated(store) : false
     if (outcome.changed) {
       this.onChanged()
     }
@@ -170,24 +248,33 @@ export class RuntimeForkOriginProjectIdentityMigration {
         .map((remap) => `${remap.fromProjectId} -> ${remap.toProjectId}`)
         .join(', ')}; marker ${markerSet ? 'set' : 'pending'}`
     )
-    return this.result(pendingRepoIds.length > 0 ? 'partial' : 'migrated', {
-      migratedRepoIds,
-      pendingRepoIds,
-      markerSet,
-      affectedBotIds: outcome.affectedBotIds
-    })
+    return this.result(
+      allPendingRepoIds.length === 0
+        ? 'migrated'
+        : pendingRepoIds.length > 0
+          ? 'partial'
+          : 'pending',
+      {
+        migratedRepoIds,
+        pendingRepoIds: allPendingRepoIds,
+        markerSet,
+        affectedBotIds: outcome.affectedBotIds,
+        warnings
+      }
+    )
   }
 
   private async syncBotHomes(
     store: ForkOriginMigrationStore,
     botIds: readonly string[]
-  ): Promise<void> {
+  ): Promise<string[]> {
     if (botIds.length === 0) {
-      return
+      return []
     }
     const bots = store.getBots?.() ?? []
     const botsRoot = this.options.botsRoot ?? botsRootFolder()
     const sync = this.options.syncBotHome ?? defaultSyncBotHome
+    const failed: string[] = []
     for (const botId of botIds) {
       const bot = bots.find((entry) => entry.id === botId)
       if (!bot) {
@@ -196,8 +283,23 @@ export class RuntimeForkOriginProjectIdentityMigration {
       try {
         await sync(bot, botsRoot)
       } catch (error) {
+        failed.push(bot.id)
         this.logger().warn(`[fork-identity] could not refresh bot.json mirror for ${bot.id}`, error)
       }
+    }
+    return failed
+  }
+
+  private setPendingMirrorFlag(store: ForkOriginMigrationStore, pending: boolean): boolean {
+    try {
+      if (!store.updateSettings) {
+        return false
+      }
+      store.updateSettings({ forkOriginProjectIdentityBotMirrorSyncPending: pending })
+      return true
+    } catch (error) {
+      this.logger().warn('[fork-identity] could not update the bot mirror pending flag', error)
+      return false
     }
   }
 
@@ -206,7 +308,10 @@ export class RuntimeForkOriginProjectIdentityMigration {
       if (!store.updateSettings) {
         return false
       }
-      store.updateSettings({ forkOriginProjectIdentityMigrated: true })
+      store.updateSettings({
+        forkOriginProjectIdentityMigrated: true,
+        forkOriginProjectIdentityBotMirrorSyncPending: false
+      })
       return true
     } catch (error) {
       this.logger().warn('[fork-identity] could not set the migration marker', error)

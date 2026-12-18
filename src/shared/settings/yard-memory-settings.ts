@@ -5,4 +5,6 @@ export type YardMemoryGlobalSettings = {
   memoryHost?: string | null
   /** One-shot guard: fork repos' project identity moved from their upstream remote to origin. */
   forkOriginProjectIdentityMigrated?: boolean
+  /** State migrated, but some bot.json mirrors failed to refresh and need another pass. */
+  forkOriginProjectIdentityBotMirrorSyncPending?: boolean
 }

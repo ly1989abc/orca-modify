@@ -8,8 +8,10 @@ import {
   effectiveNewProject,
   mergeProjectUserSettings,
   type ForkOriginProjectIdentityMigrationOutcome,
-  type ForkOriginProjectIdentityMigrationPlan
+  type ForkOriginProjectIdentityMigrationPlan,
+  type ForkOriginProjectRemap
 } from './fork-origin-project-identity-migration-plan'
+import { remapForkOriginProjectReferences } from './fork-origin-project-identity-migration-references'
 
 function sameIdentity(left: GitRemoteIdentity | null | undefined, right: GitRemoteIdentity) {
   return (
@@ -19,74 +21,18 @@ function sameIdentity(left: GitRemoteIdentity | null | undefined, right: GitRemo
   )
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false
-  }
-  const prototype: object | null = Object.getPrototypeOf(value)
-  return prototype === Object.prototype || prototype === null
-}
-
-function remapProjectReferences(value: unknown, remap: ReadonlyMap<string, string>): unknown {
-  if (Array.isArray(value)) {
-    let changed = false
-    const next = value.map((item) => {
-      const mapped = remapProjectReferences(item, remap)
-      if (mapped !== item) {
-        changed = true
-      }
-      return mapped
-    })
-    return changed ? next : value
-  }
-  if (!isPlainObject(value)) {
-    return value
-  }
-  let changed = false
-  const next: Record<string, unknown> = {}
-  for (const [key, child] of Object.entries(value)) {
-    let mapped: unknown = child
-    if (typeof child === 'string' && (key === 'projectId' || key.endsWith('ProjectId'))) {
-      const replacement = remap.get(child)
-      if (replacement !== undefined) {
-        mapped = replacement
-      }
-    } else if (
-      Array.isArray(child) &&
-      (key === 'hostProjects' || key === 'projectIds' || key === 'removedProjectIds')
-    ) {
-      let arrayChanged = false
-      const array = child.map((item) => {
-        if (typeof item !== 'string') {
-          return item
-        }
-        const replacement = remap.get(item)
-        if (replacement !== undefined) {
-          arrayChanged = true
-          return replacement
-        }
-        return item
-      })
-      mapped = arrayChanged ? array : child
-    } else if (typeof child === 'object' && child !== null) {
-      mapped = remapProjectReferences(child, remap)
-    }
-    if (mapped !== child) {
-      changed = true
-    }
-    next[key] = mapped
-  }
-  return changed ? next : value
+function uniqueStrings(values: readonly string[]): string[] {
+  return [...new Set(values)]
 }
 
 function collectAffectedBotIds(
   state: PersistedState,
   oldProjectIds: ReadonlySet<string>
 ): string[] {
-  const affected = new Set<string>()
   if (oldProjectIds.size === 0) {
     return []
   }
+  const affected = new Set<string>()
   const botSources = [
     state.bots ?? [],
     state.botsNewerAgents ?? [],
@@ -130,94 +76,137 @@ function applyRepoUpdates(
   return changed
 }
 
+type TargetGroup = {
+  toProjectId: string
+  repoIds: string[]
+}
+
+function groupRemapsByOldId(remaps: readonly ForkOriginProjectRemap[]): Map<string, TargetGroup[]> {
+  const groups = new Map<string, TargetGroup[]>()
+  for (const remap of remaps) {
+    const targets = groups.get(remap.fromProjectId) ?? []
+    const existing = targets.find((entry) => entry.toProjectId === remap.toProjectId)
+    if (existing) {
+      if (!existing.repoIds.includes(remap.repoId)) {
+        existing.repoIds.push(remap.repoId)
+      }
+    } else {
+      targets.push({ toProjectId: remap.toProjectId, repoIds: [remap.repoId] })
+    }
+    groups.set(remap.fromProjectId, targets)
+  }
+  return groups
+}
+
 function applyProjectRemaps(
   state: PersistedState,
   plan: ForkOriginProjectIdentityMigrationPlan
-): boolean {
+): { changed: boolean; warnings: string[] } {
   if (plan.projectRemaps.length === 0) {
-    return false
+    return { changed: false, warnings: [] }
   }
-  let projects = [...(state.projects ?? [])]
-  const updatedRepoById = new Map((state.repos ?? []).map((repo) => [repo.id, repo]))
-  for (const remap of plan.projectRemaps) {
-    const newRepo = updatedRepoById.get(remap.repoId)
-    if (!newRepo) {
-      continue
-    }
-    const providerIdentity = getProjectProviderIdentity(newRepo)
-    const gitRemoteIdentity = newRepo.gitRemoteIdentity ?? undefined
-    const fromIndex = projects.findIndex((project) => project.id === remap.fromProjectId)
-    const toIndex = projects.findIndex((project) => project.id === remap.toProjectId)
-    const fromProject = fromIndex !== -1 ? projects[fromIndex] : undefined
-    const toProject = toIndex !== -1 ? projects[toIndex] : undefined
-    let nextProject: Project
-    if (fromProject && toProject) {
-      nextProject = mergeProjectUserSettings(
-        applyRepoIdentityToProject(toProject, providerIdentity, gitRemoteIdentity),
-        fromProject
-      )
-      if (!nextProject.sourceRepoIds.includes(remap.repoId)) {
-        nextProject = {
-          ...nextProject,
-          sourceRepoIds: [...nextProject.sourceRepoIds, remap.repoId]
-        }
-      }
-      projects = projects.filter((_, index) => index !== fromIndex)
-      const targetIndex = projects.findIndex((project) => project.id === remap.toProjectId)
-      projects[targetIndex] = nextProject
-    } else if (fromProject) {
-      nextProject = applyRepoIdentityToProject(
-        { ...fromProject, id: remap.toProjectId },
-        providerIdentity,
-        gitRemoteIdentity
-      )
-      if (!nextProject.sourceRepoIds.includes(remap.repoId)) {
-        nextProject = {
-          ...nextProject,
-          sourceRepoIds: [...nextProject.sourceRepoIds, remap.repoId]
-        }
-      }
-      projects[fromIndex] = nextProject
-    } else if (toProject) {
-      nextProject = applyRepoIdentityToProject(toProject, providerIdentity, gitRemoteIdentity)
-      projects[toIndex] = nextProject
-    } else {
-      projects.push(effectiveNewProject(undefined, undefined, newRepo, remap.toProjectId))
-    }
-  }
-  state.projects = projects
-  return true
-}
+  const originalProjects = [...(state.projects ?? [])]
+  const updatedById = new Map<string, Project>()
+  const addedIds: string[] = []
+  const removedIds = new Set<string>()
+  const warnings: string[] = []
+  const reposById = new Map((state.repos ?? []).map((repo) => [repo.id, repo]))
+  const groups = groupRemapsByOldId(plan.projectRemaps)
 
-function remapOtherReferences(
-  state: PersistedState,
-  plan: ForkOriginProjectIdentityMigrationPlan
-): string[] {
-  const remapByOldId = new Map(
-    plan.projectRemaps.map((remap) => [remap.fromProjectId, remap.toProjectId])
-  )
-  if (remapByOldId.size === 0) {
-    return []
+  for (const [fromId, targets] of groups) {
+    const oldProject = originalProjects.find((project) => project.id === fromId)
+    const allMappedRepoIds = new Set(targets.flatMap((entry) => entry.repoIds))
+    if (targets.length > 1) {
+      warnings.push(
+        `fork project ${fromId} split into ${targets.map((entry) => entry.toProjectId).join(', ')}; copied its user settings to each fork and distributed repo references`
+      )
+    }
+    for (let index = 0; index < targets.length; index += 1) {
+      const entry = targets[index]!
+      const newRepo = entry.repoIds
+        .map((repoId) => reposById.get(repoId))
+        .find((repo): repo is NonNullable<typeof repo> => Boolean(repo))
+      if (!newRepo) {
+        continue
+      }
+      const providerIdentity = getProjectProviderIdentity(newRepo)
+      const gitRemoteIdentity = newRepo.gitRemoteIdentity ?? undefined
+      const existingTarget =
+        updatedById.get(entry.toProjectId) ??
+        originalProjects.find((project) => project.id === entry.toProjectId)
+      let next: Project
+      if (existingTarget) {
+        next = applyRepoIdentityToProject(existingTarget, providerIdentity, gitRemoteIdentity)
+        if (oldProject) {
+          next = mergeProjectUserSettings(next, oldProject, newRepo)
+        }
+      } else if (oldProject) {
+        next = applyRepoIdentityToProject(
+          { ...oldProject, id: entry.toProjectId },
+          providerIdentity,
+          gitRemoteIdentity
+        )
+      } else {
+        next = effectiveNewProject(undefined, undefined, newRepo, entry.toProjectId)
+      }
+      const oldSource = oldProject?.sourceRepoIds ?? []
+      const unmappedOld = oldSource.filter((repoId) => !allMappedRepoIds.has(repoId))
+      const sourceRepoIds =
+        targets.length === 1
+          ? uniqueStrings([
+              ...(existingTarget?.sourceRepoIds ?? []),
+              ...oldSource,
+              ...entry.repoIds,
+              ...(existingTarget || oldProject ? [] : next.sourceRepoIds)
+            ])
+          : uniqueStrings([
+              ...(existingTarget?.sourceRepoIds ?? []),
+              ...entry.repoIds,
+              ...(index === 0 ? unmappedOld : [])
+            ])
+      next = { ...next, sourceRepoIds }
+      updatedById.set(entry.toProjectId, next)
+      if (
+        !originalProjects.some((project) => project.id === entry.toProjectId) &&
+        !addedIds.includes(entry.toProjectId)
+      ) {
+        addedIds.push(entry.toProjectId)
+      }
+    }
+    if (oldProject) {
+      removedIds.add(fromId)
+    }
   }
-  const changedDomains: string[] = []
-  for (const key of Object.keys(state)) {
-    if (key === 'repos' || key === 'projects') {
+
+  const result: Project[] = []
+  let addedEmitted = false
+  const emitAdded = (): void => {
+    for (const id of addedIds) {
+      const project = updatedById.get(id)
+      if (project) {
+        result.push(project)
+      }
+    }
+    addedEmitted = true
+  }
+  for (const project of originalProjects) {
+    if (removedIds.has(project.id)) {
+      if (!addedEmitted) {
+        emitAdded()
+      }
       continue
     }
-    const value = Reflect.get(state, key)
-    const next = remapProjectReferences(value, remapByOldId)
-    if (next !== value) {
-      Reflect.set(state, key, next)
-      changedDomains.push(key)
-    }
+    const updated = updatedById.get(project.id)
+    result.push(updated ?? project)
   }
-  if (state.bots) {
-    markImmutableBotSnapshot(state.bots)
+  if (!addedEmitted) {
+    emitAdded()
   }
-  if (state.botsNewerAgents) {
-    markImmutableBotSnapshot(state.botsNewerAgents)
+  const changed = JSON.stringify(result) !== JSON.stringify(originalProjects)
+  if (changed) {
+    state.projects = result
   }
-  return changedDomains
+  return { changed, warnings }
 }
 
 /** Mutates the draft profile state once with a planned repo-identity migration. */
@@ -231,16 +220,25 @@ export function applyForkOriginProjectIdentityMigration(
   if (applyRepoUpdates(state, plan)) {
     changedDomains.add('repos')
   }
-  if (applyProjectRemaps(state, plan)) {
+  const projectResult = applyProjectRemaps(state, plan)
+  if (projectResult.changed) {
     changedDomains.add('projects')
   }
-  for (const domain of remapOtherReferences(state, plan)) {
+  const referenceResult = remapForkOriginProjectReferences(state, plan)
+  for (const domain of referenceResult.changedDomains) {
     changedDomains.add(domain)
+  }
+  if (state.bots) {
+    markImmutableBotSnapshot(state.bots)
+  }
+  if (state.botsNewerAgents) {
+    markImmutableBotSnapshot(state.botsNewerAgents)
   }
   return {
     ...plan,
     changed: changedDomains.size > 0,
     changedDomains: [...changedDomains],
-    affectedBotIds
+    affectedBotIds,
+    warnings: [...projectResult.warnings, ...referenceResult.warnings]
   }
 }

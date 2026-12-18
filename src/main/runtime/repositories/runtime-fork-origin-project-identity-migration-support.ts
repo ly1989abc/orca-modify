@@ -1,32 +1,52 @@
 import { join } from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { Project } from '../../../shared/project/project-types'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { YardMemoryKeyMigrationResult } from '../../../shared/yard-memory/memory-key-migration'
 import { migrateYardMemoryKey } from '../../../shared/yard-memory/memory-key-migration'
 import { botHomeFolder, localBotHomeFilesystem, writeBotHome } from '../../bots/bot-home'
+import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
+import { isLocalGitRuntimeRouterInstalled } from '../../git/command-runner/host-routing/local-git-runtime-route'
+import { blockedWslDistroForPath, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import type { GitRemoteIdentityProbe } from '../../workspaces/catalog/repo-git-remote-identity'
 import { probeGitRemoteIdentity } from '../../workspaces/catalog/repo-git-remote-identity'
+import { getProjectRuntimeReadGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
+import type { ProjectRuntimeResolutionStore } from '../../workspaces/execution-host/local-project-runtime-resolution'
 import type {
   ForkOriginProjectIdentityMigrationOutcome,
-  ForkOriginRepoIdentityPlan,
+  ForkOriginProjectIdentityMigrationPlan,
   ForkProjectMemoryKeyMigration
 } from '../../persistence/loading-store/profile-loading/fork-origin-project-identity-migration'
+import {
+  isForkUpstreamIdentityCandidate,
+  upstreamCanonicalKey
+} from '../../persistence/loading-store/profile-loading/fork-origin-project-identity-migration'
+
+export { isForkUpstreamIdentityCandidate, upstreamCanonicalKey }
+
+export type ForkOriginMigrationSettings = {
+  memoryHost?: string | null
+  forkOriginProjectIdentityMigrated?: boolean
+  forkOriginProjectIdentityBotMirrorSyncPending?: boolean
+  localWindowsRuntimeDefault?: GlobalSettings['localWindowsRuntimeDefault']
+  experimentalWslHosts?: GlobalSettings['experimentalWslHosts']
+  agentCmdOverrides?: GlobalSettings['agentCmdOverrides']
+}
 
 export type ForkOriginMigrationStore = {
   getRepos(): Repo[]
   getProjects?(): Project[]
+  getProjectHostSetups?(): ProjectHostSetup[]
   getBots?(): Bot[]
-  getSettings?(): {
-    memoryHost?: string | null
-    forkOriginProjectIdentityMigrated?: boolean
-  }
+  getSettings?(): ForkOriginMigrationSettings
   updateSettings?(updates: Partial<GlobalSettings>): unknown
   applyForkOriginProjectIdentityMigration?(
-    repoUpdates: readonly ForkOriginRepoIdentityPlan[]
+    plan: ForkOriginProjectIdentityMigrationPlan
   ): ForkOriginProjectIdentityMigrationOutcome
+  getForkOriginProjectIdentityMigrationState?(): PersistedState
 }
 
 export type ForkOriginMigrationRunResult = {
@@ -43,6 +63,7 @@ export type ForkOriginMigrationRunResult = {
   pendingRepoIds: readonly string[]
   markerSet: boolean
   affectedBotIds: readonly string[]
+  warnings: readonly string[]
 }
 
 export type RuntimeForkOriginProjectIdentityMigrationOptions = {
@@ -61,37 +82,38 @@ export type RuntimeForkOriginProjectIdentityMigrationOptions = {
   logger?: Pick<Console, 'info' | 'warn' | 'error'>
 }
 
-/** The canonical key a repo's `upstream` metadata names, lowercase `host/owner/repo`. */
-export function upstreamCanonicalKey(repo: Pick<Repo, 'upstream'>): string | null {
-  const owner = typeof repo.upstream?.owner === 'string' ? repo.upstream.owner.trim() : ''
-  const name = typeof repo.upstream?.repo === 'string' ? repo.upstream.repo.trim() : ''
-  if (!owner || !name) {
-    return null
+export async function defaultProbe(
+  store: ForkOriginMigrationStore,
+  repo: Repo
+): Promise<GitRemoteIdentityProbe> {
+  const settings = store.getSettings?.()
+  const runtimeStore: ProjectRuntimeResolutionStore = {
+    getProjects: () => store.getProjects?.() ?? [],
+    getSettings: () => ({
+      localWindowsRuntimeDefault: settings?.localWindowsRuntimeDefault,
+      experimentalWslHosts: settings?.experimentalWslHosts,
+      agentCmdOverrides: settings?.agentCmdOverrides
+    })
   }
-  const host = (repo.upstream?.host?.trim() || 'github.com').toLowerCase()
-  return `${host}/${owner}/${name}`.toLowerCase()
-}
-
-/** A saved repo whose identity still points at `upstream` rather than its own origin. */
-export function isForkUpstreamIdentityCandidate(
-  repo: Pick<Repo, 'kind' | 'gitRemoteIdentity' | 'upstream'>
-): boolean {
-  if (repo.kind === 'folder') {
-    return false
+  let git: { wslDistro?: string }
+  try {
+    git = getProjectRuntimeReadGitOptions(runtimeStore, repo)
+  } catch {
+    return { status: 'unavailable' }
   }
-  const identity = repo.gitRemoteIdentity
-  if (!identity) {
-    return false
+  if (
+    wslDistroForPath(repo.path, git.wslDistro) &&
+    (await blockedWslDistroForPath(repo.path, git.wslDistro))
+  ) {
+    return { status: 'unavailable' }
   }
-  if (identity.remoteName === 'upstream') {
-    return true
+  if (isWslMoveRepoBlocked(repo)) {
+    return { status: 'unavailable' }
   }
-  const upstreamKey = upstreamCanonicalKey(repo)
-  return upstreamKey !== null && identity.canonicalKey.trim().toLowerCase() === upstreamKey
-}
-
-export async function defaultProbe(repo: Repo): Promise<GitRemoteIdentityProbe> {
-  return probeGitRemoteIdentity(repo.path, getRepoExecutionHostId(repo))
+  return probeGitRemoteIdentity(repo.path, getRepoExecutionHostId(repo), {
+    ...git,
+    ...(isLocalGitRuntimeRouterInstalled() ? { admissionTier: 'background' as const } : {})
+  })
 }
 
 export async function defaultMigrateLocalMemory(

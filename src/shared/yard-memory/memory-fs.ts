@@ -3,6 +3,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { isSafeMemoryKey } from '../project/project-memory-key'
 
 /** Default root of shared project memory: ~/.yard/memory, short enough to type and outside every repo. */
 export function defaultProjectMemoryRoot(): string {
@@ -25,6 +26,27 @@ export function projectMemoryFolder(
   return join(memoryRoot, memoryKey.replace(/[^A-Za-z0-9._-]/g, memoryFolderEscape))
 }
 
+/**
+ * Older builds split the key at `:` (and nested `/` path levels) under the memory root, e.g.
+ * `git:github.com/Org/Repo` → `<root>/git/github.com/Org/Repo`. Read-compatible and migrated by
+ * `migrateYardMemoryKey`.
+ */
+export function legacyProjectMemoryFolder(
+  memoryKey: string,
+  memoryRoot: string = defaultProjectMemoryRoot()
+): string | null {
+  if (!memoryKey.includes(':') || !isSafeMemoryKey(memoryKey)) {
+    return null
+  }
+  return join(memoryRoot, ...memoryKey.split(':').flatMap((segment) => segment.split('/')))
+}
+
+function isMissingFileError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error
+    ? error.code === 'ENOENT'
+    : false
+}
+
 /** The index a project's chats read: <memoryRoot>/<key>/MEMORY.md, null when there is none yet. */
 export async function readYardMemoryIndex(
   key: string,
@@ -33,16 +55,17 @@ export async function readYardMemoryIndex(
   try {
     return await readFile(join(projectMemoryFolder(key, memoryRoot), 'MEMORY.md'), 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if (!isMissingFileError(error)) {
       throw error
     }
   }
   // Older builds split the key's `:` into folder levels; an index there still reads.
-  if (key.includes(':')) {
+  const legacyFolder = legacyProjectMemoryFolder(key, memoryRoot)
+  if (legacyFolder) {
     try {
-      return await readFile(join(memoryRoot, ...key.split(':'), 'MEMORY.md'), 'utf8')
+      return await readFile(join(legacyFolder, 'MEMORY.md'), 'utf8')
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      if (!isMissingFileError(error)) {
         throw error
       }
     }

@@ -1,12 +1,12 @@
+import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { scheduleSave } from '../profile-writing/write-scheduling'
 import { markWorktreeRouteInputsChanged } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import {
   applyForkOriginProjectIdentityMigration,
-  planForkOriginProjectIdentityMigration,
   type ForkOriginProjectIdentityMigrationOutcome,
-  type ForkOriginRepoIdentityPlan
+  type ForkOriginProjectIdentityMigrationPlan
 } from '../profile-loading/fork-origin-project-identity-migration'
 
 type ForkOriginProjectIdentityMigrationRuntime = Pick<StoreRuntimeState, 'state'>
@@ -26,12 +26,16 @@ export class ForkOriginProjectIdentityMigrationOperations {
     this[context] = { runtime, scheduling }
   }
 
-  /** Re-keys migrated fork repos/projects and every persisted reference to the old project ids. */
+  /** Read-only view for the background fork-origin migration planner and stale-reference probe. */
+  getForkOriginProjectIdentityMigrationState(): PersistedState {
+    return this[context].runtime.state
+  }
+
+  /** Applies exactly the plan the caller already used for memory migrations; no second planning. */
   applyForkOriginProjectIdentityMigration(
-    repoUpdates: readonly ForkOriginRepoIdentityPlan[]
+    plan: ForkOriginProjectIdentityMigrationPlan
   ): ForkOriginProjectIdentityMigrationOutcome {
     const { runtime, scheduling } = this[context]
-    const plan = planForkOriginProjectIdentityMigration(runtime.state, repoUpdates)
     const outcome = applyForkOriginProjectIdentityMigration(runtime.state, plan)
     if (outcome.changed) {
       markWorktreeRouteInputsChanged()
