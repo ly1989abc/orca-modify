@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { stripElectronRunAsNode } from '../runtime/orca-app-executable'
+import { stripElectronRunAsNode } from '../runtime/app-launch/run-as-node-env'
 import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import {
   buildWslExecArgs,

@@ -3,13 +3,18 @@ import {
   BotSchema,
   type Bot,
   type BotAgent,
-  type BotDiscordLink,
-  type BotLarkLink,
-  type BotLinearLink,
-  type BotMember,
-  type BotSlackLink,
-  type BotTelegramLink
+  type BotMember
 } from './bots/bot-record-schemas'
+import { botSlackApps } from './bot-connector-links'
+
+export {
+  botDiscordServers,
+  botHasConnector,
+  botLarkApps,
+  botLinearWorkspaces,
+  botSlackApps,
+  botTelegramBots
+} from './bot-connector-links'
 
 export {
   BOT_HELD_BACK_AGENTS,
@@ -76,48 +81,6 @@ export function newBotName(requested: string, bots: readonly { name: string }[])
     name = `${UNNAMED_BOT_NAME} ${n}`
   }
   return name
-}
-
-/** Every Slack workspace the bot is in, first one first. */
-export function botSlackApps(bot: Pick<Bot, 'slack' | 'slackApps'>): BotSlackLink[] {
-  return bot.slackApps ?? (bot.slack ? [bot.slack] : [])
-}
-
-/** Every Linear workspace the bot takes requests in, first one first. */
-export function botLinearWorkspaces(
-  bot: Pick<Bot, 'linear' | 'linearWorkspaces'>
-): BotLinearLink[] {
-  return bot.linearWorkspaces ?? (bot.linear ? [bot.linear] : [])
-}
-
-/** Connected Discord servers, in saved order. */
-export function botDiscordServers(bot: Pick<Bot, 'discordServers'>): BotDiscordLink[] {
-  return bot.discordServers ?? []
-}
-
-/** Connected local Telegram bots, in saved order. */
-export function botTelegramBots(bot: Pick<Bot, 'telegramBots'>): BotTelegramLink[] {
-  return bot.telegramBots ?? []
-}
-
-/** Connected local Feishu/Lark apps, in saved order. */
-export function botLarkApps(bot: Pick<Bot, 'larkApps'>): BotLarkLink[] {
-  return bot.larkApps ?? []
-}
-
-/** Whether any cloud connector is attached: Slack, Linear, GitHub, or Discord. */
-export function botHasConnector(
-  bot: Pick<
-    Bot,
-    'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github' | 'discordServers'
-  >
-): boolean {
-  return (
-    botSlackApps(bot).length > 0 ||
-    botLinearWorkspaces(bot).length > 0 ||
-    bot.github !== null ||
-    botDiscordServers(bot).length > 0
-  )
 }
 
 /**

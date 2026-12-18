@@ -15,9 +15,7 @@ import {
   resolveEnvironmentSelectorForStore,
   resolveHostFlagEnvironmentId
 } from './hosts/execution-host-flag'
-import { fetchSshTargetSummaries, listSshTargets } from './hosts/host-selector-alternatives'
 import { describeRemoteServerSelection } from './hosts/remote-server-selection'
-import { reportCliError } from './output/cli-error'
 import { RuntimeClientError } from './runtime/connection/types'
 import { cliErrorExitCode } from './output/cli-exit-code'
 import { printHelp } from './discovery/help'
@@ -160,8 +158,10 @@ export async function runCliMain(
       )
     }
     // Eagerly resolve explicit --environment; stale ambient config must not break local-only commands.
-    const listSshTargetsForSuggestion = async (): Promise<{ id: string; label: string }[]> =>
-      listSshTargets(new RuntimeClientClass(undefined, undefined, null, null))
+    const listSshTargetsForSuggestion = async (): Promise<{ id: string; label: string }[]> => {
+      const { listSshTargets } = await import('./hosts/host-selector-alternatives.js')
+      return listSshTargets(new RuntimeClientClass(undefined, undefined, null, null))
+    }
     const storeEnvironmentSelector =
       typeof environmentSelector === 'string' && !explicitLocal
         ? await resolveEnvironmentSelectorForStore(environmentSelector, listSshTargetsForSuggestion)
@@ -172,12 +172,15 @@ export async function runCliMain(
       : await resolveHostFlagEnvironmentId(parsed.flags, {
           // SSH targets belong to this machine, even when the missing name was a paired server.
           listSshTargets: listSshTargetsForSuggestion,
-          verifySshTargets: async () =>
-            (
+          verifySshTargets: async () => {
+            const { fetchSshTargetSummaries } =
+              await import('./hosts/host-selector-alternatives.js')
+            return (
               await fetchSshTargetSummaries<{ id: string; label: string }>(
                 new RuntimeClientClass(undefined, undefined, null, null)
               )
-            ).targets,
+            ).targets
+          },
           pairingCode: typeof pairingCode === 'string' ? pairingCode : null,
           environmentSelector:
             typeof environmentSelector === 'string'
@@ -216,6 +219,8 @@ export async function runCliMain(
       rawArgs: argv
     })
   } catch (error) {
+    // Why lazy: recovery tables are only needed once a command has failed.
+    const { reportCliError } = await import('./output/cli-error.js')
     const worktreeSelector = parsed.flags.get('worktree')
     const repoSelector = parsed.flags.get('repo')
     const hostFlag = parsed.flags.get('host')
@@ -270,6 +275,7 @@ async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {
       rawArgs: argv
     })
   } catch (error) {
+    const { reportCliError } = await import('./output/cli-error.js')
     reportCliError(error, false, { commandPath: ['claude-teams'] })
     process.exitCode = 1
   }
@@ -295,6 +301,7 @@ async function runAgentTeamsTmuxShim(argv: string[]): Promise<void> {
     process.stderr.write(response.result.tmux.stderr)
     process.exitCode = response.result.tmux.exitCode
   } catch (error) {
+    const { reportCliError } = await import('./output/cli-error.js')
     reportCliError(error, false, { commandPath: ['agent-teams-tmux'] })
     process.exitCode = 1
   }

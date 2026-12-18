@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
-import { ELECTRON_NO_SANDBOX_REQUEST_ENV } from '../../shared/app-lifecycle/launch/electron-no-sandbox-request'
 import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
+import { stripElectronRunAsNode } from './app-launch/run-as-node-env'
 import { needsElectronNoSandbox } from './app-launch/electron-sandbox-switch'
 import { serverOnlyServeMessage } from './app-launch/serve-app-launcher'
 import {
@@ -9,6 +9,8 @@ import {
   SERVE_SUPERVISOR_APP_ROOT_ENV
 } from './serve/supervision/serve-supervisor-relocation'
 import { RuntimeClientError } from './connection/types'
+
+export { stripElectronRunAsNode } from './app-launch/run-as-node-env'
 
 export function getExecutableAppArgs(executable: string): string[] {
   const args = process.env.ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT === '1' ? [resolveAppRoot()] : []
@@ -66,17 +68,6 @@ export function resolveForegroundOrcaExecutable(): string {
     return process.execPath
   }
   throw new RuntimeClientError('runtime_serve_failed', serverOnlyServeMessage(process.platform))
-}
-
-export function stripElectronRunAsNode(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const next = { ...env }
-  delete next.ELECTRON_RUN_AS_NODE
-  delete next.BUN_BE_BUN
-  // The switch applies only to app launch; terminals must not inherit the request.
-  delete next[ELECTRON_NO_SANDBOX_REQUEST_ENV]
-  // Only the relocated supervisor may override its app root.
-  delete next[SERVE_SUPERVISOR_APP_ROOT_ENV]
-  return next
 }
 
 /** The WSL CLI bridge sets these for one call; app terminals that inherit them misread their caller. */
