@@ -59,6 +59,7 @@ import type {
 import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
 import type { DefaultWorktreeHostSettings } from '../execution-host/default-worktree-host'
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
+import type { BotsTlCreateGlobalSettings } from './bots-tl-create-settings'
 import type { RouterGatewayGlobalSettings } from './router-gateway-settings'
 import type { YardMemoryGlobalSettings } from './yard-memory-settings'
 
@@ -77,6 +78,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   DefaultWorktreeHostSettings &
   RouterGatewayGlobalSettings &
   YardMemoryGlobalSettings &
+  BotsTlCreateGlobalSettings &
   UncHostGlobalSettings &
   TerminalDividerSettings &
   TerminalPredictiveEchoGlobalSettings &

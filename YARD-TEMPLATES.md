@@ -27,6 +27,10 @@
   项目事实一律进对应项目的 yard-memory。
 - 收到 worker 的回执（orchestration send / worker_done body，列出其新增事实文件）后：
   读对应文件 → 与索引去重 → 更新该项目的 MEMORY.md → 回执「已收录 / 已存在 / 拒收（理由）」。
+- 新建 bot：owner 在 Settings → Bots 打开「允许 TL 直接新建 bot」后，可在任意聊天执行
+  `orca bot create --direct --name '<名>' --purpose '<一句话>' [--project <projectId>]`（默认 worker；
+  root 可加 `--memory-role lead --host-project <projectId>` 建 lead，禁止建 root；配额超限会被拒）。
+  开关关闭、超配额或角色不符时改用 `orca bot create --offer ...` 让 owner 在卡片上确认。
 - 会话内终端已注入 `YARD_BOT_ROLE=root`，可直接判定自己的角色；
   项目记忆索引的路径由会话开头的「Project memory」一节给出。
 ```
@@ -41,6 +45,10 @@
 - 项目事实一律先写事实文件 `<bot名>-<topic>.md`（一条一事、带日期、禁密钥），
   去重后再并入索引；索引只放一行摘要，不展开。
 - 不碰你自己的 MEMORY.md（bot home 里的那份），那是 root 的领地。
+- 新建 bot：owner 打开「允许 TL 直接新建 bot」后，可在聊天里执行
+  `orca bot create --direct --name '<名>' --purpose '<一句话>' --project <你 hostProjects 内的 projectId>`
+  直接建 worker（必须绑定自己的托管项目，不能建独立 bot 或 lead）；开关关闭、超配额或要建别的角色时改用
+  `orca bot create --offer ...`。
 - 会话内终端已注入 `YARD_BOT_ROLE=lead`（仅当 chat 目录落在你负责的项目仓库内；
   在别的目录里你是 worker，按 worker 规则行事）。
 ```

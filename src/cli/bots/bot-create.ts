@@ -1,8 +1,7 @@
 // `orca bot create --offer`: shows the owner a card proposing a new bot, which creates nothing until
 // they press Create bot. Creating a bot is the owner's, in Orca.
-import * as z from 'zod'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { BOT_AGENTS, isBotAgent, type BotAgent } from '../../shared/bot-types'
+import type { BotAgent } from '../../shared/bot-types'
 import {
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
@@ -27,6 +26,8 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { callBots } from './bot'
+import { agentFlag, OfferHostStatus } from './bot-create-shared'
+import { directCreate } from './bot-create-direct'
 import { WORKTREE_PS_SINCE_READ_LIMIT } from '../workspaces/worktree-ps-recent'
 import { readWorktreePsAcrossServers } from '../workspaces/worktree-ps-fleet'
 
@@ -74,15 +75,6 @@ async function worktreesOf(client: RuntimeClient, selectors: string[]): Promise<
     }
   }
   return found
-}
-
-const OfferHostStatus = z.object({ capabilities: z.array(z.string()).optional() })
-
-function agentFlag(value: string | undefined): BotAgent | undefined {
-  if (value !== undefined && !isBotAgent(value)) {
-    throw new RuntimeClientError('invalid_argument', `--agent is one of: ${BOT_AGENTS.join(', ')}`)
-  }
-  return value
 }
 
 function createOffer(
@@ -197,12 +189,20 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
 
 export const BOT_CREATE_HANDLERS: Record<string, CommandHandler> = {
   'bot create': async (context) => {
-    // Only the owner creates a bot, in Orca; from the CLI a bot can only propose one.
-    if (!context.flags.has('offer')) {
+    const direct = context.flags.has('direct')
+    const offerFlag = context.flags.has('offer')
+    if (direct && offerFlag) {
+      throw new RuntimeClientError('invalid_argument', 'Use either --direct or --offer, not both.')
+    }
+    if (!direct && !offerFlag) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'A bot can’t create a bot. Propose one with --offer; your owner creates it from the card.'
+        'A bot can’t create a bot without your owner’s permission. Propose one with --offer, or create one directly with --direct when your owner allows it.'
       )
+    }
+    if (direct) {
+      await directCreate(context)
+      return
     }
     await offer(context)
   }

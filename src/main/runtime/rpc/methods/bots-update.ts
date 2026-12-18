@@ -20,11 +20,31 @@ import { syncBotLaunchOptions } from '../../../bots/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 import { sameBotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
 import type { Bot } from '../../../../shared/bot-types'
+import { BOT_TOKEN_ENDED, botOfToken } from '../../../bots/bot-of-caller'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
+  if (
+    params.botToken !== undefined &&
+    (u.memoryRole !== undefined ||
+      u.hostProjects !== undefined ||
+      u.projectId !== undefined ||
+      u.workspace !== undefined ||
+      u.skillProjects !== undefined ||
+      u.projectSecretGrants !== undefined)
+  ) {
+    const caller = botOfToken(context.runtime, params.botToken, context.pairedDeviceId)
+    if (caller.kind === 'ended') {
+      throw new InvalidArgumentError(BOT_TOKEN_ENDED)
+    }
+    if (caller.kind === 'bot') {
+      throw new InvalidArgumentError(
+        'A bot can’t change its memory role, host projects, project, workspace, skills or secret grants. Ask your owner to change them in Orca.'
+      )
+    }
+  }
   const isTeammate = Boolean(botShareScopeOf(context))
   if (u.slackMirror !== undefined) {
     const refusal = 'Only the owner can change what posts to Slack'

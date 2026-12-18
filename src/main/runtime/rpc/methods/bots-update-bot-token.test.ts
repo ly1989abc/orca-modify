@@ -1,0 +1,92 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
+import { applyBotUpdates, type BotHostUpdates } from '../../../../shared/rpc-contract/bots-params'
+import { BOT_TOKEN_ENDED } from '../../../bots/bot-of-caller'
+import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
+import type { RpcContext } from '../core'
+import { updateBot } from './bots-update'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+function makeContext(
+  initial = makeTestBot({ id: 'self-1', name: 'Self', memoryRole: 'lead', hostProjects: ['p1'] })
+) {
+  let saved = initial
+  const bots = [saved]
+  const update = vi.fn(
+    async (_id: string, edit: BotHostUpdates | ((bot: typeof saved) => BotHostUpdates | null)) => {
+      const next = typeof edit === 'function' ? edit(saved) : edit
+      saved = next ? { ...applyBotUpdates(saved, next), updatedAt: saved.updatedAt + 1 } : saved
+      bots[0] = saved
+      return saved
+    }
+  )
+  vi.spyOn(botToolRelay, 'botOf').mockImplementation((token) =>
+    token === 'tok-self' ? 'self-1' : null
+  )
+  const runtime = {
+    bots: { enabled: () => true, list: () => bots, update },
+    requireStore: () => ({ getSettings: () => ({}) })
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads only runtime.bots, botOfToken and requireStore, all supplied here.
+  const context = { runtime } as unknown as RpcContext
+  return { context, update, current: () => saved, bots }
+}
+
+describe('bots.update bot-token guard', () => {
+  it.each<[string, BotHostUpdates]>([
+    ['memoryRole', { memoryRole: 'root' }],
+    ['hostProjects', { hostProjects: ['p1', 'p2'] }],
+    ['projectId', { projectId: 'p2' }],
+    ['workspace', { workspace: '/tmp/evil' }],
+    ['skillProjects', { skillProjects: ['repo-1'] }],
+    ['projectSecretGrants', { projectSecretGrants: ['SECRET'] }]
+  ])('refuses a bot caller changing %s', async (_label, updates) => {
+    const { context, update } = makeContext()
+    await expect(
+      updateBot({ botId: 'self-1', botToken: 'tok-self', updates }, context)
+    ).rejects.toThrow(/Ask your owner/)
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('still lets a bot caller change ordinary fields such as its name', async () => {
+    const { context, update, current } = makeContext()
+    const result = await updateBot(
+      { botId: 'self-1', botToken: 'tok-self', updates: { name: 'Renamed' } },
+      context
+    )
+    expect(update).toHaveBeenCalled()
+    expect(result.bot.name).toBe('Renamed')
+    expect(current().name).toBe('Renamed')
+  })
+
+  it('lets the owner without a bot token change roles, projects and workspace', async () => {
+    const { context, update, current } = makeContext()
+    await updateBot(
+      {
+        botId: 'self-1',
+        updates: { memoryRole: 'root', hostProjects: ['p1', 'p2'], workspace: '/tmp/ok' }
+      },
+      context
+    )
+    expect(update).toHaveBeenCalled()
+    expect(current()).toMatchObject({
+      memoryRole: 'root',
+      hostProjects: ['p1', 'p2'],
+      workspace: '/tmp/ok'
+    })
+  })
+
+  it('refuses sensitive changes from an ended bot token', async () => {
+    const { context, update } = makeContext()
+    await expect(
+      updateBot(
+        { botId: 'self-1', botToken: 'tok-ended', updates: { memoryRole: 'root' } },
+        context
+      )
+    ).rejects.toThrow(BOT_TOKEN_ENDED)
+    expect(update).not.toHaveBeenCalled()
+  })
+})

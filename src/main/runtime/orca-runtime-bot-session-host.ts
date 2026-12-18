@@ -13,6 +13,7 @@ import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
+import { botCreatedByTlEvent, type BotCreatedByTlSource } from '../bots/bot-created-by-tl-notice'
 import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -47,6 +48,14 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
   /** The bots on this host's store, read per call. */
   protected wiredBots(): readonly WiredBot[] {
     return this.store?.getBots?.() ?? []
+  }
+
+  /** A TL created a bot directly; the owner's window shows a non-blocking notice. */
+  notifyBotCreatedByTl(bot: BotCreatedByTlSource): void {
+    const event = botCreatedByTlEvent(bot)
+    if (event) {
+      this.emitClientEvent(event)
+    }
   }
 
   /** The structured host's bot side: their sessions' tools and memory, Look around, and the queued-message gate. */

@@ -29,7 +29,7 @@ import { BotProposalSchema, BotProposalSeedSchema } from '../bots/bot-proposal'
 import { BotLookAroundSchema } from '../bots/bot-look-around'
 import { BotLaunchSchema } from '../bots/bot-launch'
 import { BOT_OFFER_ALREADY_ANSWERED, BotOfferAnswerUpdateSchema } from '../bots/bot-offer-answers'
-import { OptionalBoolean, requiredString } from './rpc-param-primitives'
+import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import { ACCESS_REQUEST_TOKEN_PATTERN } from '../connector-bot-access-contract'
 
 /** Why a bots.* call refused. */
@@ -149,9 +149,40 @@ const BotMemberKeySchema = lazyZodSchema(() =>
   })
 )
 
+/** `orca bot create --direct`: root/lead bots (with the owner's switch on) or the owner's own terminal
+ *  create a bot now. Strict: no offer, share, import, takeover or role-escalation fields. */
+export const BotCreateByTlRequest = lazyZodSchema(() =>
+  z
+    .object({
+      /** The calling bot's run token; absent for the owner's own terminal. */
+      botToken: OptionalString,
+      name: NewBotNameSchema,
+      agent: z.enum(BOT_AGENTS).optional(),
+      launch: BotLaunchSchema.optional(),
+      /** What the new bot is for, seeded into its SOUL.md before its first turn. */
+      seed: BotProposalSeedSchema.optional(),
+      /** Flat seed fields are accepted as well as `seed`: purpose and what it watches/does/reports. */
+      purpose: BotProposalSeedSchema.shape.purpose.optional(),
+      watches: BotProposalSeedSchema.shape.watches,
+      does: BotProposalSeedSchema.shape.does,
+      reports: BotProposalSeedSchema.shape.reports,
+      templateId: BotProposalSeedSchema.shape.templateId,
+      /** Bound Project id; optional for root/owner, required and owned by the lead for a lead caller. */
+      projectId: z.string().min(1).max(256).optional(),
+      /** Only root/owner may make a lead; never root. Absent reads as worker. */
+      memoryRole: z.enum(['lead', 'worker']).optional(),
+      /** Projects a new lead hosts; only with memoryRole lead and only root/owner. */
+      hostProjects: z.array(z.string().min(1)).max(50).optional()
+    })
+    .strict()
+)
+export type BotCreateByTlParams = z.infer<typeof BotCreateByTlRequest>
+
 export const BotUpdate = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),
+    /** The calling bot's run token; lets the host refuse sensitive fields to a bot's own CLI. */
+    botToken: OptionalString,
     updates: z
       .object({
         name: BotNameSchema.optional(),

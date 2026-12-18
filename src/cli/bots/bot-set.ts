@@ -1,4 +1,5 @@
 import type { Bot } from '../../shared/bot-types'
+import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { getRepeatedStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { applyBotAgentSetupEdit, getBotAgentSetupEdit } from '../automations/automation-bot-create'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -80,9 +81,11 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       updates.workspace = workspaceValue === '-' || workspaceValue === '' ? null : workspaceValue
     }
 
+    const botToken = readInjectedBotToken()
     const result = await callBots<{ bot: Bot }>(client, 'bots.update', {
       botId: bot.id,
-      updates
+      updates,
+      ...(botToken ? { botToken } : {})
     })
     printResult(result, json, ({ bot: updated }) => {
       const model = updated.launch?.model ?? 'the default model'

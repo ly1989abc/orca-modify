@@ -122,6 +122,7 @@ describe('the workspace tier’s method table', () => {
         'activateWorktree',
         'agentCliUpdateFinished',
         'automationsChanged',
+        'botCreatedByTl',
         'browserProfilesChanged',
         'mcpServersChanged',
         'nativeChatLaunchDraftResolved',

@@ -164,6 +164,12 @@ export type RuntimeStore = {
     routerGatewayUrl?: GlobalSettings['routerGatewayUrl']
     // Read by the bot memory wiring: which server holds the projects' shared memory master copy.
     memoryHost?: GlobalSettings['memoryHost']
+    // Read by `bots.createByTl`: the owner's direct bot-create switch and TL quotas.
+    botsTlCreateEnabled?: GlobalSettings['botsTlCreateEnabled']
+    botsTlCreateMaxLivePerTl?: GlobalSettings['botsTlCreateMaxLivePerTl']
+    botsTlCreateMaxPerTlPerDay?: GlobalSettings['botsTlCreateMaxPerTlPerDay']
+    botsTlCreateMaxTotalBots?: GlobalSettings['botsTlCreateMaxTotalBots']
+    botsTlCreateAllowOverQuota?: GlobalSettings['botsTlCreateAllowOverQuota']
     managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']
     codexSessionSourceHome?: GlobalSettings['codexSessionSourceHome']
     deleteChatHistoryWithWorkspace?: GlobalSettings['deleteChatHistoryWithWorkspace']

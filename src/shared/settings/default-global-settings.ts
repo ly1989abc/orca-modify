@@ -1,5 +1,6 @@
 import type { GlobalSettings } from './global-settings-types'
 import { DEFAULT_ROUTER_GATEWAY_URL } from './router-gateway-settings'
+import { DEFAULT_BOTS_TL_CREATE_SETTINGS } from './bots-tl-create-settings'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
 import { DEFAULT_LINK_OPENING_SETTINGS } from './default-link-opening-settings'
 import type { NotificationSettings } from '../notifications/notification-settings-types'
@@ -294,6 +295,7 @@ export function buildDefaultSettings(args: {
     experimentalMobile: false,
     mobileEmulatorEnabled: true,
     botsEnabled: true,
+    ...DEFAULT_BOTS_TL_CREATE_SETTINGS,
     mobileEmulatorDefaultDeviceUdid: null,
     androidSdkPath: null,
     // Why: indefinite hold — the "Restore" banner is the explicit return action, no wall-clock guess. See docs/mobile-fit-hold.md.

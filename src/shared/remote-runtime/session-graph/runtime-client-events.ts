@@ -77,6 +77,13 @@ export type RuntimeClientEvent =
    *  ignore the scope: which bots (all when absent) and which kinds of change (any when absent); an
    *  `items` notice also carries every bot's Needs you count. */
   | ({ type: 'botsChanged' } & BotChangeScope)
+  /** A TL created a bot directly; the owner's window shows a non-blocking notice. Old clients drop it. */
+  | {
+      type: 'botCreatedByTl'
+      botId: string
+      botName: string
+      createdBy: { botId: string; role: 'root' | 'lead'; name: string }
+    }
   /** A worker this chat session started appeared or changed state; that chat's worker list re-reads. Old clients drop it. */
   | { type: 'orchestrationSessionWorkersChanged'; sessionId: string }
   /** Any Dispatch was written, by a chat or a terminal; desktops re-read this host's worker lineage. Old clients drop it. */

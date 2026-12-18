@@ -152,6 +152,7 @@ function isRuntimeClientEvent(
     message.type === 'worktreeTerminalSleepState' ||
     message.type === 'workspaceViewChanged' ||
     message.type === 'botsChanged' ||
+    message.type === 'botCreatedByTl' ||
     message.type === 'orchestrationSessionWorkersChanged' ||
     message.type === 'agentOrchestrationChanged' ||
     message.type === 'activityMarksChanged' ||

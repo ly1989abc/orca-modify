@@ -14,6 +14,7 @@ import { isWorkspaceHostScope } from '../../../../../shared/orcad-migration/orca
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
+import { BOTS_TL_CREATE_SETTING_KEYS } from '../../../../../shared/settings/bots-tl-create-settings'
 import { keepSessionPicksOnBot } from '../../../../bots/bot-session-option-picks'
 import { assertTeamAllowsBots, botsBlockedByTeam } from '../../../../bots/bot-team-policy'
 import { routerGatewayStatus } from '../../../../router-gateway/router-gateway-wiring'
@@ -153,6 +154,15 @@ export const CLIENT_UI_METHODS = [
       // The URL names the server that receives ORCA_GITEA_TOKEN, so only a person may repoint it.
       if (params.giteaApiBaseUrl !== undefined && (plugin || isAgentRpcCaller(caller))) {
         throw new InvalidArgumentError('Change the Gitea server URL from Orca Settings.')
+      }
+      // The TL direct-create switch and quotas are the owner's gate: agents and bots may not widen them.
+      if (
+        BOTS_TL_CREATE_SETTING_KEYS.some((key) => params[key] !== undefined) &&
+        (clientKind === 'mobile' || plugin || isAgentRpcCaller(caller))
+      ) {
+        throw new InvalidArgumentError(
+          'Change TL bot creation settings from Orca Settings on desktop.'
+        )
       }
       if (params.botsEnabled !== undefined) {
         assertTeamAllowsBots()

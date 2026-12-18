@@ -26,6 +26,7 @@ import { clientAskCallerBotId } from '../../orchestration/federation/client-asks
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { openEmptyBotChat, runtimeBotChatTreeHost } from '../../../bots/bot-chat-tree-host'
 import { BOT_CREATE_METHOD } from './bots-create'
+import { BOT_CREATE_BY_TL_METHOD } from './bots-create-by-tl'
 import { updateBot } from './bots-update'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots-agent-choices'
 import { BOT_CHATS_METHODS, botChatsSummary, readBotChatsNow } from './bots-chats'
@@ -179,6 +180,7 @@ export const BOT_METHODS = [
     }
   }),
   BOT_CREATE_METHOD,
+  BOT_CREATE_BY_TL_METHOD,
   BOT_AGENT_CHOICES_METHOD,
   ...BOT_CHATS_METHODS,
   BOT_ASKS_METHOD,

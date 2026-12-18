@@ -51,6 +51,7 @@ import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-b
 import { BotShareFlow } from '../sharing/BotShareFlow'
 import { BotSharedFromLine } from './BotSharedFromLine'
 import { BotSharingGroup } from './BotSharingPage'
+import { BotCreatedByLine } from '../BotCreatedByLine'
 import { useBotComputerName } from './BotComputerPage'
 import type { BotSettingsPage } from './bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
@@ -309,6 +310,7 @@ export function BotSettingsRoot({
               />
             </fieldset>
             <BotSharedFromLine bot={bot} />
+            <BotCreatedByLine bot={bot} />
           </div>
           <div data-slot="bot-settings-actions" className="flex shrink-0 items-center gap-0.5">
             <Tooltip>
