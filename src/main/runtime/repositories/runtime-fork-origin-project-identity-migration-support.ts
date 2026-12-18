@@ -34,6 +34,7 @@ export type ForkOriginMigrationSettings = {
   localWindowsRuntimeDefault?: GlobalSettings['localWindowsRuntimeDefault']
   experimentalWslHosts?: GlobalSettings['experimentalWslHosts']
   agentCmdOverrides?: GlobalSettings['agentCmdOverrides']
+  wslDriveLegacyGitRepoIds?: GlobalSettings['wslDriveLegacyGitRepoIds']
 }
 
 export type ForkOriginMigrationStore = {
@@ -92,7 +93,8 @@ export async function defaultProbe(
     getSettings: () => ({
       localWindowsRuntimeDefault: settings?.localWindowsRuntimeDefault,
       experimentalWslHosts: settings?.experimentalWslHosts,
-      agentCmdOverrides: settings?.agentCmdOverrides
+      agentCmdOverrides: settings?.agentCmdOverrides,
+      wslDriveLegacyGitRepoIds: settings?.wslDriveLegacyGitRepoIds
     })
   }
   let git: { wslDistro?: string }

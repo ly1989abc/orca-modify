@@ -29,6 +29,18 @@ function buildTokens(replacements: readonly IdentityReplacement[]): TokenEntry[]
     .sort((left, right) => right.token.length - left.token.length)
 }
 
+function isTokenChar(char: string): boolean {
+  return /[A-Za-z0-9_/:@%-]/.test(char)
+}
+
+function hasTokenBoundary(text: string, index: number, length: number): boolean {
+  const before = index > 0 ? text[index - 1] : undefined
+  const after = index + length < text.length ? text[index + length] : undefined
+  return (
+    (before === undefined || !isTokenChar(before)) && (after === undefined || !isTokenChar(after))
+  )
+}
+
 function scanText(text: string, tokens: readonly TokenEntry[]): { text: string; changed: boolean } {
   if (tokens.length === 0 || text.length === 0) {
     return { text, changed: false }
@@ -37,7 +49,10 @@ function scanText(text: string, tokens: readonly TokenEntry[]): { text: string; 
   let changed = false
   let index = 0
   while (index < text.length) {
-    const match = tokens.find((entry) => text.startsWith(entry.token, index))
+    const match = tokens.find(
+      (entry) =>
+        text.startsWith(entry.token, index) && hasTokenBoundary(text, index, entry.token.length)
+    )
     if (match) {
       if (match.replacement !== match.token) {
         changed = true

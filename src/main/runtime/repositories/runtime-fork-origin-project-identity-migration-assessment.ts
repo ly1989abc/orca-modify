@@ -7,6 +7,7 @@ import {
   projectMemoryFolder
 } from '../../../shared/yard-memory/memory-fs'
 import {
+  collectRepoClaimedProjectIds,
   discoverForkOriginOldProjectIds,
   forkOriginOldMemoryKeys,
   isForkUpstreamIdentityCandidate,
@@ -49,8 +50,25 @@ function localMemoryEvidence(
  */
 export function assessForkOriginMigrationRepos(
   state: ForkOriginProjectIdentityDiscoveryState,
-  options: { memoryHost: string | null; memoryRoot: string }
+  options: {
+    memoryHost: string | null
+    memoryRoot: string
+    reservedOldProjectIds?: ReadonlySet<string>
+  }
 ): ForkOriginRepoAssessment[] {
+  const claimsByRepoId = collectRepoClaimedProjectIds(state)
+  const claimedByOther = (repoId: string): Set<string> => {
+    const blocked = new Set<string>()
+    for (const [otherId, ids] of claimsByRepoId) {
+      if (otherId !== repoId) {
+        for (const id of ids) {
+          blocked.add(id)
+        }
+      }
+    }
+    return blocked
+  }
+  const reserved = options.reservedOldProjectIds ?? new Set<string>()
   const assessments: ForkOriginRepoAssessment[] = []
   for (const repo of state.repos ?? []) {
     if (repo.kind === 'folder') {
@@ -63,15 +81,22 @@ export function assessForkOriginMigrationRepos(
     const newProjectId = knownOrigin
       ? getProjectIdentityKey({ ...repo, gitRemoteIdentity: knownOrigin })
       : undefined
-    const discovery = discoverForkOriginOldProjectIds(state, repo, newProjectId)
+    const otherClaims = claimedByOther(repo.id)
+    const discovery = discoverForkOriginOldProjectIds(state, repo, newProjectId, {
+      keeperProjectIds: otherClaims,
+      reservedOldProjectIds: reserved
+    })
+    const memoryCandidateIds = discovery.potentialIds.filter(
+      (id) => !otherClaims.has(id) && !reserved.has(id)
+    )
     const memoryEvidence =
       options.memoryHost === null &&
-      localMemoryEvidence(state, repo, discovery.potentialIds, knownOrigin, options.memoryRoot)
+      localMemoryEvidence(state, repo, memoryCandidateIds, knownOrigin, options.memoryRoot)
     const candidate =
       upstreamLike ||
       discovery.referencedIds.length > 0 ||
-      (!current && (hasUpstreamMeta || discovery.potentialIds.length > 0)) ||
-      (knownOrigin !== null && memoryEvidence)
+      (memoryEvidence && memoryCandidateIds.length > 0) ||
+      (!current && (hasUpstreamMeta || discovery.potentialIds.length > 0))
     assessments.push({
       repo,
       candidate,

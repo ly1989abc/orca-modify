@@ -8,15 +8,24 @@ export type {
 export {
   forkOriginOldMemoryKeys,
   planForkOriginProjectIdentityMigration,
+  type ForkOriginProjectIdentityMigrationPlanOptions,
   type ForkOriginProjectIdentityMigrationState
 } from './fork-origin-project-identity-migration-plan'
 export { applyForkOriginProjectIdentityMigration } from './fork-origin-project-identity-migration-apply'
 export {
   discoverForkOriginOldProjectIds,
+  type ForkOriginDiscoveryOptions,
+  type ForkOriginOldProjectIdDiscovery
+} from './fork-origin-project-identity-migration-discovery'
+export {
   isForkUpstreamIdentityCandidate,
   isUpstreamLikeRepoIdentity,
   oldIdentityForProjectId,
   upstreamCanonicalKey,
-  type ForkOriginOldProjectIdDiscovery,
   type ForkOriginProjectIdentityDiscoveryState
-} from './fork-origin-project-identity-migration-discovery'
+} from './fork-origin-project-identity-migration-identity'
+export {
+  claimedProjectIdsByOtherRepos,
+  collectKeeperProjectIds,
+  collectRepoClaimedProjectIds
+} from './fork-origin-project-identity-migration-ownership'

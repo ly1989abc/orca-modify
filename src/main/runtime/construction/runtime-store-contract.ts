@@ -184,6 +184,7 @@ export type RuntimeStore = {
     localWindowsRuntimeDefault?: GlobalSettings['localWindowsRuntimeDefault']
     // WSL-host-only explanations and routing need the setting on (the default).
     experimentalWslHosts?: GlobalSettings['experimentalWslHosts']
+    wslDriveLegacyGitRepoIds?: GlobalSettings['wslDriveLegacyGitRepoIds']
     refreshLocalBaseRefOnWorktreeCreate: boolean
     localBaseRefSuggestionDismissed?: boolean
     branchPrefix: string

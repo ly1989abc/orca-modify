@@ -2,11 +2,14 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { ForkOriginProjectIdentityMigrationPlan } from './fork-origin-project-identity-migration-plan'
 
+type ContextResolution = { kind: 'targets'; targets: string[] } | { kind: 'keep' } | null
+
 type ReferenceRemapContext = {
   targetsByOldId: ReadonlyMap<string, readonly string[]>
+  preservedOldIds: ReadonlySet<string>
   repoIdToTargets: ReadonlyMap<string, readonly string[]>
   setupIdToRepoId: ReadonlyMap<string, string>
-  repoPathTargets: readonly { pathKey: string; targets: readonly string[] }[]
+  repoPathEntries: readonly { pathKey: string; targets: readonly string[] }[]
   warnings: Set<string>
 }
 
@@ -24,10 +27,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function addTargets(targets: string[], value: unknown): void {
-  if (typeof value !== 'string' || !value) {
-    return
-  }
-  if (!targets.includes(value)) {
+  if (typeof value === 'string' && value && !targets.includes(value)) {
     targets.push(value)
   }
 }
@@ -53,37 +53,29 @@ function buildContext(
       setupIdToRepoId.set(setup.id, setup.repoId)
     }
   }
-  const repoPathTargets: { pathKey: string; targets: string[] }[] = []
+  const repoPathEntries: { pathKey: string; targets: string[] }[] = []
   for (const repo of state.repos ?? []) {
-    const targets = repoIdToTargets.get(repo.id)
-    if (!targets?.length) {
+    if (repo.kind === 'folder') {
       continue
     }
-    const pathKey = normalizeRuntimePathForComparison(repo.path)
-    const existing = repoPathTargets.find((entry) => entry.pathKey === pathKey)
-    if (existing) {
-      for (const target of targets) {
-        addTargets(existing.targets, target)
-      }
-    } else {
-      repoPathTargets.push({ pathKey, targets: [...targets] })
-    }
+    const targets = repoIdToTargets.get(repo.id)
+    repoPathEntries.push({
+      pathKey: normalizeRuntimePathForComparison(repo.path),
+      targets: targets ? [...targets] : []
+    })
   }
   return {
     targetsByOldId,
+    preservedOldIds: new Set(plan.preservedOldProjectIds),
     repoIdToTargets,
     setupIdToRepoId,
-    repoPathTargets,
+    repoPathEntries,
     warnings: new Set()
   }
 }
 
-function pathMatches(targetKey: string, candidateKey: string): boolean {
-  return (
-    targetKey === candidateKey ||
-    candidateKey.startsWith(`${targetKey}/`) ||
-    targetKey.startsWith(`${candidateKey}/`)
-  )
+function pathMatches(repoPathKey: string, candidateKey: string): boolean {
+  return repoPathKey === candidateKey || candidateKey.startsWith(`${repoPathKey}/`)
 }
 
 function filterTargets(candidates: readonly string[], allowed: readonly string[]): string[] {
@@ -97,29 +89,44 @@ function filterTargets(candidates: readonly string[], allowed: readonly string[]
   return filtered
 }
 
-function resolveTargetsForContainer(
+function resolveContextTargets(
   context: ReferenceRemapContext,
   oldId: string,
   container: Record<string, unknown>
-): string[] | null {
-  const targets = context.targetsByOldId.get(oldId)
-  if (!targets?.length) {
+): ContextResolution {
+  const allowed = context.targetsByOldId.get(oldId)
+  if (!allowed?.length) {
     return null
   }
   const candidates: string[] = []
+  let sawForeign = false
   const repoId = container.repoId
-  if (typeof repoId === 'string') {
-    for (const target of context.repoIdToTargets.get(repoId) ?? []) {
-      addTargets(candidates, target)
+  if (typeof repoId === 'string' && repoId) {
+    const mapped = context.repoIdToTargets.get(repoId)
+    if (mapped?.length) {
+      for (const target of mapped) {
+        addTargets(candidates, target)
+      }
+    } else {
+      sawForeign = true
     }
   }
   for (const key of ['projectHostSetupId', 'setupId']) {
     const setupId = container[key]
-    if (typeof setupId === 'string') {
-      const setupRepoId = context.setupIdToRepoId.get(setupId)
-      for (const target of (setupRepoId && context.repoIdToTargets.get(setupRepoId)) || []) {
+    if (typeof setupId !== 'string' || !setupId) {
+      continue
+    }
+    const setupRepoId = context.setupIdToRepoId.get(setupId)
+    if (!setupRepoId) {
+      continue
+    }
+    const mapped = context.repoIdToTargets.get(setupRepoId)
+    if (mapped?.length) {
+      for (const target of mapped) {
         addTargets(candidates, target)
       }
+    } else {
+      sawForeign = true
     }
   }
   for (const key of ['path', 'folderPath', 'workspace', 'sourcePath']) {
@@ -128,16 +135,29 @@ function resolveTargetsForContainer(
       continue
     }
     const pathKey = normalizeRuntimePathForComparison(rawPath.trim())
-    for (const entry of context.repoPathTargets) {
-      if (pathMatches(entry.pathKey, pathKey)) {
+    let matched = false
+    for (const entry of context.repoPathEntries) {
+      if (!pathMatches(entry.pathKey, pathKey)) {
+        continue
+      }
+      matched = true
+      if (entry.targets.length === 0) {
+        sawForeign = true
+      } else {
         for (const target of entry.targets) {
           addTargets(candidates, target)
         }
       }
     }
+    if (!matched) {
+      continue
+    }
   }
-  const filtered = filterTargets(candidates, targets)
-  return filtered.length > 0 ? filtered : null
+  const filtered = filterTargets(candidates, allowed)
+  if (filtered.length > 0) {
+    return { kind: 'targets', targets: filtered }
+  }
+  return sawForeign ? { kind: 'keep' } : null
 }
 
 function remapProjectIdField(
@@ -150,12 +170,16 @@ function remapProjectIdField(
   if (!targets?.length) {
     return oldId
   }
+  const preserved = context.preservedOldIds.has(oldId)
+  const resolved = resolveContextTargets(context, oldId, container)
+  if (resolved?.kind === 'targets') {
+    return resolved.targets[0]!
+  }
+  if (resolved?.kind === 'keep' || preserved) {
+    return oldId
+  }
   if (targets.length === 1) {
     return targets[0]!
-  }
-  const resolved = resolveTargetsForContainer(context, oldId, container)
-  if (resolved?.length) {
-    return resolved[0]!
   }
   context.warnings.add(
     `fork project id ${oldId} split into ${targets.join(', ')}; ${key} has no repo context, using ${targets[0]}`
@@ -181,16 +205,20 @@ function remapProjectIdArray(
       next.push(item)
       continue
     }
-    let chosen: readonly string[] = targets
-    if (targets.length > 1) {
-      const resolved = resolveTargetsForContainer(context, item, container)
-      if (resolved) {
-        chosen = resolved
-      } else {
-        context.warnings.add(
-          `fork project id ${item} split into ${targets.join(', ')}; ${key} has no repo context, expanding to all`
-        )
-      }
+    const preserved = context.preservedOldIds.has(item)
+    const resolved = resolveContextTargets(context, item, container)
+    let chosen: readonly string[] | null = null
+    if (resolved?.kind === 'targets') {
+      chosen = resolved.targets
+    } else if (resolved?.kind === 'keep' || preserved) {
+      chosen = [item]
+    } else if (targets.length > 1) {
+      chosen = targets
+      context.warnings.add(
+        `fork project id ${item} split into ${targets.join(', ')}; ${key} has no repo context, expanding to all`
+      )
+    } else {
+      chosen = targets
     }
     for (const target of chosen) {
       if (!next.includes(target)) {

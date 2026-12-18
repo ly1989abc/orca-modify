@@ -50,7 +50,12 @@ const repo: Repo = {
 const store: ForkOriginMigrationStore = {
   getRepos: () => [repo],
   getProjects: () => [],
-  getSettings: () => ({})
+  getSettings: () => ({
+    localWindowsRuntimeDefault: { kind: 'windows-host' },
+    experimentalWslHosts: true,
+    agentCmdOverrides: {},
+    wslDriveLegacyGitRepoIds: ['legacy-repo']
+  })
 }
 
 describe('defaultProbe', () => {
@@ -80,6 +85,21 @@ describe('defaultProbe', () => {
       }),
       repo
     )
+    const runtimeStoreArg: unknown = mocks.getProjectRuntimeReadGitOptions.mock.calls[0]?.[0]
+    if (
+      typeof runtimeStoreArg !== 'object' ||
+      runtimeStoreArg === null ||
+      !('getSettings' in runtimeStoreArg) ||
+      typeof runtimeStoreArg.getSettings !== 'function'
+    ) {
+      throw new Error('runtime store getSettings was not forwarded')
+    }
+    expect(runtimeStoreArg.getSettings()).toEqual({
+      localWindowsRuntimeDefault: { kind: 'windows-host' },
+      experimentalWslHosts: true,
+      agentCmdOverrides: {},
+      wslDriveLegacyGitRepoIds: ['legacy-repo']
+    })
     expect(mocks.probeGitRemoteIdentity).toHaveBeenCalledWith(repo.path, 'local', {
       wslDistro: 'Ubuntu',
       admissionTier: 'background'

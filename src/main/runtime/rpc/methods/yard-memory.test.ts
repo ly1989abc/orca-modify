@@ -232,8 +232,9 @@ describe('yardMemory RPC：主副本 key 迁移', () => {
     const toKey = 'git:github.com/acme/app-fork'
     const fromId = 'github:acme/app'
     const toId = 'github:acme/app-fork'
-    const oldHeader = `> 项目身份：\`${fromKey}\`（项目 \`${fromId}\`）。\n`
-    const newHeader = `> 项目身份：\`${toKey}\`（项目 \`${toId}\`）。\n`
+    const sibling = 'git:github.com/acme/app2 / github:acme/app2'
+    const oldHeader = `> 项目身份：\`${fromKey}\`（项目 \`${fromId}\`；对照 ${sibling}）。\n`
+    const newHeader = `> 项目身份：\`${toKey}\`（项目 \`${toId}\`；对照 ${sibling}）。\n`
     const oldFolder = projectMemoryFolder(fromKey, root)
     const newFolder = projectMemoryFolder(toKey, root)
     await mkdir(oldFolder, { recursive: true })
@@ -245,6 +246,7 @@ describe('yardMemory RPC：主副本 key 迁移', () => {
     })
     expect(await readFile(join(newFolder, 'MEMORY.md'), 'utf8')).toBe(`${newHeader}- 旧行\n`)
     expect(await readFile(join(newFolder, 'MEMORY.md'), 'utf8')).not.toContain('app-fork-fork')
+    expect(await readFile(join(newFolder, 'MEMORY.md'), 'utf8')).not.toContain('app-fork2')
 
     await expect(migrate!.handler({ fromKey, toKey }, emptyRpcContext)).resolves.toMatchObject({
       status: 'no-source'

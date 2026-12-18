@@ -71,7 +71,7 @@ Yard 是 [stablyai/orca](https://github.com/stablyai/orca) 的 fork（品牌 Yar
 - WebView2 轻壳：等本机切到 Yard 后再说。
 - agent-hooks：Yard 与 Orca 各起一份实例（端口/token 各自独立，机制相同），非同一服务。
 - FORK.md 已知限制：工作区模式下孤儿会话清扫的 `isLocalBotHomeDirectory` 判断失效，删 bot 后旧 chat 可能不被回收（只泄漏记录，不误删）。
-- fork project identity：fork 仓库（同时有 origin/upstream）的 project id 取 origin 自身（如本仓 `github:ly1989abc/orca-modify`），不再归父仓 project；`repo.upstream` 仍用于 fork sync/头像/上游 issue 偏好。旧数据在窗口连接后一次性自动迁移（`repos/projects/projectHostSetups/bots/bot.json/共享记忆目录`）；候选同时扫描 upstream 元数据、旧 project 行/setup/持久引用与旧本地记忆目录（enrichment 已把 repo identity 刷成 origin 也可继续迁移）；probe 不可用/无 origin 不迁移不写 `forkOriginProjectIdentityMigrated` 标记，下次启动重试；同一旧 project 派生多 fork 时设置复制给各 fork、引用按 repo/setup/workspace 归属；bot.json 镜像失败保留 `forkOriginProjectIdentityBotMirrorSyncPending` 下轮只重试镜像。旧分层记忆目录（`<root>/git/<host>/...`）随迁移并入编码目录。
+- fork project identity：fork 仓库（同时有 origin/upstream）的 project id 取 origin 自身（如本仓 `github:ly1989abc/orca-modify`），不再归父仓 project；`repo.upstream` 仍用于 fork sync/头像/上游 issue 偏好。旧数据在窗口连接后一次性自动迁移（`repos/projects/projectHostSetups/bots/bot.json/共享记忆目录`）；候选同时扫描 upstream 元数据、旧 project 行/setup/持久引用与旧本地记忆目录（enrichment 已把 repo identity 刷成 origin 也可继续迁移）；probe 不可用/无 origin 不迁移不写 `forkOriginProjectIdentityMigrated` 标记，下次启动重试；候选旧 id 只按该 repo 自身 setup/旧行归属判定，真实 upstream 检出或 pending fork 的旧 project 行/记忆/未定引用保持原 id，fork 拆分只复制设置并改有上下文引用；同一旧 project 派生多 fork 时设置复制给各 fork、引用按 repo/setup/workspace 归属，共享旧记忆只迁给首个目标并记录 warning；异步记忆迁移期间会重算 plan，草稿 bot 不写镜像；bot.json 镜像失败保留 `forkOriginProjectIdentityBotMirrorSyncPending` 下轮只重试镜像。旧分层记忆目录（`<root>/git/<host>/...`）随迁移并入编码目录。
 
 ## 8. 上游同步步骤
 

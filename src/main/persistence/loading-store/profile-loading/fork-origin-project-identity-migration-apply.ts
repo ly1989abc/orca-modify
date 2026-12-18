@@ -1,16 +1,23 @@
 import type { GitRemoteIdentity } from '../../../../shared/git/remotes/git-remote-identity'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { Project } from '../../../../shared/project/project-types'
-import { getProjectProviderIdentity } from '../../../../shared/project/host-setup/project-host-setup-projection'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import {
+  getProjectIdentityKey,
+  getProjectProviderIdentity
+} from '../../../../shared/project/host-setup/project-host-setup-projection'
+import { isUpstreamLikeRepoIdentity } from './fork-origin-project-identity-migration-identity'
 import { markImmutableBotSnapshot } from '../../../../shared/bots/bot-lookup-index'
+import type {
+  ForkOriginProjectIdentityMigrationOutcome,
+  ForkOriginProjectIdentityMigrationPlan,
+  ForkOriginProjectRemap
+} from './fork-origin-project-identity-migration-plan'
 import {
   applyRepoIdentityToProject,
   effectiveNewProject,
-  mergeProjectUserSettings,
-  type ForkOriginProjectIdentityMigrationOutcome,
-  type ForkOriginProjectIdentityMigrationPlan,
-  type ForkOriginProjectRemap
-} from './fork-origin-project-identity-migration-plan'
+  mergeProjectUserSettings
+} from './fork-origin-project-identity-migration-project'
 import { remapForkOriginProjectReferences } from './fork-origin-project-identity-migration-references'
 
 function sameIdentity(left: GitRemoteIdentity | null | undefined, right: GitRemoteIdentity) {
@@ -33,11 +40,8 @@ function collectAffectedBotIds(
     return []
   }
   const affected = new Set<string>()
-  const botSources = [
-    state.bots ?? [],
-    state.botsNewerAgents ?? [],
-    Object.values(state.botOfferDrafts ?? {})
-  ]
+  // Pending offer drafts have no bot home / bot.json mirror; only materialized bots sync mirrors.
+  const botSources = [state.bots ?? [], state.botsNewerAgents ?? []]
   for (const bots of botSources) {
     for (const bot of bots) {
       if (
@@ -98,6 +102,60 @@ function groupRemapsByOldId(remaps: readonly ForkOriginProjectRemap[]): Map<stri
   return groups
 }
 
+function detachedOldProject(
+  oldProject: Project,
+  state: PersistedState,
+  fromId: string,
+  migratingRepoIds: ReadonlySet<string>
+): Project {
+  const migratedPaths = new Set(
+    (state.repos ?? [])
+      .filter((repo) => migratingRepoIds.has(repo.id))
+      .map((repo) => normalizeRuntimePathForComparison(repo.path))
+  )
+  const keptSetupRepoIds = (state.projectHostSetups ?? [])
+    .filter((setup) => setup.projectId === fromId && !migratingRepoIds.has(setup.repoId))
+    .map((setup) => setup.repoId)
+  const keptKeeperRepoIds = (state.repos ?? [])
+    .filter((repo) => {
+      if (repo.kind === 'folder' || migratingRepoIds.has(repo.id)) {
+        return false
+      }
+      const identity = repo.gitRemoteIdentity
+      if (!identity || isUpstreamLikeRepoIdentity(repo, identity)) {
+        return false
+      }
+      return getProjectIdentityKey({ ...repo, gitRemoteIdentity: identity }) === fromId
+    })
+    .map((repo) => repo.id)
+  const sourceRepoIds = uniqueStrings([
+    ...oldProject.sourceRepoIds.filter((repoId) => !migratingRepoIds.has(repoId)),
+    ...keptSetupRepoIds,
+    ...keptKeeperRepoIds
+  ])
+  let next = oldProject
+  if (
+    sourceRepoIds.length !== oldProject.sourceRepoIds.length ||
+    sourceRepoIds.some((repoId, index) => repoId !== oldProject.sourceRepoIds[index])
+  ) {
+    next = { ...next, sourceRepoIds }
+  }
+  if (oldProject.members) {
+    const members = oldProject.members.filter(
+      (member) =>
+        !(member.repoId && migratingRepoIds.has(member.repoId)) &&
+        !(
+          typeof member.sourcePath === 'string' &&
+          migratedPaths.has(normalizeRuntimePathForComparison(member.sourcePath))
+        )
+    )
+    if (members.length !== oldProject.members.length) {
+      next = { ...next, members }
+    }
+  }
+  return next
+}
+
 function applyProjectRemaps(
   state: PersistedState,
   plan: ForkOriginProjectIdentityMigrationPlan
@@ -112,14 +170,20 @@ function applyProjectRemaps(
   const warnings: string[] = []
   const reposById = new Map((state.repos ?? []).map((repo) => [repo.id, repo]))
   const groups = groupRemapsByOldId(plan.projectRemaps)
+  const preservedOldIds = new Set(plan.preservedOldProjectIds)
+  const migratingRepoIds = new Set(plan.projectRemaps.map((remap) => remap.repoId))
 
   for (const [fromId, targets] of groups) {
     const oldProject = originalProjects.find((project) => project.id === fromId)
+    const preserved = preservedOldIds.has(fromId)
     const allMappedRepoIds = new Set(targets.flatMap((entry) => entry.repoIds))
     if (targets.length > 1) {
       warnings.push(
         `fork project ${fromId} split into ${targets.map((entry) => entry.toProjectId).join(', ')}; copied its user settings to each fork and distributed repo references`
       )
+    }
+    if (preserved && oldProject) {
+      updatedById.set(fromId, detachedOldProject(oldProject, state, fromId, migratingRepoIds))
     }
     for (let index = 0; index < targets.length; index += 1) {
       const entry = targets[index]!
@@ -151,8 +215,9 @@ function applyProjectRemaps(
       }
       const oldSource = oldProject?.sourceRepoIds ?? []
       const unmappedOld = oldSource.filter((repoId) => !allMappedRepoIds.has(repoId))
-      const sourceRepoIds =
-        targets.length === 1
+      const sourceRepoIds = preserved
+        ? uniqueStrings([...(existingTarget?.sourceRepoIds ?? []), ...entry.repoIds])
+        : targets.length === 1
           ? uniqueStrings([
               ...(existingTarget?.sourceRepoIds ?? []),
               ...oldSource,
@@ -173,7 +238,7 @@ function applyProjectRemaps(
         addedIds.push(entry.toProjectId)
       }
     }
-    if (oldProject) {
+    if (oldProject && !preserved) {
       removedIds.add(fromId)
     }
   }

@@ -318,6 +318,28 @@ describe('applyForkOriginProjectIdentityMigration', () => {
     expect(state.bots![0]!.hostProjects).toEqual([NEW_PROJECT_ID, 'github:ly1989abc/agentrouter'])
   })
 
+  it('excludes unmaterialized bot offer drafts from mirror-affected bots', () => {
+    const draftBot = {
+      id: 'bot-draft',
+      projectId: OLD_PROJECT_ID,
+      hostProjects: [OLD_PROJECT_ID],
+      memoryRole: 'lead'
+    }
+    const state = makeState({
+      botOfferDrafts: { 'bot-draft': draftBot }
+    })
+    const plan = planForkOriginProjectIdentityMigration(state, [
+      { repoId: 'r1', identity: NEW_IDENTITY }
+    ])
+    const outcome = applyForkOriginProjectIdentityMigration(state, plan)
+
+    expect(outcome.affectedBotIds).toEqual(['bot-yard'])
+    expect(state.botOfferDrafts!['bot-draft']).toMatchObject({
+      projectId: NEW_PROJECT_ID,
+      hostProjects: [NEW_PROJECT_ID]
+    })
+  })
+
   it('adds the mapped repo to an existing target project (sourceRepoIds) and stays idempotent', () => {
     const state = makeState({
       projects: [

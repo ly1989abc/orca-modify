@@ -4,21 +4,19 @@
 import { defaultProjectMemoryRoot } from '../../../shared/yard-memory/memory-fs'
 import { botsRootFolder } from '../../bots/bot-home'
 import type { GitRemoteIdentityProbe } from '../../workspaces/catalog/repo-git-remote-identity'
-import {
-  planForkOriginProjectIdentityMigration,
-  type ForkOriginProjectIdentityDiscoveryState,
-  type ForkOriginProjectIdentityMigrationOutcome,
-  type ForkOriginRepoIdentityPlan
+import type {
+  ForkOriginProjectIdentityDiscoveryState,
+  ForkOriginProjectIdentityMigrationOutcome,
+  ForkOriginRepoIdentityPlan
 } from '../../persistence/loading-store/profile-loading/fork-origin-project-identity-migration'
 import { assessForkOriginMigrationRepos } from './runtime-fork-origin-project-identity-migration-assessment'
+import { runForkOriginMemoryMigrations } from './runtime-fork-origin-project-identity-migration-memory'
 import type {
   ForkOriginMigrationRunResult,
   ForkOriginMigrationStore,
   RuntimeForkOriginProjectIdentityMigrationOptions
 } from './runtime-fork-origin-project-identity-migration-support'
 import {
-  defaultMigrateLocalMemory,
-  defaultMigrateRemoteMemory,
   defaultProbe,
   defaultSyncBotHome
 } from './runtime-fork-origin-project-identity-migration-support'
@@ -161,33 +159,30 @@ export class RuntimeForkOriginProjectIdentityMigration {
       return this.result('no-updates', { markerSet: this.markMigrated(store) })
     }
 
-    const plan = planForkOriginProjectIdentityMigration(this.profileState(store), repoUpdates)
-    for (const migration of plan.memoryKeyMigrations) {
-      try {
-        const result = memoryHost
-          ? await (this.options.migrateRemoteMemory ?? defaultMigrateRemoteMemory)(
-              memoryHost,
-              migration
-            )
-          : await (this.options.migrateLocalMemory ?? defaultMigrateLocalMemory)(
-              migration,
-              memoryRoot
-            )
-        this.logger().info(
-          `[fork-identity] memory key ${migration.fromKey} -> ${migration.toKey}: ${result.status}${
-            result.conflicts.length > 0 ? ` (conflicts: ${result.conflicts.join(', ')})` : ''
-          }${result.backupFolder ? ` (backup: ${result.backupFolder})` : ''}`
-        )
-      } catch (error) {
-        this.logger().warn(
-          `[fork-identity] memory key migration ${migration.fromKey} -> ${migration.toKey} on ${
-            memoryHost ?? 'local'
-          } failed; leaving state untouched for retry`,
-          error
-        )
-        return this.result('failed', { pendingRepoIds })
+    const candidateByRepoId = new Map(
+      candidates.map((assessment) => [assessment.repo.id, assessment])
+    )
+    const pendingOldProjectIds = new Set<string>()
+    for (const repoId of pendingRepoIds) {
+      for (const oldId of candidateByRepoId.get(repoId)?.oldProjectIds ?? []) {
+        pendingOldProjectIds.add(oldId)
       }
     }
+    const planOptions = { pendingOldProjectIds }
+    const memoryResult = await runForkOriginMemoryMigrations({
+      getState: () => this.profileState(store),
+      repoUpdates,
+      planOptions,
+      memoryHost,
+      memoryRoot,
+      options: this.options,
+      logger: this.logger()
+    })
+    const warnings = memoryResult.warnings
+    if (!memoryResult.ok) {
+      return this.result('failed', { pendingRepoIds, warnings })
+    }
+    const plan = memoryResult.plan
 
     let outcome: ForkOriginProjectIdentityMigrationOutcome
     try {
@@ -201,10 +196,10 @@ export class RuntimeForkOriginProjectIdentityMigration {
         '[fork-identity] applying the state migration failed; will retry next start',
         error
       )
-      return this.result('failed', { pendingRepoIds })
+      return this.result('failed', { pendingRepoIds, warnings })
     }
-    const warnings = [...outcome.warnings]
-    for (const warning of warnings) {
+    for (const warning of outcome.warnings) {
+      warnings.push(warning)
       this.logger().warn(`[fork-identity] ${warning}`)
     }
 
@@ -226,7 +221,8 @@ export class RuntimeForkOriginProjectIdentityMigration {
 
     const remainingCandidates = assessForkOriginMigrationRepos(this.profileState(store), {
       memoryHost,
-      memoryRoot
+      memoryRoot,
+      reservedOldProjectIds: new Set(plan.preservedOldProjectIds)
     })
       .filter((assessment) => !settledNoOriginRepoIds.has(assessment.repo.id))
       .filter((assessment) => assessment.candidate)

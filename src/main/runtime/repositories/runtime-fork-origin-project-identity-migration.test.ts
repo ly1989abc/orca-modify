@@ -3,10 +3,12 @@ import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { GitRemoteIdentityProbe } from '../../workspaces/catalog/repo-git-remote-identity'
 import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
+import { projectMemoryFolder } from '../../../shared/yard-memory/memory-fs'
+import { migrateYardMemoryKey } from '../../../shared/yard-memory/memory-key-migration'
+import type { ForkProjectMemoryKeyMigration } from '../../persistence/loading-store/profile-loading/fork-origin-project-identity-migration'
 import {
   closeTestStores,
   createStore,
@@ -18,53 +20,27 @@ import {
   writeDataFile
 } from '../../persistence/persistence-test-harness'
 import { RuntimeForkOriginProjectIdentityMigration } from './runtime-fork-origin-project-identity-migration'
+import {
+  FORK_A_IDENTITY,
+  FORK_A_PROJECT_ID,
+  FORK_B_IDENTITY,
+  FORK_B_PROJECT_ID,
+  FORK_IDENTITY,
+  NEW_HEADER,
+  NEW_KEY,
+  NEW_PROJECT_ID,
+  OLD_HEADER,
+  OLD_KEY,
+  OLD_PROJECT_ID,
+  makeYardBot,
+  seedSharedForksFixture
+} from './runtime-fork-origin-project-identity-migration-fixtures'
 import type { RuntimeForkOriginProjectIdentityMigrationOptions } from './runtime-fork-origin-project-identity-migration'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-
-const OLD_PROJECT_ID = 'github:stablyai/orca'
-const NEW_PROJECT_ID = 'github:ly1989abc/orca-modify'
-const OLD_KEY = 'git:github.com/stablyai/orca'
-const NEW_KEY = 'git:github.com/ly1989abc/orca-modify'
-const OLD_HEADER =
-  '> 项目身份：`git:github.com/stablyai/orca`（项目 `github:stablyai/orca`；仓库 `E:\\works\\orca-modify`，Orca fork）。\n'
-const NEW_HEADER =
-  '> 项目身份：`git:github.com/ly1989abc/orca-modify`（项目 `github:ly1989abc/orca-modify`；仓库 `E:\\works\\orca-modify`，Orca fork）。\n'
-
-const FORK_IDENTITY = {
-  canonicalKey: 'github.com/ly1989abc/orca-modify',
-  remoteName: 'origin',
-  remoteUrl: 'https://github.com/ly1989abc/orca-modify.git'
-} as const
-
-function makeYardBot(overrides: Partial<Bot> = {}): Bot {
-  return {
-    id: 'bot-yard',
-    name: 'Yard项目TL',
-    hostId: 'local',
-    folder: 'yard-tl',
-    folderWorkspaceId: 'fw-bot-yard',
-    agent: 'codex',
-    avatar: null,
-    paused: false,
-    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
-    members: [],
-    slack: null,
-    linear: null,
-    github: null,
-    chatSessionId: null,
-    memoryRole: 'lead',
-    hostProjects: [OLD_PROJECT_ID],
-    projectId: OLD_PROJECT_ID,
-    workspace: 'E:\\works\\orca-modify',
-    createdAt: 1,
-    updatedAt: 1,
-    ...overrides
-  }
-}
 
 function makeSilentLogger() {
   return { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
@@ -456,5 +432,299 @@ describe('RuntimeForkOriginProjectIdentityMigration', () => {
     expect(store.getSettings().forkOriginProjectIdentityMigrated).toBe(true)
     expect(store.getSettings().forkOriginProjectIdentityBotMirrorSyncPending).toBe(false)
     expect(syncBotHome).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps a real upstream checkout project, setups, bots and memory when a fork splits off', async () => {
+    const forkPath = 'E:/works/fork'
+    const upstreamPath = 'E:/works/upstream'
+    const forkRepo = makeRepo({
+      id: 'repo-fork',
+      path: forkPath,
+      displayName: 'Shared App',
+      badgeColor: '#333333',
+      kind: 'git',
+      upstream: { owner: 'stablyai', repo: 'orca', host: 'github.com' },
+      gitRemoteIdentity: FORK_IDENTITY
+    })
+    const upstreamIdentity = {
+      canonicalKey: 'github.com/stablyai/orca',
+      remoteName: 'origin',
+      remoteUrl: 'https://github.com/stablyai/orca.git'
+    }
+    const upstreamRepo = makeRepo({
+      id: 'repo-upstream',
+      path: upstreamPath,
+      displayName: 'Shared App',
+      badgeColor: '#333333',
+      kind: 'git',
+      gitRemoteIdentity: upstreamIdentity
+    })
+    const oldProject = makeProject({
+      id: OLD_PROJECT_ID,
+      displayName: 'Shared App',
+      badgeColor: '#333333',
+      shortCode: 'APP',
+      providerIdentity: { provider: 'github', owner: 'stablyai', repo: 'orca' },
+      gitRemoteIdentity: upstreamIdentity,
+      config: { envVars: { SHARED: '1' } },
+      sourceRepoIds: ['repo-fork', 'repo-upstream']
+    })
+    const bot = (id: string, workspace?: string) =>
+      makeYardBot({
+        id,
+        name: id,
+        folder: id,
+        folderWorkspaceId: `fw-${id}`,
+        projectId: OLD_PROJECT_ID,
+        hostProjects: [OLD_PROJECT_ID],
+        ...(workspace ? { workspace } : {})
+      })
+    const base = getDefaultPersistedState(stateDir)
+    writeDataFile({
+      ...base,
+      settings: { ...base.settings, memoryHost: null, forkOriginProjectIdentityMigrated: false },
+      repos: [forkRepo, upstreamRepo],
+      projects: [oldProject],
+      projectHostSetups: [
+        makeProjectHostSetup({
+          id: 'setup-fork',
+          projectId: OLD_PROJECT_ID,
+          repoId: 'repo-fork',
+          hostId: 'local',
+          path: forkPath,
+          displayName: 'Fork App'
+        }),
+        makeProjectHostSetup({
+          id: 'setup-upstream',
+          projectId: OLD_PROJECT_ID,
+          repoId: 'repo-upstream',
+          hostId: 'local',
+          path: upstreamPath,
+          displayName: 'Upstream App'
+        })
+      ],
+      bots: [
+        bot('bot-fork', 'E:\\works\\fork'),
+        bot('bot-upstream', 'E:\\works\\upstream'),
+        bot('bot-unbound')
+      ]
+    })
+    await mkdir(projectMemoryFolder(OLD_KEY, memoryRoot), { recursive: true })
+    const oldMemoryText = `${OLD_HEADER}- upstream 记忆\n`
+    await writeFile(
+      join(projectMemoryFolder(OLD_KEY, memoryRoot), 'MEMORY.md'),
+      oldMemoryText,
+      'utf8'
+    )
+    const store = createStore()
+    const probe = vi.fn(async (): Promise<GitRemoteIdentityProbe> => ({
+      status: 'resolved',
+      identity: FORK_IDENTITY
+    }))
+
+    const result = await createMigration(store, probe, { syncBotHome: async () => {} }).run()
+
+    expect(probe).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ status: 'migrated', markerSet: true })
+    expect(store.getProjects().find((project) => project.id === OLD_PROJECT_ID)).toMatchObject({
+      displayName: 'Shared App',
+      shortCode: 'APP',
+      config: { envVars: { SHARED: '1' } },
+      sourceRepoIds: ['repo-upstream']
+    })
+    expect(store.getProjects().find((project) => project.id === NEW_PROJECT_ID)).toMatchObject({
+      displayName: 'Shared App',
+      shortCode: 'APP',
+      config: { envVars: { SHARED: '1' } },
+      sourceRepoIds: ['repo-fork']
+    })
+    expect(
+      store.getProjectHostSetups().find((setup) => setup.repoId === 'repo-fork')!.projectId
+    ).toBe(NEW_PROJECT_ID)
+    expect(
+      store.getProjectHostSetups().find((setup) => setup.repoId === 'repo-upstream')!.projectId
+    ).toBe(OLD_PROJECT_ID)
+    const bots = store.getBots()
+    expect(bots.find((entry) => entry.id === 'bot-fork')).toMatchObject({
+      projectId: NEW_PROJECT_ID,
+      hostProjects: [NEW_PROJECT_ID]
+    })
+    expect(bots.find((entry) => entry.id === 'bot-upstream')).toMatchObject({
+      projectId: OLD_PROJECT_ID,
+      hostProjects: [OLD_PROJECT_ID]
+    })
+    expect(bots.find((entry) => entry.id === 'bot-unbound')).toMatchObject({
+      projectId: OLD_PROJECT_ID,
+      hostProjects: [OLD_PROJECT_ID]
+    })
+    expect(
+      await readFile(join(projectMemoryFolder(OLD_KEY, memoryRoot), 'MEMORY.md'), 'utf8')
+    ).toBe(oldMemoryText)
+    expect(existsSync(projectMemoryFolder(NEW_KEY, memoryRoot))).toBe(false)
+  })
+
+  it('keeps pending fork refs on the old project while another fork migrates, then retries per fork', async () => {
+    const store = await seedSharedForksFixture({ stateDir, memoryRoot })
+    const probeA = vi.fn(async (repo: Repo): Promise<GitRemoteIdentityProbe> =>
+      repo.id === 'repo-a'
+        ? { status: 'resolved', identity: FORK_A_IDENTITY }
+        : { status: 'unavailable' }
+    )
+    const first = await createMigration(store, probeA, { syncBotHome: async () => {} }).run()
+    expect(first).toMatchObject({
+      status: 'partial',
+      migratedRepoIds: ['repo-a'],
+      pendingRepoIds: ['repo-b'],
+      markerSet: false
+    })
+    expect(store.getSettings().forkOriginProjectIdentityMigrated).toBe(false)
+    expect(store.getProjects().find((project) => project.id === OLD_PROJECT_ID)).toMatchObject({
+      displayName: 'Shared Yard',
+      shortCode: 'SH',
+      sourceRepoIds: ['repo-b']
+    })
+    expect(store.getProjects().find((project) => project.id === FORK_A_PROJECT_ID)).toMatchObject({
+      displayName: 'Shared Yard',
+      shortCode: 'SH',
+      sourceRepoIds: ['repo-a']
+    })
+    expect(store.getProjectHostSetups().find((setup) => setup.repoId === 'repo-a')!.projectId).toBe(
+      FORK_A_PROJECT_ID
+    )
+    expect(store.getProjectHostSetups().find((setup) => setup.repoId === 'repo-b')!.projectId).toBe(
+      OLD_PROJECT_ID
+    )
+    const botsAfterFirst = store.getBots()
+    expect(botsAfterFirst.find((entry) => entry.id === 'bot-a')).toMatchObject({
+      projectId: FORK_A_PROJECT_ID,
+      hostProjects: [FORK_A_PROJECT_ID]
+    })
+    expect(botsAfterFirst.find((entry) => entry.id === 'bot-b')).toMatchObject({
+      projectId: OLD_PROJECT_ID,
+      hostProjects: [OLD_PROJECT_ID]
+    })
+    expect(botsAfterFirst.find((entry) => entry.id === 'bot-unbound')).toMatchObject({
+      projectId: OLD_PROJECT_ID,
+      hostProjects: [OLD_PROJECT_ID]
+    })
+    expect(existsSync(projectMemoryFolder(OLD_KEY, memoryRoot))).toBe(true)
+    expect(existsSync(projectMemoryFolder(NEW_KEY, memoryRoot))).toBe(false)
+
+    const probeB = vi.fn(async (repo: Repo): Promise<GitRemoteIdentityProbe> =>
+      repo.id === 'repo-b'
+        ? { status: 'resolved', identity: FORK_B_IDENTITY }
+        : { status: 'unavailable' }
+    )
+    const retry = await createMigration(store, probeB, { syncBotHome: async () => {} }).run()
+
+    expect(probeB).toHaveBeenCalledTimes(1)
+    expect(probeB.mock.calls[0]![0].id).toBe('repo-b')
+    expect(retry).toMatchObject({ status: 'migrated', markerSet: true })
+    expect(store.getProjects().find((project) => project.id === OLD_PROJECT_ID)).toBeUndefined()
+    expect(store.getProjects().find((project) => project.id === FORK_B_PROJECT_ID)).toMatchObject({
+      displayName: 'Shared Yard',
+      shortCode: 'SH',
+      sourceRepoIds: ['repo-b']
+    })
+    expect(store.getProjectHostSetups().find((setup) => setup.repoId === 'repo-b')!.projectId).toBe(
+      FORK_B_PROJECT_ID
+    )
+    expect(store.getProjectHostSetups().find((setup) => setup.repoId === 'repo-a')!.projectId).toBe(
+      FORK_A_PROJECT_ID
+    )
+    const botsAfterRetry = store.getBots()
+    expect(botsAfterRetry.find((entry) => entry.id === 'bot-a')).toMatchObject({
+      projectId: FORK_A_PROJECT_ID,
+      hostProjects: [FORK_A_PROJECT_ID]
+    })
+    expect(botsAfterRetry.find((entry) => entry.id === 'bot-b')).toMatchObject({
+      projectId: FORK_B_PROJECT_ID,
+      hostProjects: [FORK_B_PROJECT_ID]
+    })
+    expect(existsSync(projectMemoryFolder(OLD_KEY, memoryRoot))).toBe(false)
+    expect(existsSync(projectMemoryFolder('git:github.com/ly1989abc/orca-a', memoryRoot))).toBe(
+      false
+    )
+    expect(existsSync(projectMemoryFolder('git:github.com/ly1989abc/orca-b', memoryRoot))).toBe(
+      true
+    )
+  })
+
+  it('warns when multiple forks share one old memory key and only the first gets it', async () => {
+    const store = await seedSharedForksFixture({ stateDir, memoryRoot })
+    const logger = makeSilentLogger()
+    const probe = vi.fn(async (repo: Repo): Promise<GitRemoteIdentityProbe> =>
+      repo.id === 'repo-a'
+        ? { status: 'resolved', identity: FORK_A_IDENTITY }
+        : { status: 'resolved', identity: FORK_B_IDENTITY }
+    )
+    const migration = new RuntimeForkOriginProjectIdentityMigration(
+      () => store,
+      () => undefined,
+      { probe, memoryRoot, botsRoot, logger, syncBotHome: async () => {} }
+    )
+
+    const result = await migration.run()
+
+    expect(result).toMatchObject({ status: 'migrated', markerSet: true })
+    expect(result.warnings.some((warning) => warning.includes('shared old memory key'))).toBe(true)
+    expect(
+      logger.warn.mock.calls.some((args) => String(args[0]).includes('shared old memory key'))
+    ).toBe(true)
+    expect(store.getProjects().find((project) => project.id === FORK_A_PROJECT_ID)).toMatchObject({
+      displayName: 'Shared Yard',
+      sourceRepoIds: ['repo-a']
+    })
+    expect(store.getProjects().find((project) => project.id === FORK_B_PROJECT_ID)).toMatchObject({
+      displayName: 'Shared Yard',
+      sourceRepoIds: ['repo-b']
+    })
+    expect(existsSync(projectMemoryFolder(OLD_KEY, memoryRoot))).toBe(false)
+    expect(existsSync(projectMemoryFolder('git:github.com/ly1989abc/orca-a', memoryRoot))).toBe(
+      true
+    )
+    expect(existsSync(projectMemoryFolder('git:github.com/ly1989abc/orca-b', memoryRoot))).toBe(
+      false
+    )
+    const bots = store.getBots()
+    expect(bots.find((entry) => entry.id === 'bot-unbound')!.hostProjects).toEqual([
+      FORK_A_PROJECT_ID,
+      FORK_B_PROJECT_ID
+    ])
+  })
+
+  it('re-plans after async memory migration so state added meanwhile is still migrated', async () => {
+    const store = await seedFixture()
+    const lateBot = makeYardBot({
+      id: 'bot-late',
+      name: 'Late TL',
+      folder: 'late-tl',
+      folderWorkspaceId: 'fw-late',
+      projectId: OLD_PROJECT_ID,
+      hostProjects: [OLD_PROJECT_ID],
+      workspace: 'E:\\works\\late'
+    })
+    const migrateLocalMemory = vi.fn(
+      async (migration: ForkProjectMemoryKeyMigration, root: string) => {
+        const result = await migrateYardMemoryKey(migration.fromKey, migration.toKey, root, {
+          fromProjectId: migration.fromProjectId,
+          toProjectId: migration.toProjectId
+        })
+        store.saveBot(lateBot)
+        return result
+      }
+    )
+
+    const result = await createMigration(
+      store,
+      async () => ({ status: 'resolved', identity: FORK_IDENTITY }),
+      { migrateLocalMemory, syncBotHome: async () => {} }
+    ).run()
+
+    expect(migrateLocalMemory).toHaveBeenCalledTimes(1)
+    expect(result).toMatchObject({ status: 'migrated', markerSet: true })
+    const savedLate = store.getBots().find((entry) => entry.id === 'bot-late')!
+    expect(savedLate.projectId).toBe(NEW_PROJECT_ID)
+    expect(savedLate.hostProjects).toEqual([NEW_PROJECT_ID])
   })
 })
