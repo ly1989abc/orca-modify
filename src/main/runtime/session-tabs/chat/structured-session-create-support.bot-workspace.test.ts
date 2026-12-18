@@ -1,11 +1,14 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Project } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import * as appEnvironment from '../../../../shared/app-lifecycle/app-environment'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import {
   projectOfLaunchDirectory,
+  resolveBotLaunchDirectory,
   resolveBotWorkspaceDirectory
 } from '../../../bots/bot-workspace-directory'
 
@@ -108,6 +111,136 @@ describe('boundProjectRepoPath：绑定项目即默认工作区', async () => {
     expect(boundProjectRepoPath({ projectId: 'p1', workspace: undefined }, projects, repos)).toBe(
       repoPath
     )
+  })
+})
+
+describe('resolveBotLaunchDirectory：真实 bot 记录形状下的工作区选择', () => {
+  const BOT_HOME_ID = '0945cbcf-5d7f-4d6c-9b0e-3b1c2f4a6d8e'
+  const roots: string[] = []
+  let appRoot = ''
+
+  beforeAll(async () => {
+    appRoot = await mkdtemp(join(tmpdir(), 'orca-bot-launch-app-'))
+    roots.push(appRoot)
+    const env: appEnvironment.AppEnvironment = {
+      getPath: (name) => join(appRoot, name),
+      getAppPath: () => appRoot,
+      getVersion: () => '0.0.0',
+      isPackaged: () => false,
+      onWillQuit: () => {},
+      exit: () => {},
+      getAppMetrics: () => []
+    }
+    vi.spyOn(appEnvironment, 'hasAppEnvironment').mockReturnValue(true)
+    vi.spyOn(appEnvironment, 'getAppEnvironment').mockReturnValue(env)
+  })
+
+  afterEach(async () => {
+    while (roots.length > 1) {
+      await rm(roots.pop()!, { recursive: true, force: true })
+    }
+  })
+
+  afterAll(async () => {
+    vi.restoreAllMocks()
+    await rm(appRoot, { recursive: true, force: true })
+  })
+
+  async function makeDir(prefix: string): Promise<string> {
+    const dir = await mkdtemp(join(tmpdir(), prefix))
+    roots.push(dir)
+    return dir
+  }
+
+  const botsRoot = () => join(appRoot, 'userData', 'bots')
+  const launch = (overrides: Partial<Parameters<typeof resolveBotLaunchDirectory>[0]> = {}) =>
+    resolveBotLaunchDirectory({
+      bots: [],
+      botFolderId: null,
+      botHomeFolder: undefined,
+      worktree: `id:folder:${BOT_HOME_ID}`,
+      floatingPath: async () => '/floating',
+      ...overrides
+    })
+
+  it.each([BOT_HOME_ID, `folder:${BOT_HOME_ID}`])(
+    'botFolderId=%s 时按裸 UUID 的 bot.folderWorkspaceId 匹配到 bot.workspace',
+    async (botFolderId) => {
+      const workspace = await makeDir('orca-bot-workspace-')
+      await expect(
+        launch({
+          bots: [{ folderWorkspaceId: BOT_HOME_ID, workspace, projectId: undefined }],
+          botFolderId,
+          botHomeFolder: join(botsRoot(), 'yard')
+        })
+      ).resolves.toBe(workspace)
+    }
+  )
+
+  it('绑定项目且未配置 workspace 时取项目主仓库', async () => {
+    const repoPath = await makeDir('orca-bot-repo-')
+    await expect(
+      launch({
+        bots: [{ folderWorkspaceId: BOT_HOME_ID, workspace: undefined, projectId: 'p1' }],
+        botFolderId: BOT_HOME_ID,
+        projects: [{ id: 'p1', sourceRepoIds: ['r1'], members: [] }],
+        repos: [{ id: 'r1', path: repoPath, connectionId: null }]
+      })
+    ).resolves.toBe(repoPath)
+  })
+
+  it('显式 workspace 不存在时仍尝试绑定项目的默认主仓库', async () => {
+    const repoPath = await makeDir('orca-bot-repo-')
+    await expect(
+      launch({
+        bots: [
+          {
+            folderWorkspaceId: BOT_HOME_ID,
+            workspace: join(repoPath, 'missing'),
+            projectId: 'p1'
+          }
+        ],
+        botFolderId: BOT_HOME_ID,
+        projects: [{ id: 'p1', sourceRepoIds: ['r1'], members: [] }],
+        repos: [{ id: 'r1', path: repoPath, connectionId: null }]
+      })
+    ).resolves.toBe(repoPath)
+  })
+
+  it('无配置或无效 workspace 且无绑定项目时回退 bot home', async () => {
+    const botHome = join(botsRoot(), 'yard')
+    await mkdir(botHome, { recursive: true })
+    await expect(
+      launch({
+        bots: [{ folderWorkspaceId: BOT_HOME_ID, workspace: undefined, projectId: undefined }],
+        botFolderId: BOT_HOME_ID,
+        botHomeFolder: botHome
+      })
+    ).resolves.toBe(botHome)
+    await expect(
+      launch({
+        bots: [
+          {
+            folderWorkspaceId: BOT_HOME_ID,
+            workspace: join(botHome, 'missing'),
+            projectId: undefined
+          }
+        ],
+        botFolderId: BOT_HOME_ID,
+        botHomeFolder: botHome
+      })
+    ).resolves.toBe(botHome)
+  })
+
+  it('非 bot 文件夹的 floating workspace 分支不变', async () => {
+    await expect(
+      launch({
+        bots: [],
+        botFolderId: 'not-a-bot-folder',
+        worktree: `id:${FLOATING_TERMINAL_WORKTREE_ID}`,
+        floatingPath: async () => '/floating-dir'
+      })
+    ).resolves.toBe('/floating-dir')
   })
 })
 

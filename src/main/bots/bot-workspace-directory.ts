@@ -8,6 +8,10 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../shared/execution-host/execution-host'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import {
+  folderIdOfSelector,
+  folderWorkspaceKey
+} from '../../shared/workspace/identity/workspace-scope'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { isFloatingWorkspaceSelector } from '../../shared/workspace/identity/floating-workspace-worktree'
 import { isLocalBotHomeDirectory } from '../workspaces/cleanup/chat-history/deleted-bot-home-paths'
@@ -102,11 +106,15 @@ export async function resolveBotLaunchDirectory(args: {
   /** The chat's execution host; its project repo is the one on that host. Absent reads local repos only. */
   executionHostId?: string
 }): Promise<string | undefined> {
-  const bot = args.botFolderId ? botOfHomeWorkspace(args.bots, args.botFolderId) : null
+  const botFolderKey = args.botFolderId
+    ? folderWorkspaceKey(folderIdOfSelector(args.botFolderId) ?? args.botFolderId)
+    : null
+  const bot = botOfHomeWorkspace(args.bots, botFolderKey)
   const workspace =
     resolveBotWorkspaceDirectory(bot?.workspace) ??
     boundProjectRepoPath(
-      bot ?? { projectId: undefined, workspace: undefined },
+      // A workspace that failed validation must not block the bound project's default.
+      { projectId: bot?.projectId, workspace: undefined },
       args.projects,
       args.repos,
       args.executionHostId
