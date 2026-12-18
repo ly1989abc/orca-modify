@@ -163,7 +163,7 @@ export class RuntimeForkOriginProjectIdentityMigration {
       candidates.map((assessment) => [assessment.repo.id, assessment])
     )
     const pendingOldProjectIds = new Set<string>()
-    for (const repoId of pendingRepoIds) {
+    for (const repoId of [...pendingRepoIds, ...settledNoOriginRepoIds]) {
       for (const oldId of candidateByRepoId.get(repoId)?.oldProjectIds ?? []) {
         pendingOldProjectIds.add(oldId)
       }

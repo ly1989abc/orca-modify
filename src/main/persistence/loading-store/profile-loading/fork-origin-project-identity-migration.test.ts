@@ -318,6 +318,133 @@ describe('applyForkOriginProjectIdentityMigration', () => {
     expect(state.bots![0]!.hostProjects).toEqual([NEW_PROJECT_ID, 'github:ly1989abc/agentrouter'])
   })
 
+  it('preserves the old project for a non-migrating sibling repo when only a fork is re-keyed', () => {
+    const state = makeState({
+      repos: [
+        makeOldRepo({ upstream: { owner: 'stablyai', repo: 'orca', host: 'github.com' } }),
+        makeOldRepo({
+          id: 'r2',
+          path: 'E:/works/sib',
+          displayName: 'Sibling',
+          gitRemoteIdentity: undefined,
+          upstream: undefined
+        })
+      ],
+      projects: [
+        makeOldProject({
+          displayName: 'Shared Yard',
+          shortCode: 'SH',
+          config: { envVars: { A: '1' } },
+          sourceRepoIds: ['r1', 'r2']
+        })
+      ],
+      projectHostSetups: [
+        {
+          id: 'r1',
+          projectId: OLD_PROJECT_ID,
+          hostId: 'local',
+          repoId: 'r1',
+          path: 'E:/works/orca-modify',
+          displayName: 'Yard',
+          kind: 'git',
+          setupState: 'ready',
+          setupMethod: 'legacy-repo',
+          createdAt: 1,
+          updatedAt: 1
+        },
+        {
+          id: 'r2',
+          projectId: OLD_PROJECT_ID,
+          hostId: 'local',
+          repoId: 'r2',
+          path: 'E:/works/sib',
+          displayName: 'Sibling',
+          kind: 'git',
+          setupState: 'ready',
+          setupMethod: 'legacy-repo',
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ],
+      bots: [
+        {
+          id: 'bot-r1',
+          projectId: OLD_PROJECT_ID,
+          hostProjects: [OLD_PROJECT_ID],
+          workspace: 'E:\\works\\orca-modify',
+          memoryRole: 'lead'
+        },
+        {
+          id: 'bot-r2',
+          projectId: OLD_PROJECT_ID,
+          hostProjects: [OLD_PROJECT_ID],
+          workspace: 'E:\\works\\sib',
+          memoryRole: 'lead'
+        },
+        {
+          id: 'bot-unbound',
+          projectId: OLD_PROJECT_ID,
+          hostProjects: [OLD_PROJECT_ID],
+          workspace: 'E:\\works\\elsewhere',
+          memoryRole: 'lead'
+        }
+      ],
+      worktreeMeta: {
+        'r2::w2': {
+          projectId: OLD_PROJECT_ID,
+          projectHostSetupId: 'r2',
+          hostId: 'local',
+          displayName: 'w2'
+        }
+      },
+      folderWorkspaces: [{ id: 'fw1', projectGroupId: 'g1', projectId: OLD_PROJECT_ID }]
+    })
+    const plan = planForkOriginProjectIdentityMigration(state, [
+      { repoId: 'r1', identity: NEW_IDENTITY }
+    ])
+
+    expect(plan.preservedOldProjectIds).toContain(OLD_PROJECT_ID)
+    expect(plan.memoryKeyMigrations).toEqual([])
+    const outcome = applyForkOriginProjectIdentityMigration(state, plan)
+    expect(outcome.changed).toBe(true)
+
+    const oldRow = state.projects.find((project) => project.id === OLD_PROJECT_ID)
+    const forkRow = state.projects.find((project) => project.id === NEW_PROJECT_ID)
+    expect(oldRow).toMatchObject({
+      displayName: 'Shared Yard',
+      shortCode: 'SH',
+      config: { envVars: { A: '1' } },
+      sourceRepoIds: ['r2']
+    })
+    expect(forkRow).toMatchObject({
+      displayName: 'Shared Yard',
+      shortCode: 'SH',
+      config: { envVars: { A: '1' } },
+      sourceRepoIds: ['r1']
+    })
+    expect(state.projectHostSetups!.find((setup) => setup.repoId === 'r1')!.projectId).toBe(
+      NEW_PROJECT_ID
+    )
+    expect(state.projectHostSetups!.find((setup) => setup.repoId === 'r2')!.projectId).toBe(
+      OLD_PROJECT_ID
+    )
+    const bot = (id: string) => state.bots!.find((entry) => entry.id === id)!
+    expect(bot('bot-r1')).toMatchObject({
+      projectId: NEW_PROJECT_ID,
+      hostProjects: [NEW_PROJECT_ID]
+    })
+    expect(bot('bot-r2')).toMatchObject({
+      projectId: OLD_PROJECT_ID,
+      hostProjects: [OLD_PROJECT_ID]
+    })
+    expect(bot('bot-unbound')).toMatchObject({
+      projectId: OLD_PROJECT_ID,
+      hostProjects: [OLD_PROJECT_ID]
+    })
+    expect(state.worktreeMeta['r2::w2']!.projectId).toBe(OLD_PROJECT_ID)
+    expect(state.folderWorkspaces![0]!.projectId).toBe(OLD_PROJECT_ID)
+  })
+
   it('excludes unmaterialized bot offer drafts from mirror-affected bots', () => {
     const draftBot = {
       id: 'bot-draft',

@@ -3,6 +3,7 @@ import type { GitRemoteIdentity } from '../../../../shared/git/remotes/git-remot
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { getProjectIdentityKey } from '../../../../shared/project/host-setup/project-host-setup-projection'
 import type { Project } from '../../../../shared/project/project-types'
+import { hasRepoContextReference } from './fork-origin-project-identity-migration-repo-context'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   isUpstreamLikeRepoIdentity,
@@ -25,110 +26,6 @@ export function projectRowReferencesRepo(row: Project, repo: Pick<Repo, 'id' | '
       (typeof member?.sourcePath === 'string' &&
         normalizeRuntimePathForComparison(member.sourcePath) === repoPath)
   )
-}
-
-function pathMatchesRepo(rawPath: string, repoPathKey: string): boolean {
-  const candidateKey = normalizeRuntimePathForComparison(rawPath)
-  return (
-    candidateKey === repoPathKey ||
-    candidateKey.startsWith(`${repoPathKey}/`) ||
-    repoPathKey.startsWith(`${candidateKey}/`)
-  )
-}
-
-function objectReferencesProject(
-  value: Record<string, unknown>,
-  projectIds: ReadonlySet<string>
-): boolean {
-  for (const [key, child] of Object.entries(value)) {
-    if (typeof child === 'string' && (key === 'projectId' || key.endsWith('ProjectId'))) {
-      if (projectIds.has(child)) {
-        return true
-      }
-    } else if (
-      Array.isArray(child) &&
-      (key === 'hostProjects' || key === 'projectIds' || key === 'removedProjectIds') &&
-      child.some((item) => typeof item === 'string' && projectIds.has(item))
-    ) {
-      return true
-    }
-  }
-  return false
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false
-  }
-  const prototype: object | null = Object.getPrototypeOf(value)
-  return prototype === Object.prototype || prototype === null
-}
-
-/** A reference carrying this repo's own workspace/repo/setup context (not a shared unbound id). */
-export function hasRepoContextReference(
-  state: ForkOriginProjectIdentityDiscoveryState,
-  repo: Repo,
-  projectIds: readonly string[]
-): boolean {
-  if (projectIds.length === 0) {
-    return false
-  }
-  const wanted = new Set(projectIds)
-  const repoPathKey = normalizeRuntimePathForComparison(repo.path)
-  const setupIds = new Set<string>()
-  for (const setup of state.projectHostSetups ?? []) {
-    if (setup.repoId === repo.id || setup.id === repo.id) {
-      setupIds.add(setup.id)
-    }
-  }
-  const matchesContext = (value: Record<string, unknown>): boolean => {
-    if (typeof value.repoId === 'string' && value.repoId === repo.id) {
-      return true
-    }
-    for (const key of ['projectHostSetupId', 'setupId']) {
-      const setupId = value[key]
-      if (typeof setupId === 'string' && setupIds.has(setupId)) {
-        return true
-      }
-    }
-    for (const key of ['path', 'folderPath', 'workspace', 'sourcePath']) {
-      const rawPath = value[key]
-      if (
-        typeof rawPath === 'string' &&
-        rawPath.trim() &&
-        pathMatchesRepo(rawPath.trim(), repoPathKey)
-      ) {
-        return true
-      }
-    }
-    return false
-  }
-  const visit = (value: unknown): boolean => {
-    if (Array.isArray(value)) {
-      return value.some((item) => visit(item))
-    }
-    if (!isPlainObject(value)) {
-      return false
-    }
-    if (matchesContext(value) && objectReferencesProject(value, wanted)) {
-      return true
-    }
-    for (const child of Object.values(value)) {
-      if (typeof child === 'object' && child !== null && visit(child)) {
-        return true
-      }
-    }
-    return false
-  }
-  for (const [key, value] of Object.entries(state)) {
-    if (key === 'repos' || key === 'projects' || key === 'projectGroups') {
-      continue
-    }
-    if (visit(value)) {
-      return true
-    }
-  }
-  return false
 }
 
 export function collectReferencedProjectIds(state: Partial<PersistedState>): Set<string> {
@@ -182,9 +79,6 @@ export function collectRepoClaimedProjectIds(
 ): Map<string, Set<string>> {
   const claimsByRepoId = new Map<string, Set<string>>()
   for (const repo of state.repos ?? []) {
-    if (repo.kind === 'folder') {
-      continue
-    }
     const ids = new Set<string>()
     const add = (id: string | null | undefined): void => {
       if (id && !id.startsWith('repo:')) {
@@ -194,7 +88,7 @@ export function collectRepoClaimedProjectIds(
     const override = originIdentitiesByRepoId?.get(repo.id)
     if (override) {
       add(getProjectIdentityKey({ ...repo, gitRemoteIdentity: override }))
-    } else if (repo.gitRemoteIdentity) {
+    } else if (repo.kind !== 'folder' && repo.gitRemoteIdentity) {
       add(getProjectIdentityKey(repo))
     }
     for (const setup of state.projectHostSetups ?? []) {
@@ -210,6 +104,40 @@ export function collectRepoClaimedProjectIds(
     claimsByRepoId.set(repo.id, ids)
   }
   return claimsByRepoId
+}
+
+/** Old ids still owned by repos that are not part of this migration pass (siblings, upstream checkouts, folders). */
+export function collectNonMigratingOwnedProjectIds(
+  state: ForkOriginProjectIdentityDiscoveryState,
+  migratingRepoIds: ReadonlySet<string>,
+  candidateOldIds: ReadonlySet<string>
+): Set<string> {
+  const owned = new Set<string>()
+  if (candidateOldIds.size === 0) {
+    return owned
+  }
+  const claimsByRepoId = collectRepoClaimedProjectIds(state)
+  for (const repo of state.repos ?? []) {
+    if (migratingRepoIds.has(repo.id)) {
+      continue
+    }
+    const claimed = claimsByRepoId.get(repo.id)
+    for (const oldId of candidateOldIds) {
+      if (claimed?.has(oldId) || hasRepoContextReference(state, repo, [oldId])) {
+        owned.add(oldId)
+      }
+    }
+  }
+  for (const setup of state.projectHostSetups ?? []) {
+    if (
+      !migratingRepoIds.has(setup.repoId) &&
+      candidateOldIds.has(setup.projectId) &&
+      !state.repos?.some((repo) => repo.id === setup.repoId)
+    ) {
+      owned.add(setup.projectId)
+    }
+  }
+  return owned
 }
 
 /** Old ids another repo still resolves to or owns, so this repo's upstream inference must not claim them. */

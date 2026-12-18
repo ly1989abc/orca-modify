@@ -5,9 +5,9 @@ import {
   attributedOldProjectIds,
   claimedProjectIdsByOtherRepos,
   collectReferencedProjectIds,
-  hasRepoContextReference,
   inferredUpstreamIds
 } from './fork-origin-project-identity-migration-ownership'
+import { hasRepoContextReference } from './fork-origin-project-identity-migration-repo-context'
 import { getProjectIdentityKey } from '../../../../shared/project/host-setup/project-host-setup-projection'
 
 export type ForkOriginOldProjectIdDiscovery = {

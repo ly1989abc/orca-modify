@@ -7,6 +7,7 @@ import { discoverForkOriginOldProjectIds } from './fork-origin-project-identity-
 import type { ForkOriginProjectIdentityDiscoveryState } from './fork-origin-project-identity-migration-identity'
 import {
   collectKeeperProjectIds,
+  collectNonMigratingOwnedProjectIds,
   collectRepoClaimedProjectIds
 } from './fork-origin-project-identity-migration-ownership'
 import {
@@ -42,7 +43,7 @@ export type ForkOriginProjectIdentityMigrationPlan = {
 }
 
 export type ForkOriginProjectIdentityMigrationPlanOptions = {
-  /** Old project ids still needed by repos whose probe/origin identity is pending this run. */
+  /** Old project ids still needed by repos whose probe is pending or settled without an origin this run. */
   pendingOldProjectIds?: Iterable<string>
 }
 
@@ -132,11 +133,36 @@ export function planForkOriginProjectIdentityMigration(
       candidates.push({ repoId: update.repoId, fromProjectId, toProjectId, oldRepo, newRepo })
     }
   }
+  const migratingRepoIds = new Set(repoUpdates.map((update) => update.repoId))
+  const candidateOldIds = new Set(candidates.map((candidate) => candidate.fromProjectId))
+  const nonMigratingOwned = collectNonMigratingOwnedProjectIds(
+    state,
+    migratingRepoIds,
+    candidateOldIds
+  )
   const preservedOldProjectIds = [
     ...new Set(
       candidates
         .map((candidate) => candidate.fromProjectId)
-        .filter((id) => keeperProjectIds.has(id) || pendingOldProjectIds.has(id))
+        .filter((id) => {
+          if (
+            keeperProjectIds.has(id) ||
+            pendingOldProjectIds.has(id) ||
+            nonMigratingOwned.has(id)
+          ) {
+            return true
+          }
+          const oldProject = projects.find((project) => project.id === id)
+          if (!oldProject) {
+            return false
+          }
+          return (
+            oldProject.sourceRepoIds.some((repoId) => !migratingRepoIds.has(repoId)) ||
+            (oldProject.members ?? []).some(
+              (member) => typeof member.repoId === 'string' && !migratingRepoIds.has(member.repoId)
+            )
+          )
+        })
     )
   ]
   const preserved = new Set(preservedOldProjectIds)
