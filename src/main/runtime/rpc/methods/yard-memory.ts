@@ -2,11 +2,13 @@
 // serves reads to paired executing hosts over RPC; writes come from the yard-memory CLI channel.
 import { defineMethod } from '../core'
 import {
+  migrateYardMemoryKey,
   readYardMemoryIndex,
   writeYardMemoryFact,
   writeYardMemoryIndex
 } from '../../../bots/bot-project-memory-io'
 import {
+  YardMemoryMigrateKeyParams,
   YardMemoryReadParams,
   YardMemoryWriteFactParams,
   YardMemoryWriteIndexParams
@@ -46,5 +48,12 @@ export const YARD_MEMORY_METHODS = [
       await writeYardMemoryIndex(params.key, params.content)
       return { written: true }
     }
+  }),
+  defineMethod({
+    name: 'yardMemory.migrateKey',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: YardMemoryMigrateKeyParams,
+    handler: async (params) => migrateYardMemoryKey(params.fromKey, params.toKey)
   })
 ] as const

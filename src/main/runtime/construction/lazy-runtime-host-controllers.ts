@@ -4,6 +4,7 @@ import type { RuntimeNestedRepoImport } from '../repositories/runtime-nested-rep
 import type { RuntimeRepositoryCloneController } from '../repositories/runtime-repository-clone-controller'
 import type { RuntimeRepositoryRefQueries } from '../repositories/runtime-repository-ref-queries'
 import type { RuntimeRepositoryForkBackfill } from '../repositories/runtime-repository-fork-backfill'
+import type { RuntimeForkOriginProjectIdentityMigration } from '../repositories/runtime-fork-origin-project-identity-migration'
 import type { RuntimeRepositoryRegistrationController } from '../repositories/runtime-repository-registration-controller'
 import type { RuntimeRepositorySettingsController } from '../repositories/runtime-repository-settings-controller'
 import type { RuntimeRepositorySparsePresets } from '../repositories/runtime-repository-sparse-presets'
@@ -242,5 +243,33 @@ export class LazyRuntimeRepositoryForkBackfill {
     ...args: Parameters<RuntimeRepositoryForkBackfill['resolve']>
   ): ReturnType<RuntimeRepositoryForkBackfill['resolve']> {
     return (await this.load()).resolve(...args)
+  }
+}
+
+export class LazyRuntimeForkOriginProjectIdentityMigration {
+  private readonly load: () => Promise<RuntimeForkOriginProjectIdentityMigration>
+  private started = false
+
+  constructor(
+    getStore: ConstructorParameters<typeof RuntimeForkOriginProjectIdentityMigration>[0],
+    onChanged: ConstructorParameters<typeof RuntimeForkOriginProjectIdentityMigration>[1]
+  ) {
+    this.load = memoizeSuccessfulLoad(async () => {
+      const { RuntimeForkOriginProjectIdentityMigration: Ctor } =
+        await import('../repositories/runtime-fork-origin-project-identity-migration')
+      return new Ctor(getStore, onChanged)
+    })
+  }
+
+  start(): void {
+    if (this.started) {
+      return
+    }
+    this.started = true
+    void this.load()
+      .then((migration) => migration.run())
+      .catch((error) => {
+        console.warn('[fork-identity] startup migration failed; will retry next start', error)
+      })
   }
 }

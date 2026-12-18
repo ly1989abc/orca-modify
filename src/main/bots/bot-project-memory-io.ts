@@ -7,3 +7,8 @@ export {
   writeYardMemoryFact,
   writeYardMemoryIndex
 } from '../../shared/yard-memory/memory-fs'
+export {
+  migrateYardMemoryKey,
+  type YardMemoryKeyMigrationOptions,
+  type YardMemoryKeyMigrationResult
+} from '../../shared/yard-memory/memory-key-migration'

@@ -318,6 +318,7 @@ export function buildDefaultSettings(args: {
     voiceDictationModeDefaultedToAuto: true,
     routerGatewayUrl: DEFAULT_ROUTER_GATEWAY_URL,
     // Why null: this host holds its projects' shared memory until an orchestrating server is named.
-    memoryHost: null
+    memoryHost: null,
+    forkOriginProjectIdentityMigrated: false
   }
 }

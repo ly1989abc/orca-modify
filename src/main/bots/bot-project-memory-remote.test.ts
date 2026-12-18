@@ -13,7 +13,10 @@ vi.mock('../ipc/runtime-environments/requests/runtime-environment-transport-rout
   callRuntimeEnvironment: mocks.callRuntimeEnvironment
 }))
 
-import { readProjectMemoryIndexFromHost } from './bot-project-memory-remote'
+import {
+  migrateProjectMemoryKeyOnHost,
+  readProjectMemoryIndexFromHost
+} from './bot-project-memory-remote'
 
 describe('readProjectMemoryIndexFromHost：编排层主副本读取', () => {
   it('memoryHost 为空：不调远端，返回 null（本机即主副本）', async () => {
@@ -60,5 +63,47 @@ describe('readProjectMemoryIndexFromHost：编排层主副本读取', () => {
     await expect(readProjectMemoryIndexFromHost('build-server', 'local:p-1')).rejects.toThrow(
       'unreachable'
     )
+  })
+})
+
+describe('migrateProjectMemoryKeyOnHost：编排层主副本 key 迁移', () => {
+  it('向 memoryHost 调 yardMemory.migrateKey 并返回迁移结果', async () => {
+    mocks.callRuntimeEnvironment.mockResolvedValueOnce({
+      ok: true,
+      result: { status: 'moved', conflicts: ['dup.migrated.md'] }
+    })
+
+    await expect(
+      migrateProjectMemoryKeyOnHost(
+        'build-server',
+        'git:github.com/stablyai/orca',
+        'git:github.com/ly1989abc/orca-modify'
+      )
+    ).resolves.toEqual({ status: 'moved', conflicts: ['dup.migrated.md'] })
+    expect(mocks.callRuntimeEnvironment).toHaveBeenCalledWith(
+      '/user-data',
+      'build-server',
+      'yardMemory.migrateKey',
+      {
+        fromKey: 'git:github.com/stablyai/orca',
+        toKey: 'git:github.com/ly1989abc/orca-modify'
+      },
+      30_000
+    )
+  })
+
+  it('远端拒绝或返回无效结果时抛错，交给启动迁移保留重试', async () => {
+    mocks.callRuntimeEnvironment.mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'validating', message: 'Not a memory key' }
+    })
+    await expect(
+      migrateProjectMemoryKeyOnHost('build-server', 'local:p-1', 'local:p-2')
+    ).rejects.toThrow('yardMemory.migrateKey on build-server failed: Not a memory key')
+
+    mocks.callRuntimeEnvironment.mockResolvedValueOnce({ ok: true, result: null })
+    await expect(
+      migrateProjectMemoryKeyOnHost('build-server', 'local:p-1', 'local:p-2')
+    ).rejects.toThrow('returned an invalid result')
   })
 })

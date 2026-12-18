@@ -19,6 +19,7 @@ import { CrossStoreLineagePersistence } from './workspace-lineage/cross-store-li
 import { FolderParentLineagePersistence } from './workspace-lineage/folder-parent-lineage-persistence'
 import { WorktreeIdentityAdoption } from './workspace-lineage/worktree-identity-adoption'
 import { ProjectCollectionOperations } from './project-catalog/project-collection-operations'
+import { ForkOriginProjectIdentityMigrationOperations } from './project-catalog/fork-origin-project-identity-migration-operations'
 import { AutomationPersistence } from './automation-state/automation-persistence'
 import { MobileTabSelectionPersistence } from './profile-preferences/mobile-tab-selection-persistence'
 import { BotPersistence } from './bot-state/bot-persistence'
@@ -51,6 +52,7 @@ export type StoreDomainOperations = WriteSchedulingOperations &
   FolderParentLineagePersistence &
   WorktreeIdentityAdoption &
   ProfilePreferences &
+  ForkOriginProjectIdentityMigrationOperations &
   SessionHostPartitionOperations &
   SessionSnapshotOperations &
   PtyBindingPersistenceOperations &
@@ -72,6 +74,7 @@ export type StoreDomains = {
   scheduling: WriteSchedulingOperations
   flushBarriers: WriteFlushBarrierOperations
   preferences: ProfilePreferences
+  forkOriginProjectIdentityMigration: ForkOriginProjectIdentityMigrationOperations
   repos: RepoLifecycleOperations
   bindingRecovery: TerminalBindingRecoveryOperations
   sessions: SessionHostPartitionOperations
@@ -115,6 +118,7 @@ export const STORE_DOMAIN_OPERATION_CLASSES = [
   FolderParentLineagePersistence,
   WorktreeIdentityAdoption,
   ProfilePreferences,
+  ForkOriginProjectIdentityMigrationOperations,
   SessionHostPartitionOperations,
   SessionSnapshotOperations,
   PtyBindingPersistenceOperations,
@@ -183,6 +187,10 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
     scheduling,
     flushBarriers,
     preferences,
+    forkOriginProjectIdentityMigration: new ForkOriginProjectIdentityMigrationOperations(
+      runtime,
+      scheduling
+    ),
     repos,
     bindingRecovery,
     sessions,

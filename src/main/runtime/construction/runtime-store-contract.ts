@@ -16,6 +16,7 @@ export type RuntimeStore = {
   getRetiredWorktreeNameRegistryForNamespace?: Store['getRetiredWorktreeNameRegistryForNamespace']
   getProjects?: Store['getProjects']
   updateProject?: Store['updateProject']
+  applyForkOriginProjectIdentityMigration?: Store['applyForkOriginProjectIdentityMigration']
   getProjectHostSetups?: Store['getProjectHostSetups']
   createProjectHostSetup?: Store['createProjectHostSetup']
   updateProjectHostSetup?: Store['updateProjectHostSetup']
@@ -164,6 +165,7 @@ export type RuntimeStore = {
     routerGatewayUrl?: GlobalSettings['routerGatewayUrl']
     // Read by the bot memory wiring: which server holds the projects' shared memory master copy.
     memoryHost?: GlobalSettings['memoryHost']
+    forkOriginProjectIdentityMigrated?: GlobalSettings['forkOriginProjectIdentityMigrated']
     managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']
     codexSessionSourceHome?: GlobalSettings['codexSessionSourceHome']
     deleteChatHistoryWithWorkspace?: GlobalSettings['deleteChatHistoryWithWorkspace']
