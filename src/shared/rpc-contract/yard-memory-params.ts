@@ -37,3 +37,18 @@ export const YardMemoryWriteFactParams = lazyZodSchema(() =>
 export const YardMemoryWriteIndexParams = lazyZodSchema(() =>
   z.object({ key: MemoryKeyParam, content: z.string().max(MEMORY_CONTENT_MAX) }).strict()
 )
+
+export const YardMemoryMigrateKeyParams = lazyZodSchema(() =>
+  z
+    .object({ fromKey: MemoryKeyParam, toKey: MemoryKeyParam })
+    .strict()
+    .refine((params) => params.fromKey !== params.toKey, {
+      message: 'fromKey and toKey must differ.'
+    })
+)
+
+export type YardMemoryKeyMigrationResult = {
+  status: 'moved' | 'merged' | 'no-source'
+  conflicts: string[]
+  backupFolder?: string
+}

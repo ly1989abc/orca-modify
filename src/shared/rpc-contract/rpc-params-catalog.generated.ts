@@ -1244,6 +1244,7 @@ import {
 } from './workspaces/worktree-params'
 import { WorktreeAdoptProvisionedRoot } from './workspaces/worktree-provisioned-root-params'
 import {
+  YardMemoryMigrateKeyParams,
   YardMemoryReadParams,
   YardMemoryWriteFactParams,
   YardMemoryWriteIndexParams
@@ -2618,6 +2619,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'worktree.show': WorktreeShow,
   'worktree.sleep': WorktreeSleepParams,
   'worktree.teardownMissingTerminals': WorktreeTeardownMissingTerminalsParams,
+  'yardMemory.migrateKey': YardMemoryMigrateKeyParams,
   'yardMemory.read': YardMemoryReadParams,
   'yardMemory.writeFact': YardMemoryWriteFactParams,
   'yardMemory.writeIndex': YardMemoryWriteIndexParams

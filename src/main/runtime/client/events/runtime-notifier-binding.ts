@@ -10,11 +10,22 @@ import {
 import { setRuntimeDesktopSurfaceGate } from '../../construction/runtime-desktop-surface'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
+import { LazyRuntimeForkOriginProjectIdentityMigration } from '../../construction/lazy-runtime-host-controllers'
 
 /** A workspace, or a terminal whose tabs' workspace is its holder's list. */
 export type WindowTarget = string | Pick<RuntimePtyWorktreeRecord, 'worktreeId'>
 
 export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyController {
+  private readonly forkOriginProjectIdentityMigration =
+    new LazyRuntimeForkOriginProjectIdentityMigration(
+      () => this.store,
+      () => {
+        this.invalidateResolvedWorktreeCache()
+        this.notifyReposChanged()
+        this.notifyBotsChanged()
+      }
+    )
+
   setNotifier(notifier: RuntimeNotifier | null): void {
     const lists = this.windowRelayLists()
     this.notifier = notifier ? guardWindowRelays(notifier, lists) : null
@@ -22,6 +33,7 @@ export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyControlle
     setWindowPtyRelayLists(notifier ? lists : null)
     if (notifier) {
       this.repositoryForkBackfill.start()
+      this.forkOriginProjectIdentityMigration.start()
       queueMicrotask(() => this.retrySleptMailboxWakes())
     }
   }

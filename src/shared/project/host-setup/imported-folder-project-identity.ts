@@ -27,7 +27,7 @@ export function assertImportedFolderRemoteMatchesProject(
   }
   const remoteName = folder.gitRemoteIdentity?.remoteName ?? 'origin'
   throw new Error(
-    `Imported folder does not match the selected project: its Git remote "${remoteName}" points at ${folderIdentity.owner}/${folderIdentity.repo}, not ${projectIdentity.owner}/${projectIdentity.repo}. Choose the project that matches this folder. If the folder is a fork, add the project's repository as its "upstream" remote; if the repository was renamed, update the folder's remote URL.`
+    `Imported folder does not match the selected project: its Git remote "${remoteName}" points at ${folderIdentity.owner}/${folderIdentity.repo}, not ${projectIdentity.owner}/${projectIdentity.repo}. Choose the project that matches this folder — a fork belongs to its own project, so select the fork's own project (${folderIdentity.owner}/${folderIdentity.repo}) instead of its upstream's. If the repository was renamed, update the folder's remote URL.`
   )
 }
 

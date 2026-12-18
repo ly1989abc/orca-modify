@@ -26,6 +26,11 @@ export type ProjectHostSetupProjection = {
 export function getProjectProviderIdentity(
   repo: Pick<Repo, 'upstream' | 'repoIcon' | 'gitRemoteIdentity'>
 ): ProjectProviderIdentity | null {
+  // The primary remote (origin first) owns identity; upstream stays fallback metadata only.
+  const remoteIdentity = getGitRemoteProviderIdentity(repo)
+  if (remoteIdentity) {
+    return remoteIdentity
+  }
   const owner = typeof repo.upstream?.owner === 'string' ? repo.upstream.owner.trim() : ''
   const name = typeof repo.upstream?.repo === 'string' ? repo.upstream.repo.trim() : ''
   if (owner && name) {
@@ -57,7 +62,7 @@ export function getProjectProviderIdentity(
       }
     }
   }
-  return getGitRemoteProviderIdentity(repo)
+  return null
 }
 
 /** The GitHub identity the folder's own primary remote names, ignoring stamped `upstream`. */
