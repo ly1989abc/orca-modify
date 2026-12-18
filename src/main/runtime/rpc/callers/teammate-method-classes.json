@@ -1239,6 +1239,7 @@
     "repo.create",
     "repo.defaultCreateParent",
     "repo.reorder",
+    "routerGateway.status",
     "runtime.automaticWork.resume",
     "runtime.automaticWork.status",
     "runtime.clientEvents.claimLegacyJournalRetirement",
@@ -1335,7 +1336,10 @@
     "workspacePorts.probePage",
     "worktree.persistSortOrder",
     "worktree.releaseBotHome",
-    "worktree.resolveCallerParent"
+    "worktree.resolveCallerParent",
+    "yardMemory.read",
+    "yardMemory.writeFact",
+    "yardMemory.writeIndex"
   ],
   "hostWindow": {
     "refused": ["terminal.reveal"],
