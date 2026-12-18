@@ -1,13 +1,8 @@
 // The bots on this computer as another bot sees them: what each is for, where it is linked, and the
 // address that mails it.
 import { AGENT_STATUS_RULE } from './orchestration/mailbox/agent-status-rule'
-import {
-  botDiscordServers,
-  botLinearWorkspaces,
-  botSlackApps,
-  type Bot,
-  type BotAgent
-} from './bot-types'
+import { botDiscordServers, botLinearWorkspaces, botSlackApps } from './bot-connector-links'
+import type { Bot, BotAgent } from './bot-types'
 import { soulDescription } from './bot-soul'
 import {
   quotePosixDoubleQuotedUnlessPlain,

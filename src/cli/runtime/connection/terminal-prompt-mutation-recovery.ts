@@ -1,6 +1,6 @@
 import { attachMutationRecovery, hasNoEffects } from './client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from './types'
-import { PLUGIN_HOOK_DENIED_CODE } from '../../../shared/plugins/contributions/plugin-hook-contribution'
+import { PLUGIN_HOOK_DENIED_CODE } from '../../../shared/plugins/contributions/plugin-hook-denied-code'
 
 const INSPECT_STEP = 'Inspect the terminal output and agent state without sending input.'
 

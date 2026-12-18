@@ -1,10 +1,14 @@
 import process from 'node:process'
+import { handleCliVersionRequest } from '../../../src/cli/version-request'
 import {
   isOrcaInternalChildName,
   ORCA_INTERNAL_CHILD_FLAG
 } from '../../../src/shared/runtime/orcad-internal-child'
 
 async function runCli(args: readonly string[]): Promise<void> {
+  if (handleCliVersionRequest(args)) {
+    return
+  }
   process.argv = [process.argv[0] ?? process.execPath, process.execPath, ...args]
   const cliCwd =
     typeof process.env.ORCA_CLI_CWD === 'string' && process.env.ORCA_CLI_CWD.length > 0

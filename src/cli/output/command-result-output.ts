@@ -1,4 +1,4 @@
-import { formatBrowserActionEffects } from '../browser/browser-format'
+import { formatBrowserActionEffects } from '../browser/browser-action-effects-format'
 import { prepareComputerCliJsonResult } from '../computer/computer-format'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 

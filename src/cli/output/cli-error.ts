@@ -19,6 +19,9 @@ import {
   withInvokedCliCommandInNextStep
 } from '../orchestration/recovery/runtime-compatibility'
 import { linearNotConnectedRecovery } from '../linear/linear-not-connected-recovery'
+import { cliErrorCode } from './cli-error-code'
+
+export { cliErrorCode } from './cli-error-code'
 
 type ContextRecovery = { nextSteps: readonly string[] } & Record<string, unknown>
 
@@ -62,13 +65,6 @@ function errorData(error: unknown): unknown {
     return error.response.error.data
   }
   return error instanceof RuntimeClientError ? error.data : undefined
-}
-
-export function cliErrorCode(error: unknown): string | undefined {
-  if (error instanceof RuntimeRpcFailureError) {
-    return error.response.error.code
-  }
-  return error instanceof RuntimeClientError ? error.code : undefined
 }
 
 export function formatCliError(error: unknown, context: CliErrorContext = {}): string {

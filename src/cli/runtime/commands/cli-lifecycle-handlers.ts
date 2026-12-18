@@ -5,14 +5,8 @@ import type { CommandHandler } from '../../dispatch/dispatch'
 import { formatCliStatus, formatCliStatus as formatStatus } from '../status/cli-status-format'
 import { printResult } from '../../output/command-result-output'
 import { RuntimeClientError } from '../connection/types'
-import { serveOrcaApp } from '../launch'
-import { getOptionalServeBind } from './serve-bind-flag'
-import { stripElectronRunAsNode } from '../orca-app-executable'
+import { stripElectronRunAsNode } from '../app-launch/run-as-node-env'
 import { resolveCliStatusCaller } from '../status/status-caller'
-import { getServeSuperviseValidationError } from '../serve/supervision/serve-supervised-service'
-import { getOptionalServePort } from './serve-port-flag'
-import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
-import { getServeOptionValidationError } from '../../../shared/remote-runtime/serve-supervisor/serve-option-validation'
 import { resolveInvokedCliCommand } from '../../orchestration/recovery/runtime-compatibility'
 
 function envRecord(): Record<string, string> {
@@ -89,6 +83,20 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatCliStatus)
   },
   serve: async ({ flags, json }) => {
+    // Why lazy: serve setup graphs stay off status, open and other commands sharing this handler group.
+    const [
+      { getOptionalServeBind },
+      { getOptionalServePort },
+      { getServeSuperviseValidationError },
+      { getServeOptionValidationError },
+      { resolveLaunchUserDataPath }
+    ] = await Promise.all([
+      import('./serve-bind-flag.js'),
+      import('./serve-port-flag.js'),
+      import('../serve/supervision/serve-supervised-service.js'),
+      import('../../../shared/remote-runtime/serve-supervisor/serve-option-validation.js'),
+      import('../profile/launch-user-data-path.js')
+    ])
     if (flags.get('reclaim-stale-lock') === true) {
       const dataRoot = flags.get('data-root')
       // Why refuse rather than default: a missing value would point a destructive command elsewhere.
@@ -140,6 +148,8 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     }
     const port = getOptionalServePort(flags)
     const pairingAddressValue = flags.get('pairing-address')
+    // Why lazy: only `serve` needs the launch graph; `status` and `open` skip loading it.
+    const { serveOrcaApp } = await import('../launch.js')
     reenterPackagedElectron()
     const exitCode = await serveOrcaApp({
       json,
