@@ -21,10 +21,13 @@ import type { AgentSessionTurnCompletionEvent } from '../../../../shared/agent-s
 import type { LinkedSkills } from '../../../native-chat/native-chat-skill-roots'
 import type { ClaudeStructuredSessionAdapterDeps } from '../../../claude/structured/claude-structured-session-state'
 import type { StructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
+import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 
 export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportOverrides & {
   /** Host state root. The record store and the journal database both hang off it. */
   stateDirectory: string
+  /** One startup pass moving old bot chats from bot homes to their configured workspaces. */
+  migrateBotChatsToWorkspaces?: (recordStore: AgentSessionRecordStore) => Promise<void>
   owedItemAttachmentUploads?: (
     stateDirectory: string,
     root: string

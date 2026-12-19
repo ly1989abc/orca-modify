@@ -82,7 +82,7 @@ export type AgentSessionRecordCommand =
       contextId: string | null
       now: number
     }
-  | { kind: 'launch-directory'; launchDirectory: string; now: number }
+  | { kind: 'launch-directory'; launchDirectory: string; now: number; from?: string | null }
   | { kind: 'options'; args: AgentSessionOptionsReplacement }
   | { kind: 'pick-option'; args: AgentSessionOptionPick }
   | { kind: 'ran-options'; args: AgentSessionRanOptions }
@@ -174,7 +174,12 @@ export function applyAgentSessionRecordCommand(
       next = setAgentSessionRecordConversationName(record, command.name, command.now)
       break
     case 'launch-directory':
-      next = pinAgentSessionRecordLaunchDirectory(record, command.launchDirectory, command.now)
+      next =
+        'from' in command
+          ? (record.launchDirectory ?? null) === command.from
+            ? { ...record, launchDirectory: command.launchDirectory, updatedAt: command.now }
+            : record
+          : pinAgentSessionRecordLaunchDirectory(record, command.launchDirectory, command.now)
       break
     case 'options':
       next = replaceAgentSessionRecordOptions(record, command.args)
