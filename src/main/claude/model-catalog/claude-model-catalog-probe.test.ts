@@ -107,3 +107,28 @@ it('rediscovers after editing the Claude --settings file in place and when it is
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it('passes the router gateway in the Claude listing --settings overlay', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-claude-router-catalog-'))
+  try {
+    const executable = join(root, process.platform === 'win32' ? 'claude.cmd' : 'claude')
+    await writeFile(executable, '', { mode: 0o755 })
+    const probe = createClaudeModelCatalogProbe({
+      resolveInheritedEnv: async () => ({ PATH: root }),
+      resolveCommand: () => ({ command: executable, prefixArgs: [] }),
+      resolveAuthPolicy: () => ({ account: 'system' }),
+      resolveRouterEnv: async () => ({ ANTHROPIC_BASE_URL: 'http://127.0.0.1:19974' })
+    })
+    const home = agentSessionAccountHome({ accountHomeVariable: 'CLAUDE_CONFIG_DIR' }, root)
+    const resolved = await probe.resolve!(home, root, 'snapshot', undefined, root)
+    const identity = resolved.identity as { args: readonly string[] }
+    const settingsAt = identity.args.lastIndexOf('--settings')
+    expect(settingsAt).toBeGreaterThan(-1)
+    expect(JSON.parse(identity.args[settingsAt + 1]!)).toMatchObject({
+      disableAllHooks: true,
+      env: { ANTHROPIC_BASE_URL: 'http://127.0.0.1:19974' }
+    })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

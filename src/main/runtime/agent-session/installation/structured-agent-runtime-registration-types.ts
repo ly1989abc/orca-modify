@@ -91,6 +91,7 @@ export type StructuredAgentModelCatalogDeps = Pick<
   | 'resolveEnvironment'
   | 'resolveShellEnvironmentPolicy'
   | 'resolveAgentLaunchEnv'
+  | 'resolveRouterEnv'
 >
 export type StructuredAgentModelCatalogContext = {
   deps: StructuredAgentModelCatalogDeps

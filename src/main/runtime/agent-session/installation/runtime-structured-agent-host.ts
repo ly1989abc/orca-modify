@@ -56,6 +56,7 @@ import {
 } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { createHostAutomaticSwitchAdapters } from './automatic-switch-host-adapters'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
+import { routerSessionEnv } from '../../../router-gateway/router-gateway-wiring'
 
 type TabGroupLayout = OrcaRuntimeWithPruneMobileSessionTabGroupLayout
 type CreateSupport = OrcaRuntimeWithGetStructuredAgentSessionCreateSupport
@@ -95,6 +96,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
 
   protected structuredAgentCatalogDependencies(): StructuredAgentModelCatalogDeps &
     Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits'> {
+    const settings = () => this.requireStore().getSettings()
     return {
       stateDirectory: getProfileUserDataPath(),
       // Resolve plain folder workspaces as well as git worktrees (using TaskFolder root for multi-repo workspaces).
@@ -103,22 +105,17 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         return resolved.worktree.taskFolderRoot ?? resolved.worktree.path
       },
       resolveClaudeCommand: (options) =>
-        resolveStructuredAgentCommandAsync('claude', this.requireStore().getSettings(), options),
+        resolveStructuredAgentCommandAsync('claude', settings(), options),
       resolveCodexCommand: (options) =>
-        resolveStructuredAgentCommandAsync('codex', this.requireStore().getSettings(), options),
-      resolveLaunchArgs: (agent) =>
-        structuredAgentConfiguredArgs(agent, this.requireStore().getSettings()),
-      resolveShellEnvironmentPolicy: () =>
-        nativeChatShellEnvironmentPolicy(this.requireStore().getSettings()),
-      resolveClaudeAuthPolicy: () =>
-        claudeStructuredAuthPolicyForSettings(this.requireStore().getSettings()),
+        resolveStructuredAgentCommandAsync('codex', settings(), options),
+      resolveLaunchArgs: (agent) => structuredAgentConfiguredArgs(agent, settings()),
+      resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings()),
+      resolveClaudeAuthPolicy: () => claudeStructuredAuthPolicyForSettings(settings()),
       resolveAgentLaunchEnv: (agent) =>
-        isTuiAgent(agent)
-          ? this.structuredAgentLaunchEnv(agent, this.requireStore().getSettings())
-          : {},
-      resolveAgentCommandSettings: () => this.requireStore().getSettings(),
-      resolveCodexAccountKind: (home) =>
-        resolveStructuredCodexAccountKind(home, this.requireStore().getSettings()),
+        isTuiAgent(agent) ? this.structuredAgentLaunchEnv(agent, settings()) : {},
+      resolveRouterEnv: () => routerSessionEnv(settings().routerGatewayUrl),
+      resolveAgentCommandSettings: () => settings(),
+      resolveCodexAccountKind: (home) => resolveStructuredCodexAccountKind(home, settings()),
       bindClaudeRateLimits: (home, accountId) =>
         this.accounts.usageRateLimits()?.bindClaudeRateLimits(home, accountId),
       resolveAgentAccountHome: (agent) => this.resolveStructuredAgentAccountHome(agent, 'catalog'),

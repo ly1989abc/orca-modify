@@ -3,10 +3,8 @@
 import { createAcpModelCatalogProbe } from '../../../acp/discovery/acp-model-catalog-probe'
 import { acpListingNeedsChatFolder } from '../../../acp/discovery/acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
-import {
-  createClaudeModelCatalogProbe,
-  type ClaudeModelCatalogProbeDeps
-} from '../../../claude/model-catalog/claude-model-catalog-probe'
+import { createClaudeModelCatalogProbe } from '../../../claude/model-catalog/claude-model-catalog-probe'
+import type { ClaudeModelCatalogProbeDeps } from '../../../claude/model-catalog/claude-model-catalog-listing'
 import { createCodexModelCatalogProbe } from '../../../codex/structured/catalog/codex-model-catalog-probe'
 import type { AgentModelCatalogDiscovery } from '../../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { StructuredAgentModelCatalogContext } from '../installation/structured-agent-runtime-registration-types'
@@ -54,6 +52,7 @@ export function claudeListingDeps({
     resolveSavedEnvironment: () => environment.resolveBaseEnvironment(true),
     refreshEnvironmentAfterMiss: environment.refreshAfterMissingProgram,
     resolveAuthPolicy: deps.resolveClaudeAuthPolicy,
+    ...(deps.resolveRouterEnv ? { resolveRouterEnv: deps.resolveRouterEnv } : {}),
     ...(deps.resolveClaudeCommand ? { resolveCommand: deps.resolveClaudeCommand } : {}),
     ...claudeLaunchEnvOverlay(deps)
   }

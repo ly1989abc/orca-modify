@@ -41,6 +41,7 @@ import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-file
 import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { claudeSessionIdForOrcaSession } from '../lifecycle/claude-structured-session-id'
+import { withClaudeRouterSettings } from './claude-structured-router-settings'
 import {
   pendingAgentSessionRewindFork,
   type AgentSessionRewindFork
@@ -80,6 +81,8 @@ export type ClaudeStructuredLaunchPartDeps = {
   cliFlags?: Pick<ClaudeCliFlagSupport, 'check'>
   /** This host's setting for suggested next prompts, read at each spawn; absent means off. */
   promptSuggestions?: () => boolean
+  /** The model-router gateway's env decision per launch; absent enforces nothing. */
+  resolveRouterEnv?: () => Promise<Record<string, string>>
   /** Whether Claude wrote a transcript for this id; defaults to the transcript resolver. */
   hasTranscript?: (input: {
     providerSessionId: string
@@ -253,30 +256,38 @@ export function claudeStructuredLaunchPart(
       claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
     void forgetClaudeNeedsAuth(launchHome, delivered.hostNames)
+    const options = await withClaudeRouterSettings(
+      {
+        ...CLAUDE_STRUCTURED_BASE_OPTIONS,
+        ...permission,
+        ...discovery,
+        ...(await claudeBotSessionOptions(basis, linked.projects, delivered, flags)),
+        ...(promptSuggestions ? { promptSuggestions } : {}),
+        extraArgs: {
+          ...discovery.extraArgs,
+          ...CLAUDE_STRUCTURED_BASE_OPTIONS.extraArgs,
+          ...permission.extraArgs,
+          ...thinkingDisplayArgs,
+          ...chromeArgs
+        },
+        // Claude owns where a resumed conversation continues; the stored leaf is Orca's bookkeeping.
+        ...(resumesTranscript
+          ? { resume: providerSessionId }
+          : { sessionId: providerSessionId, ...(fork ? claudeRewindForkOptions(fork) : {}) })
+      },
+      {
+        cwd,
+        launchEnv: basis.launchEnv(),
+        routerEnv: (await deps.resolveRouterEnv?.()) ?? {}
+      }
+    )
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
         prefixArgs,
         account: accountRecipe.route === 'managed' ? 'managed' : 'system',
         accountRecipe,
-        options: {
-          ...CLAUDE_STRUCTURED_BASE_OPTIONS,
-          ...permission,
-          ...discovery,
-          ...(await claudeBotSessionOptions(basis, linked.projects, delivered, flags)),
-          ...(promptSuggestions ? { promptSuggestions } : {}),
-          extraArgs: {
-            ...discovery.extraArgs,
-            ...CLAUDE_STRUCTURED_BASE_OPTIONS.extraArgs,
-            ...permission.extraArgs,
-            ...thinkingDisplayArgs,
-            ...chromeArgs
-          },
-          // Claude owns where a resumed conversation continues; the stored leaf is Orca's bookkeeping.
-          ...(resumesTranscript
-            ? { resume: providerSessionId }
-            : { sessionId: providerSessionId, ...(fork ? claudeRewindForkOptions(fork) : {}) })
-        },
+        options,
         claudeConfigDir: launchHome,
         providerSessionId,
         resumeLeafUuid: resumesTranscript ? leafUuid : null,

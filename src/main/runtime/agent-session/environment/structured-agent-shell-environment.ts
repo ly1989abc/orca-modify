@@ -205,6 +205,8 @@ export type StructuredAgentEnvironmentSources = {
   resolveShellEnvironmentPolicy?: () => NativeChatShellEnvironmentPolicy
   /** The user's per-agent environment overlay from settings. */
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
+  /** The model-router gateway's env, read per acquisition so settings and health changes reach new chats. */
+  resolveRouterEnv?: () => Promise<Record<string, string>>
 }
 
 /** Reread policy and agent overlays on each acquisition so settings changes reach new chats without restart. */
@@ -228,7 +230,8 @@ export function createStructuredAgentEnvironmentResolvers(
     structuredAgentBaseEnvironment({
       shellEnv: await shellEnvironment(cachedOnly),
       policy: sources.resolveShellEnvironmentPolicy?.() ?? nativeChatShellEnvironmentPolicy(null),
-      processEnv: sources.processEnvironment
+      processEnv: sources.processEnvironment,
+      routerEnv: await sources.resolveRouterEnv?.()
     })
   return {
     refreshAfterMissingProgram: injected
