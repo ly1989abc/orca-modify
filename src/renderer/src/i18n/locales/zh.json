@@ -24833,8 +24833,8 @@
           "checking": "正在检查匹配的工作区…",
           "checkFailed": "无法检查匹配的工作区",
           "inactiveDescription_one": "1 天无活动。",
-          "botWorkspaces": "删除已完成的 bot 工作区",
-          "botWorkspacesDescription": "当 bot 完成任务且工作已落地，或在闲置 7 天后移除。有未提交更改时会保留工作区，未合并的分支也会保留。",
+          "botWorkspaces": "删除 bot 创建的临时 worktree",
+          "botWorkspacesDescription": "仅清理 bot、自动化或编排任务自己创建的临时 worktree，不含项目主工作区、人工工作区或 bot 默认工作目录。当任务完成且工作已落地，或闲置 7 天后移除；有未提交更改时保留工作区，未合并的分支保留但 worktree 目录会被移除。",
           "workspaceCountWithSize_one": "1 个工作区 · {{size}}",
           "workspaceCount_one": "1 个工作区",
           "workspaceCountWithSizeHide_one": "1 个工作区 · {{size}} · 隐藏",
@@ -24843,9 +24843,9 @@
         "protection": {
           "title": "保护",
           "keepIgnoredFiles": "保留含有被忽略文件的工作区",
-          "keepIgnoredFilesDescription": "不适用于“删除已完成的 bot 工作区”规则。.env 和本地配置这类文件无法恢复，node_modules 和构建产物不算在内。",
+          "keepIgnoredFilesDescription": "不适用于“删除 bot 创建的临时 worktree”规则。.env 和本地配置这类文件无法恢复，node_modules 和构建产物不算在内。",
           "alwaysKeptLabel": "始终保留",
-          "alwaysKeptList": "已固定的工作区、正在运行的智能体或终端、编辑器中未保存的更改、未提交的更改、未推送的提交"
+          "alwaysKeptList": "已固定的工作区、正在运行的智能体或终端、编辑器中未保存的更改、未提交的更改、未推送的提交（具名分支上的 bot 临时 worktree 保留其分支）"
         },
         "activity": {
           "loadFailed": "无法加载活动记录：{{error}}",
@@ -24890,7 +24890,7 @@
           "automationRun": "自动化运行",
           "orchestrationWorker": "编排工作者",
           "mergedNumber": "{{label}} · #{{number}}",
-          "botWorkspace": "bot 工作区"
+          "botWorkspace": "bot 临时 worktree"
         },
         "keep": {
           "pinned": "已固定",
@@ -24979,7 +24979,7 @@
           "automationRuns": "自动化工作区",
           "orchestrationWorkers": "编排工作者",
           "off": "关闭",
-          "botWorkspaces": "已完成的 bot 工作区"
+          "botWorkspaces": "bot 临时 worktree"
         },
         "disableIgnoredFiles": {
           "title": "关闭被忽略文件保护？",

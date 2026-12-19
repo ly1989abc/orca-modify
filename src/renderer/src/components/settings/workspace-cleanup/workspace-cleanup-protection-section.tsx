@@ -29,7 +29,7 @@ export function WorkspaceCleanupProtectionSection({
         label={t('components.settings.workspaceCleanup.protection.alwaysKeptLabel', 'Always kept')}
         description={t(
           'components.settings.workspaceCleanup.protection.alwaysKeptList',
-          'Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (bot workspaces on a named branch keep their branch).'
+          'Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (temporary bot worktrees on a named branch keep their branch).'
         )}
         control={null}
       />

@@ -4,6 +4,8 @@ import { getDefaultWorkspaceCleanupRules } from '../../../../../shared/workspace
 import type { WorkspaceCleanupReport } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { useAppStore } from '@/store'
 import { SettingsSection } from '../section-layout/SettingsSection'
+import { WorkspaceCleanupActivitySection } from './workspace-cleanup-activity-section'
+import { WorkspaceCleanupProtectionSection } from './workspace-cleanup-protection-section'
 import { WorkspaceCleanupSettingsPane } from './WorkspaceCleanupSettingsPane'
 
 const settings = {
@@ -43,6 +45,28 @@ const report: WorkspaceCleanupReport = {
   ]
 }
 
+const botReasonReport: WorkspaceCleanupReport = {
+  ...report,
+  runs: [
+    {
+      ...report.runs[0],
+      rows: [
+        {
+          worktreeId: 'app::/Users/test/orca/workspaces/app/bot-task',
+          repoId: 'app',
+          repoName: 'app',
+          displayName: 'bot-task',
+          branch: 'bot-task',
+          path: '/Users/test/orca/workspaces/app/bot-task',
+          outcome: 'removed',
+          reason: 'bot-workspace',
+          sizeBytes: 120_000_000
+        }
+      ]
+    }
+  ]
+}
+
 function setup(): void {
   Object.assign(window.api, {
     runtime: {
@@ -56,7 +80,13 @@ function setup(): void {
   })
 }
 
-function Pane(): React.JSX.Element {
+function Pane({
+  botRuleOnly = false,
+  children
+}: {
+  botRuleOnly?: boolean
+  children?: React.ReactNode
+}): React.JSX.Element {
   const current = useAppStore((state) => state.settings)
   return (
     <div className="settings-view-shell px-4">
@@ -72,7 +102,9 @@ function Pane(): React.JSX.Element {
           updateSettings={(updates) =>
             useAppStore.setState((state) => ({ settings: { ...state.settings!, ...updates } }))
           }
+          botRuleOnly={botRuleOnly}
         />
+        {children}
       </SettingsSection>
     </div>
   )
@@ -83,4 +115,23 @@ export const withActivity = defineFixture({
   store: { settings },
   setup,
   render: () => <Pane />
+})
+
+// Copy review for the bot worktree rename: the bot rule row, protection wording, and a bot reason.
+export const botWorktreeCopy = defineFixture({
+  width: 760,
+  store: { settings },
+  setup,
+  render: () => (
+    <Pane botRuleOnly>
+      <WorkspaceCleanupProtectionSection
+        keepIgnoredFiles={false}
+        disabled={false}
+        onToggleKeepIgnoredFiles={() => {}}
+      />
+      <WorkspaceCleanupActivitySection
+        hostReport={{ state: 'ready', report: botReasonReport, readAt: startedAt }}
+      />
+    </Pane>
+  )
 })

@@ -25868,8 +25868,8 @@
           "inactiveDescription_other": "No activity for {{count}} days.",
           "checking": "Checking which workspaces match…",
           "checkFailed": "Couldn't check which workspaces match.",
-          "botWorkspaces": "Delete finished bot workspaces",
-          "botWorkspacesDescription": "Removed once a bot finishes and its work is landed, or after 7 idle days. Uncommitted changes keep the workspace, and unmerged branches are kept.",
+          "botWorkspaces": "Delete temporary worktrees created by bots",
+          "botWorkspacesDescription": "Removes only temporary worktrees created by bots, automations, or orchestration tasks — not project main workspaces, manual workspaces, or a bot's default working directory. Removed once the task is done and its work is landed, or after 7 idle days; uncommitted changes keep the worktree, and unmerged branches are kept while the worktree folder is removed.",
           "previewRuleAria": "Preview {{rule}}",
           "workspaceCountWithSize_one": "1 workspace · {{size}}",
           "workspaceCountWithSize_other": "{{count}} workspaces · {{size}}",
@@ -25889,9 +25889,9 @@
         "protection": {
           "title": "Protection",
           "keepIgnoredFiles": "Keep workspaces with ignored files",
-          "keepIgnoredFilesDescription": "Doesn't apply to the Delete finished bot workspaces rule. Files like .env and local config can't be recovered. node_modules and build output don't count.",
+          "keepIgnoredFilesDescription": "Doesn't apply to the Delete temporary worktrees created by bots rule. Files like .env and local config can't be recovered. node_modules and build output don't count.",
           "alwaysKeptLabel": "Always kept",
-          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (bot workspaces on a named branch keep their branch)."
+          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (temporary bot worktrees on a named branch keep their branch)."
         },
         "activity": {
           "loadFailed": "Couldn't load activity: {{error}}",
@@ -25936,7 +25936,7 @@
           "automationRun": "Automation run",
           "orchestrationWorker": "Orchestration worker",
           "mergedNumber": "{{label}} · #{{number}}",
-          "botWorkspace": "Bot workspace"
+          "botWorkspace": "Bot temporary worktree"
         },
         "keep": {
           "pinned": "Pinned",
@@ -26025,7 +26025,7 @@
           "automationRuns": "Automation workspaces",
           "orchestrationWorkers": "Orchestration workers",
           "off": "Off",
-          "botWorkspaces": "Finished bot workspaces"
+          "botWorkspaces": "Temporary bot worktrees"
         },
         "disableIgnoredFiles": {
           "title": "Turn off ignored-file protection?",
