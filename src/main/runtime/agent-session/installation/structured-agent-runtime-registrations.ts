@@ -155,7 +155,8 @@ function createClaudeAdapter(
           ...(deps.claudeCliFlags ? { cliFlags: deps.claudeCliFlags } : {}),
           ...(deps.nativeChatPromptSuggestions
             ? { promptSuggestions: deps.nativeChatPromptSuggestions }
-            : {})
+            : {}),
+          ...(deps.resolveRouterEnv ? { resolveRouterEnv: deps.resolveRouterEnv } : {})
         }),
         deps.workspaceTrust
       )

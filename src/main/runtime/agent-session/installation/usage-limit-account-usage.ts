@@ -15,6 +15,7 @@ import {
 } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
+import { routerSessionEnv } from '../../../router-gateway/router-gateway-wiring'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
@@ -59,18 +60,7 @@ async function canonicalHome(raw: string): Promise<string> {
   return normalizeRuntimePathForComparison((await realpath(absolute).catch(() => null)) ?? absolute)
 }
 
-type AccountSettings = Partial<
-  Pick<
-    GlobalSettings,
-    | 'claudeManagedAccounts'
-    | 'codexManagedAccounts'
-    | 'nativeChatInheritShellEnvironment'
-    | 'nativeChatShellEnvironmentVariables'
-    | 'agentDefaultEnv'
-    | 'httpProxyUrl'
-    | 'httpProxyBypassRules'
-  >
->
+type AccountSettings = Partial<AccountSwitchSettings>
 
 /** A source replaced, never mutated, when it changes; its identity is its version. */
 type WitnessedSource =
@@ -136,6 +126,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
           resolveEnvironment: deps.shellEnvironment,
           resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings),
           resolveAgentLaunchEnv: () => deps.claudeLaunchEnv(settings),
+          resolveRouterEnv: () => routerSessionEnv(settings.routerGatewayUrl),
           ...(deps.processEnvironment ? { processEnvironment: deps.processEnvironment } : {})
         })
         const env = await environment.resolveAgentEnvironment('claude')

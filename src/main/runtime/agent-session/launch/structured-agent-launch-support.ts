@@ -35,6 +35,7 @@ import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-se
 import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { agentSessionInstallCommand } from '../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { routerSessionEnv } from '../../../router-gateway/router-gateway-wiring'
 
 export type LaunchEnvironmentSettings = Pick<
   GlobalSettings,
@@ -43,6 +44,7 @@ export type LaunchEnvironmentSettings = Pick<
   | 'nativeChatShellEnvironmentVariables'
   | 'httpProxyUrl'
   | 'httpProxyBypassRules'
+  | 'routerGatewayUrl'
 > &
   Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'antigravityChatAuth'>> &
   AgentLaunchProfileSettings
@@ -157,7 +159,8 @@ export async function resolveHostStructuredAgentLaunchEnvironment(
     cachedOnly
       ? structuredAgentBaseEnvironment({
           shellEnv: await hostShellEnvironment(true),
-          policy: nativeChatShellEnvironmentPolicy(settings)
+          policy: nativeChatShellEnvironmentPolicy(settings),
+          routerEnv: await routerSessionEnv(settings.routerGatewayUrl)
         })
       : await resolveHostAgentBaseEnvironment(settings),
     structuredAgentSettingsEnv(agent, settings),
@@ -185,7 +188,8 @@ export async function structuredAgentHostLaunchSources(
     prewarm: false,
     processEnvironment: { ...process.env },
     resolveShellEnvironmentPolicy: () => policy,
-    resolveAgentLaunchEnv: () => overlay
+    resolveAgentLaunchEnv: () => overlay,
+    resolveRouterEnv: () => routerSessionEnv(runtime.requireStore().getSettings().routerGatewayUrl)
   })
   const release = environment.bindCatalogSources([agent])
   signal.addEventListener('abort', release, { once: true })

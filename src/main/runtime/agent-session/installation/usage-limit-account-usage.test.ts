@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { describe, expect, it, vi } from 'vitest'
 import {
   continuesAfterUsageLimit,
   lowerSwitchFloorForCut
@@ -13,8 +15,12 @@ import type { AgentSessionStatusSummary } from '../../../../shared/agent-session
 import { structuredStatusSummariesEqual } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-summary-equality'
 import {
   earliestOtherCoolingDownAccountResetAt,
+  usageLimitAccountSources,
   usageLimitAutoContinueSwitchDeps
 } from './usage-limit-account-usage'
+
+const { routerSessionEnv } = vi.hoisted(() => ({ routerSessionEnv: vi.fn() }))
+vi.mock('../../../router-gateway/router-gateway-wiring', () => ({ routerSessionEnv }))
 
 const NOW = 1_700_000_000_000
 
@@ -363,5 +369,31 @@ describe('usageLimitAutoContinueSwitchDeps', () => {
     expect(staleDeps.earliestSwitchResetAt({ provider: 'claude' }, NOW)).toBe(NOW + 1_200_000)
     // 2 minutes later the reading is 31 minutes old (> STALE_THRESHOLD_MS), so cache expires and returns undefined.
     expect(staleDeps.earliestSwitchResetAt({ provider: 'claude' }, NOW + 120_000)).toBeUndefined()
+  })
+})
+
+describe('usageLimitAccountSources router gateway env', () => {
+  it('classifies a claude launch through the configured router gateway as non-subscription', async () => {
+    routerSessionEnv.mockResolvedValueOnce({ ANTHROPIC_BASE_URL: 'http://127.0.0.1:19974' })
+    const sources = usageLimitAccountSources({
+      rateLimits: () => ({
+        usageReadingAccount: () => null,
+        usageReading: () => null,
+        requestUsageReading: () => true
+      }),
+      settings: () => ({ routerGatewayUrl: 'http://127.0.0.1:19974' }),
+      shellEnvironment: async () => ({}),
+      shellEnvironmentRevision: () => 1,
+      claudeLaunchEnv: () => ({}),
+      processEnvironment: {}
+    })
+
+    const usage = await sources.accountUsage('claude', {
+      variable: 'CLAUDE_CONFIG_DIR',
+      path: join(tmpdir(), 'router-gateway-usage-home')
+    })
+
+    expect(routerSessionEnv).toHaveBeenCalledWith('http://127.0.0.1:19974')
+    expect(usage?.scope).toContain('non-subscription')
   })
 })
