@@ -677,3 +677,42 @@ describe('workspace location rekey', () => {
     expect(reopened.getRecord('session-ssh')?.location).toEqual(sshTwin)
   })
 })
+
+describe('launch directory repoint', () => {
+  it('repoints only the exact current pin and persists across reopen', async () => {
+    const store = await open()
+    await establishOwner(store)
+    await store.pinLaunchDirectory('session-alpha', '/bots/home')
+    const repointed = await store.repointLaunchDirectory(
+      'session-alpha',
+      '/bots/home',
+      '/workspaces/project'
+    )
+    expect(repointed.launchDirectory).toBe('/workspaces/project')
+
+    const mismatched = await store.repointLaunchDirectory(
+      'session-alpha',
+      '/somewhere/else',
+      '/workspaces/other'
+    )
+    expect(mismatched.launchDirectory).toBe('/workspaces/project')
+
+    await closeTestAgentSessionDatabase(directory)
+    const reopened = await open()
+    expect(reopened.getRecord('session-alpha')?.launchDirectory).toBe('/workspaces/project')
+  })
+
+  it('repoints an unpinned record only when from is null', async () => {
+    const store = await open()
+    await establishOwner(store)
+    expect(store.getRecord('session-alpha')?.launchDirectory).toBeUndefined()
+    const ignored = await store.repointLaunchDirectory(
+      'session-alpha',
+      '/bots/home',
+      '/workspaces/x'
+    )
+    expect(ignored.launchDirectory).toBeUndefined()
+    const repointed = await store.repointLaunchDirectory('session-alpha', null, '/workspaces/x')
+    expect(repointed.launchDirectory).toBe('/workspaces/x')
+  })
+})

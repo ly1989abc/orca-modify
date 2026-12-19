@@ -218,6 +218,11 @@ export function invalidateAiVaultServiceCache(paths: string[]): Promise<void> {
   return sharedClient?.invalidate(paths) ?? Promise.resolve()
 }
 
+/** Whether an AI Vault scanner child was started, so a forced refresh need not spawn one. */
+export function aiVaultServiceClientActive(): boolean {
+  return sharedClient !== null
+}
+
 export function clearAiVaultServiceRestartCircuit(): void {
   sharedClient?.clearRestartCircuit()
 }

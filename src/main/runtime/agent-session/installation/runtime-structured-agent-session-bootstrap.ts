@@ -40,6 +40,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostAntigravityChatCanSwitchAccount } from '../../../antigravity/antigravity-chat-can-switch-account'
 import { acpAutoVersionFallbackAllowed } from '../../../acp/launch/acp-launch-registry'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
+import { migrateBotChatsOnStartup } from '../../../bots/bot-chat-workspace-startup'
 
 type StructuredHostDeps = Exclude<
   Parameters<typeof installStructuredAgentSessionHost>[0],
@@ -179,6 +180,12 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       hostId: LOCAL_EXECUTION_HOST_ID,
       claimKeyId: context.claimKeyId,
       logger,
+      migrateBotChatsToWorkspaces: (recordStore) =>
+        migrateBotChatsOnStartup({
+          store: context.requireStore(),
+          records: recordStore,
+          logger
+        }).then(() => undefined),
       ...context.structuredAgentCatalogDependencies(),
       ...context.botStructuredSessionHostDeps(() => context.requireStore()),
       claudeCliFlags: claudeCliFlagSupport,

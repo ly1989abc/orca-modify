@@ -300,6 +300,17 @@ async function install(
   // Before the host serves reads: a chat opened right after an update finds its visuals in place.
   attempt.stage = 'migrating legacy chat visuals'
   await migrateLegacyNativeChatVisualsFolders(deps.stateDirectory, logger)
+  if (deps.migrateBotChatsToWorkspaces) {
+    attempt.stage = 'migrating bot chats to workspaces'
+    try {
+      await deps.migrateBotChatsToWorkspaces(recordStore.store)
+    } catch (error) {
+      logger.warn('bot chat workspace migration failed', {
+        scope: 'botChatWorkspaceMigration',
+        error
+      })
+    }
+  }
   attempt.stage = 'loading chat host assembly'
   const { installOnJournal } = await import('./structured-agent-session-host-assembly')
   // Installing publishes the host synchronously, so an attempt given up on never installs a second one.
