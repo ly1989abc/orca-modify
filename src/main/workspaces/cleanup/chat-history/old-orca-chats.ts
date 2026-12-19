@@ -15,6 +15,7 @@ import type {
 import { profileStateWriterFailureOutcome } from '../../../persistence/profile-state/writer/profile-state-writer-errors'
 import { reportChatHistoryCleanupRun } from '../../../telemetry/deleted-chats-telemetry'
 import { listHostNativeChats, nativeWorkspaceChats } from './deleted-workspace-native-chats'
+import { botHomeWorkspaceFolders } from './deleted-bot-home-paths'
 import { readListedFolders, readWorkspaceParents } from './deleted-workspace-folders'
 import { groupChatsByGoneFolder } from './gone-workspace-folder-groups'
 import { hasNewCleanupEntry } from '../workspace-cleanup-enabled-rules'
@@ -41,7 +42,12 @@ async function previewDeletedWorkspaceOrcaChats(
   }
   const groups = await groupChatsByGoneFolder(
     { signal, listed, parentIds: parents.ids },
-    nativeWorkspaceChats(listHostNativeChats(), Date.now(), parents.botsRootPaths)
+    nativeWorkspaceChats(
+      listHostNativeChats(),
+      Date.now(),
+      parents.botsRootPaths,
+      botHomeWorkspaceFolders(store)
+    )
   )
   return [...groups.values()].flatMap(({ chats }) => chats)
 }

@@ -226,6 +226,16 @@ describe('resolveBotSessionEnv：共享记忆角色', () => {
     })
   })
 
+  it('未 pin、空路径或旧 bot home 目录不会抛错，按 worker 处理', async () => {
+    const store = roleStore('/work/api')
+    const lead = bot({ memoryRole: 'lead', hostProjects: ['proj_bot'] })
+    for (const launchDirectory of [undefined, '', '/bots/yard']) {
+      await expect(resolveBotSessionEnv(lead, store, launchDirectory)).resolves.toMatchObject({
+        YARD_BOT_ROLE: 'worker'
+      })
+    }
+  })
+
   it('root 不看目录，处处都是 root', async () => {
     const store = roleStore('/work/api')
     await expect(

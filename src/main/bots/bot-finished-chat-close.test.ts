@@ -32,6 +32,7 @@ import {
 } from './bot-finished-chat-sweeps'
 import { StructuredAgentSessionIdleSweep } from '../native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
+import { rememberDeletedBotHome } from '../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import { BotItemsStore } from './bot-items-store'
 import type { TabPerson } from './team-share/teammate-rules'
 import {
@@ -760,6 +761,28 @@ describe('closeFinishedBotChat', () => {
       expectTabPlace(backgroundChat, 'closed')
     }
   )
+
+  it('closes a tabless deleted-bot orphan whose chat ran in a workspace cwd', async () => {
+    let clock = HOST_TEST_NOW
+    const [orphanChat] = [12].map(testChatId)
+    const root = mkdtempSync(join(tmpdir(), 'orca-orphan-bot-workspace-'))
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+    const botsRoot = join(root, 'bots')
+    const workspace = join(root, 'work')
+    rememberDeletedBotHome(botsRoot, {
+      folderWorkspaceId: HOME_FOLDER_ID,
+      folderPath: join(botsRoot, 'finish-bot')
+    })
+    const { rig: r, runtime, bg } = await setup(orphanChat, () => clock)
+    await background(r, orphanChat)
+    await r.store.pinLaunchDirectory(orphanChat, workspace)
+    bg.bots = []
+    bg.folders = []
+
+    clock += QUIET_BOT_CHAT_CLOSE_MS + 60_000
+    expect(await closeFinishedBotChatsOnStart(runtime, botsRoot)).toBe(1)
+    expectTabPlace(orphanChat, 'closed')
+  })
 
   it('counts only finished chats toward the host-start bound', async () => {
     let clock = HOST_TEST_NOW

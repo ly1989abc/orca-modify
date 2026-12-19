@@ -1,5 +1,5 @@
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { resolveBotLaunchDirectory } from '../../../bots/bot-workspace-directory'
+import { resolveBotWorktreeLaunchDirectory } from '../../../bots/bot-workspace-directory'
 import { resolveStructuredAgentSessionForkIntent } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-fork-intent'
 import {
   captureStructuredAgentCliSource,
@@ -26,8 +26,6 @@ import { hasPersistedStructuredAgentSessionStore as hasPersistedStructuredAgentS
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
 import { ensureStructuredAgentSessionHostAfterStartupOpen } from '../../agent-session/installation/structured-agent-session-runtime'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
-import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
-import { lookupFolderWorkspace } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
@@ -39,6 +37,11 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
   ): ReturnType<
     RestoreStructuredAgentSessionTabsOnceMethods['restoreStructuredAgentSessionTabsOnce']
   >
+
+  /** The bot workspace a new chat or its precheck runs in, for a bot-home workspace selector. */
+  private resolveBotHostLaunchDirectory(worktree: string): Promise<string | undefined> {
+    return resolveBotWorktreeLaunchDirectory(this, worktree)
+  }
 
   /** A workspace, or a repo a workspace is about to be created in, which runs where the repo does. */
   async getStructuredAgentSessionCreateSupport(
@@ -53,7 +56,9 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       return structuredAgentCreateSupportAt({
         ...at,
         location,
-        workspacePath: async () => (await this.resolveRuntimeFileTarget(place)).worktree.path
+        workspacePath: async () =>
+          (await this.resolveBotHostLaunchDirectory(place)) ??
+          (await this.resolveRuntimeFileTarget(place)).worktree.path
       })
     }
     const repo = await this.resolveRepoSelector(place.repo)
@@ -106,22 +111,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             (source) => this.getStructuredAgentCliSourceRoute(source)
           )
         : undefined)
-    const store = this.requireStore()
-    const botFolderId = folderIdOfSelector(input.worktree)
-    const botFolder = botFolderId ? lookupFolderWorkspace(store, botFolderId) : undefined
-    const botHomeFolder = botFolder && !botFolder.connectionId ? botFolder.folderPath : undefined
-    const hostLaunchDirectory = await resolveBotLaunchDirectory({
-      bots: store.getBots?.() ?? [],
-      botFolderId: botFolder?.id ?? null,
-      botHomeFolder,
-      worktree: input.worktree,
-      floatingPath: async () => (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path,
-      projects: store.getProjects?.() ?? [],
-      repos: store.getRepos(),
-      // The chat runs where its place does; an unresolved place keeps the local read (reported below).
-      executionHostId: (await this.resolveRuntimeFileTarget(input.worktree).catch(() => undefined))
-        ?.executionHostId
-    })
+    const hostLaunchDirectory = await this.resolveBotHostLaunchDirectory(input.worktree)
     // A fork runs where its source runs, and an adopted conversation where it was saved.
     const resolved = input.forkFrom
       ? await resolveStructuredAgentSessionForkIntent({
@@ -139,7 +129,10 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             hostLaunchDirectory
           )
         )
-    return !resolved.hostLaunchDirectory && hostLaunchDirectory
+    return !resolved.hostLaunchDirectory &&
+      !input.resumeFrom &&
+      !input.forkFrom &&
+      hostLaunchDirectory
       ? { ...resolved, hostLaunchDirectory }
       : resolved
   }
