@@ -2,6 +2,7 @@ import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
 import { useCallback } from 'react'
 import type React from 'react'
 import type { RefObject } from 'react'
+import { useAppStore } from '@/store/index'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { toast } from 'sonner'
 import type { TreeNode } from '../tree/file-explorer-types'
@@ -31,6 +32,7 @@ type UseFileExplorerHandlersParams = {
       preview?: boolean
       suppressActiveRuntimeFallback?: boolean
       focusEditor?: boolean
+      placementWorkspaceId?: string
     }
   ) => void
   makePreviewFilePermanent: (filePath: string) => void
@@ -59,6 +61,7 @@ type OpenFileOptions = Parameters<UseFileExplorerHandlersParams['openFile']>[1]
 export async function activateFileExplorerNode(args: {
   node: TreeNode
   activeWorktreeId: string | null
+  placementWorkspaceId?: string | null
   runtimeEnvironmentId?: string | null
   openFile: (params: OpenFileParams, options?: OpenFileOptions) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
@@ -71,6 +74,7 @@ export async function activateFileExplorerNode(args: {
   const {
     node,
     activeWorktreeId,
+    placementWorkspaceId,
     openFile,
     toggleDir,
     canToggleDirectories = true,
@@ -147,7 +151,8 @@ export async function activateFileExplorerNode(args: {
       // Hand focus to the editor even if rich-editor mounting finishes after the row takes browser focus.
       focusEditor: true,
       // Suppress runtime fallback for explicit local opens.
-      suppressActiveRuntimeFallback: fileRuntimeEnvironmentId === null
+      suppressActiveRuntimeFallback: fileRuntimeEnvironmentId === null,
+      ...(placementWorkspaceId ? { placementWorkspaceId } : {})
     }
   )
 }
@@ -165,11 +170,14 @@ export function useFileExplorerHandlers({
   setSelectedPath,
   scrollRef
 }: UseFileExplorerHandlersParams): UseFileExplorerHandlersReturn {
+  // The active chat/window workspace takes opened tabs; the explorer tree may browse a mapped repo worktree.
+  const placementWorkspaceId = useAppStore((s) => s.activeWorktreeId) ?? activeWorktreeId
   const handleClick = useCallback(
     (node: TreeNode) => {
       void activateFileExplorerNode({
         node,
         activeWorktreeId,
+        placementWorkspaceId,
         runtimeEnvironmentId,
         openFile,
         toggleDir,
@@ -182,6 +190,7 @@ export function useFileExplorerHandlers({
     },
     [
       activeWorktreeId,
+      placementWorkspaceId,
       runtimeEnvironmentId,
       canToggleDirectories,
       loadDir,

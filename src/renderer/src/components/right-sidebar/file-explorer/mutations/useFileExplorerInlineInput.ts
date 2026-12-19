@@ -113,6 +113,7 @@ export function useFileExplorerInlineInput({
   scrollRef,
   refreshDir
 }: UseFileExplorerInlineInputParams): UseFileExplorerInlineInputResult {
+  const placementWorkspaceId = useAppStore((s) => s.activeWorktreeId) ?? activeWorktreeId
   const toggleDir = appStoreActions.toggleDir
   const openFile = appStoreActions.openFile
   const [inlineInput, setInlineInput] = useState<InlineInput | null>(null)
@@ -257,7 +258,10 @@ export function useFileExplorerInlineInput({
                   language: detectLanguage(name),
                   mode: 'edit'
                 },
-                { suppressActiveRuntimeFallback: runtimeEnvironmentId === null }
+                {
+                  suppressActiveRuntimeFallback: runtimeEnvironmentId === null,
+                  ...(placementWorkspaceId ? { placementWorkspaceId } : {})
+                }
               )
             }
           } catch (err) {
@@ -279,7 +283,15 @@ export function useFileExplorerInlineInput({
       setInlineInput(null)
       scheduleScrollFocus()
     },
-    [inlineInput, activeWorktreeId, worktreePath, refreshDir, openFile, scheduleScrollFocus]
+    [
+      inlineInput,
+      activeWorktreeId,
+      placementWorkspaceId,
+      worktreePath,
+      refreshDir,
+      openFile,
+      scheduleScrollFocus
+    ]
   )
 
   return {

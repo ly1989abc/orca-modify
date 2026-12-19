@@ -20,7 +20,7 @@ const probe = vi.hoisted(() => ({
 }))
 
 const FILES: Record<string, string[]> = {
-  '/repo': ['project-note.ts'],
+  '/repo': ['README.md', 'project-note.ts'],
   '/bots/yard': ['SOUL.md', 'SOUL-note.md']
 }
 
@@ -462,7 +462,7 @@ describe('bot chat explorer sources', () => {
         worktreeId: WORKSPACE_ID,
         relativePath: 'project-note.ts'
       }),
-      expect.anything()
+      expect.objectContaining({ placementWorkspaceId: HOME })
     )
 
     openFile.mockClear()
@@ -480,8 +480,80 @@ describe('bot chat explorer sources', () => {
         worktreeId: HOME,
         relativePath: 'SOUL.md'
       }),
-      expect.anything()
+      expect.objectContaining({ placementWorkspaceId: HOME })
     )
     expect(useAppStore.getState().activeWorktreeId).toBe(HOME)
+  })
+
+  it('places a workspace-tab preview tab in the active bot workspace and keeps the file on its worktree', async () => {
+    renderExplorer()
+    await settle()
+
+    await act(async () => {
+      fireEvent.click(rowButton('project-note.ts'))
+      await Promise.resolve()
+    })
+    await settle()
+
+    const state = useAppStore.getState()
+    const opened = state.openFiles.find((file) => file.filePath === `${REPO_PATH}/project-note.ts`)
+    expect(opened).toMatchObject({
+      worktreeId: WORKSPACE_ID,
+      relativePath: 'project-note.ts',
+      isPreview: true
+    })
+    const homeTabs = state.unifiedTabsByWorktree?.[HOME] ?? []
+    const previewTab = homeTabs.find((tab) => tab.entityId === opened?.id)
+    expect(previewTab).toMatchObject({ worktreeId: HOME, groupId: GROUP_ID, isPreview: true })
+    expect(state.groupsByWorktree?.[HOME]?.[0]?.activeTabId).toBe(previewTab?.id)
+    expect(state.unifiedTabsByWorktree?.[WORKSPACE_ID] ?? []).toEqual([])
+    expect(state.activeTabTypeByWorktree[HOME]).toBe('editor')
+    expect(state.activeWorktreeId).toBe(HOME)
+  })
+
+  it('places a search-result preview in the active bot workspace', async () => {
+    renderExplorer()
+    await settle()
+    const input = openSearch()
+    fireEvent.change(input, { target: { value: 'note' } })
+    await settle()
+    const searchTextOption = document.querySelector('[data-combined-search-search-text]')
+    if (!searchTextOption) {
+      throw new Error('no search text option')
+    }
+    fireEvent.click(searchTextOption)
+    await settle(400, 2)
+
+    fireEvent.click(screen.getByTitle('project-note.ts:1'))
+    await settle()
+
+    const state = useAppStore.getState()
+    const opened = state.openFiles.find((file) => file.filePath === `${REPO_PATH}/project-note.ts`)
+    expect(opened).toMatchObject({ worktreeId: WORKSPACE_ID })
+    const previewTab = (state.unifiedTabsByWorktree?.[HOME] ?? []).find(
+      (tab) => tab.entityId === opened?.id
+    )
+    expect(previewTab).toMatchObject({ worktreeId: HOME, groupId: GROUP_ID })
+    expect(state.unifiedTabsByWorktree?.[WORKSPACE_ID] ?? []).toEqual([])
+  })
+
+  it('places a row-menu markdown preview in the active bot workspace', async () => {
+    renderExplorer()
+    await settle()
+
+    fireEvent.contextMenu(rowButton('README.md'))
+    await settle()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open Markdown Preview' }))
+    await settle()
+
+    const state = useAppStore.getState()
+    const previewFile = state.openFiles.find(
+      (file) => file.filePath === `${REPO_PATH}/README.md` && file.mode === 'markdown-preview'
+    )
+    expect(previewFile).toMatchObject({ worktreeId: WORKSPACE_ID })
+    expect(
+      (state.unifiedTabsByWorktree?.[HOME] ?? []).some((tab) => tab.entityId === previewFile?.id)
+    ).toBe(true)
+    expect(state.unifiedTabsByWorktree?.[WORKSPACE_ID] ?? []).toEqual([])
   })
 })

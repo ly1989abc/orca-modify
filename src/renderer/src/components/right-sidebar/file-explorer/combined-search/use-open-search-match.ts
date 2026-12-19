@@ -7,6 +7,7 @@ import type {
 } from '../../../../../../shared/file-search/code-search-types'
 import { cancelRevealFrame, openMatchResult } from '../content-search/search-match-open'
 import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store/index'
 
 /** Opens a text match only when its result generation still belongs to the live draft. */
 export function useOpenSearchMatch({
@@ -45,7 +46,10 @@ export function useOpenSearchMatch({
         setMarkdownViewMode,
         setPendingEditorReveal,
         revealRafRef,
-        revealInnerRafRef
+        revealInnerRafRef,
+        // The active chat/window workspace takes the tab; the match still belongs to its result worktree.
+        placementWorkspaceId:
+          useAppStore.getState().activeWorktreeId ?? resultOwner?.worktreeId ?? null
       })
     },
     [
