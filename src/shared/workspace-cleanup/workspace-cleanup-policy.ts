@@ -10,6 +10,10 @@ export type WorkspaceCleanupInactiveAction = (typeof WORKSPACE_CLEANUP_INACTIVE_
 
 // Branch policy is fixed: merged branches are deleted, unmerged ones kept.
 export type WorkspaceCleanupRules = {
+  /**
+   * Temporary worktrees created by bots, automations, or orchestration tasks — not project main
+   * workspaces, manual workspaces, or a bot's default working directory. Key and default-on stay unchanged.
+   */
   botWorkspaces: { enabled: boolean }
   merged: { enabled: boolean }
   /** Days counted from the workspace's last activity. */

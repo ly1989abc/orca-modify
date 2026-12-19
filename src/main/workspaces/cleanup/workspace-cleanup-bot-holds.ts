@@ -1,4 +1,5 @@
-// Fail-closed bot workspace provenance, safety holds, and lossless qualification.
+// Fail-closed holds and lossless qualification for temporary worktrees created by bots.
+// "Bot workspace" here means that task worktree, never a project main, manual, or bot default workspace.
 import { isFinalAutomationRunStatus } from '../../../shared/automations/history/automation-run'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'

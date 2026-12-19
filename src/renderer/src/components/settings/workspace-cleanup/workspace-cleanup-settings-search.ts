@@ -60,15 +60,17 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
       botWorkspaces: {
         title: translate(
           'components.settings.workspaceCleanup.rules.botWorkspaces',
-          'Delete finished bot workspaces'
+          'Delete temporary worktrees created by bots'
         ),
         description: translate(
           'components.settings.workspaceCleanup.rules.botWorkspacesDescription',
-          'Removed once a bot finishes and its work is landed, or after 7 idle days. Uncommitted changes keep the workspace, and unmerged branches are kept.'
+          "Removes only temporary worktrees created by bots, automations, or orchestration tasks — not project main workspaces, manual workspaces, or a bot's default working directory. Removed once the task is done and its work is landed, or after 7 idle days; uncommitted changes keep the worktree, and unmerged branches are kept while the worktree folder is removed."
         ),
         keywords: [
           ...cleanupKeywords(),
-          ...translateSearchKeyword('components.settings.workspaceCleanup.search.bots', 'bots')
+          ...translateSearchKeyword('components.settings.workspaceCleanup.search.bots', 'bots', {
+            aliases: ['temporary worktree']
+          })
         ]
       },
       merged: {
@@ -156,7 +158,7 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
         ),
         description: translate(
           'components.settings.workspaceCleanup.protection.keepIgnoredFilesDescription',
-          "Doesn't apply to the Delete finished bot workspaces rule. Files like .env and local config can't be recovered. node_modules and build output don't count."
+          "Doesn't apply to the Delete temporary worktrees created by bots rule. Files like .env and local config can't be recovered. node_modules and build output don't count."
         ),
         keywords: [
           ...translateSearchKeyword(

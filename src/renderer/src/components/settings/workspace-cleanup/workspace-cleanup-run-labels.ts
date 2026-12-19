@@ -18,7 +18,7 @@ export function formatCleanupRuleReasonBadge(
 ): string {
   switch (reason) {
     case 'bot-workspace':
-      return t('components.settings.workspaceCleanup.reason.botWorkspace', 'Bot workspace')
+      return t('components.settings.workspaceCleanup.reason.botWorkspace', 'Bot temporary worktree')
     case 'merged':
       return t('components.settings.workspaceCleanup.reason.merged', 'Merged')
     case 'unchanged':
