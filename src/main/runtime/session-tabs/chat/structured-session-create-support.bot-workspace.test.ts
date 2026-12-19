@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Project } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -43,6 +43,13 @@ describe('bot workspace directory', () => {
     const file = join(root, 'not-a-folder')
     await (await import('node:fs/promises')).writeFile(file, 'x')
     expect(resolveBotWorkspaceDirectory(file)).toBeUndefined()
+  })
+
+  it('normalizes a configured workspace path, so a trailing separator or forward slashes still match', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-bot-workspace-'))
+    roots.push(root)
+    expect(resolveBotWorkspaceDirectory(`${root}${sep}`)).toBe(root)
+    expect(resolveBotWorkspaceDirectory(root.split(sep).join('/'))).toBe(root)
   })
 })
 
@@ -163,7 +170,7 @@ describe('resolveBotLaunchDirectory：真实 bot 记录形状下的工作区选�
       ...overrides
     })
 
-  it.each([BOT_HOME_ID, `folder:${BOT_HOME_ID}`])(
+  it.each([BOT_HOME_ID, `folder:${BOT_HOME_ID}`, `id:folder:${BOT_HOME_ID}`])(
     'botFolderId=%s 时按裸 UUID 的 bot.folderWorkspaceId 匹配到 bot.workspace',
     async (botFolderId) => {
       const workspace = await makeDir('orca-bot-workspace-')
@@ -187,6 +194,38 @@ describe('resolveBotLaunchDirectory：真实 bot 记录形状下的工作区选�
         repos: [{ id: 'r1', path: repoPath, connectionId: null }]
       })
     ).resolves.toBe(repoPath)
+  })
+
+  it('项目无 sourceRepoIds 时回退 members 仓库；显式 workspace 无效时也走同一回退', async () => {
+    const memberPath = await makeDir('orca-bot-member-')
+    const project = {
+      id: 'p1',
+      sourceRepoIds: [],
+      members: [{ id: 'm2', displayName: 'member-repo', kind: 'git' as const, repoId: 'r2' }]
+    }
+    const repos = [{ id: 'r2', path: memberPath, connectionId: null }]
+    await expect(
+      launch({
+        bots: [{ folderWorkspaceId: BOT_HOME_ID, workspace: undefined, projectId: 'p1' }],
+        botFolderId: BOT_HOME_ID,
+        projects: [project],
+        repos
+      })
+    ).resolves.toBe(memberPath)
+    await expect(
+      launch({
+        bots: [
+          {
+            folderWorkspaceId: BOT_HOME_ID,
+            workspace: join(memberPath, 'missing'),
+            projectId: 'p1'
+          }
+        ],
+        botFolderId: BOT_HOME_ID,
+        projects: [project],
+        repos
+      })
+    ).resolves.toBe(memberPath)
   })
 
   it('显式 workspace 不存在时仍尝试绑定项目的默认主仓库', async () => {

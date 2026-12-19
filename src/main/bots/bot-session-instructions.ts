@@ -28,7 +28,7 @@ type BotSessionLaunch = Pick<
   instructionsEachStart: boolean
 }
 
-/** A bot session's preamble, read from the folder it runs in, recorded as what its agent has. */
+/** A bot session's preamble, read from the bot's home folder, recorded as what its agent has. */
 export async function botSessionInstructions(
   context: Pick<BotTurnContext, 'launched' | 'linkedSkillsLaunched'>,
   bots: readonly (Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId'> &
@@ -58,7 +58,8 @@ export async function botSessionInstructions(
       context.launched(
         record.sessionId,
         bot.id,
-        launchDirectory,
+        // Later turns read and tag SOUL/MEMORY/memory/ in the home folder, not the chat's cwd.
+        homeFolder ?? launchDirectory,
         files,
         startsFresh(record),
         {
