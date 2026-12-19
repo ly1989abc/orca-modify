@@ -27620,6 +27620,11 @@
     "inputAriaLabel": "Terminal input"
   },
   "fileExplorer": {
+    "source": {
+      "label": "Explorer source",
+      "workspace": "Workspace",
+      "botConfig": "Bot config"
+    },
     "root": {
       "label": "Explorer root",
       "full": "Repository root",

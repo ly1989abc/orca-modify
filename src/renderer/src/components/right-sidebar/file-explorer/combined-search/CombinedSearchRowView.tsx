@@ -189,6 +189,7 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
           <ContextMenuTrigger asChild>{content}</ContextMenuTrigger>
           <FileExplorerRowContextMenu
             node={node}
+            workspaceId={workspaceId}
             isExpanded={false}
             deleteShortcutLabel={rowActions.deleteShortcutLabel}
             connectionId={rowActions.connectionId}

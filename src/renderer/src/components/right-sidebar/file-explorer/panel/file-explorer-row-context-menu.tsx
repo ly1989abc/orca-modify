@@ -56,6 +56,7 @@ const isMac = navigator.userAgent.includes('Mac')
 type FileExplorerRowContextMenuProps = Pick<
   FileExplorerRowProps,
   | 'node'
+  | 'workspaceId'
   | 'isExpanded'
   | 'deleteShortcutLabel'
   | 'connectionId'
@@ -80,6 +81,7 @@ type FileExplorerRowContextMenuProps = Pick<
 
 export function FileExplorerRowContextMenu({
   node,
+  workspaceId = null,
   isExpanded,
   deleteShortcutLabel,
   connectionId,
@@ -103,7 +105,7 @@ export function FileExplorerRowContextMenu({
 }: FileExplorerRowContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const openMarkdownPreview = appStoreActions.openMarkdownPreview
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = workspaceId
   const copyPathShortcutLabel = useShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useShortcutLabel('fileExplorer.copyRelativePath')
   const findInFolderShortcutLabel = useShortcutLabel('sidebar.search.toggle')
@@ -114,9 +116,9 @@ export function FileExplorerRowContextMenu({
   )
   const showCopyFileAction = shouldShowCopyFileAction(node, connectionId, selectionSize)
   const revealOwner = useAppStore((s) =>
-    getWorkspaceFileRevealOwner(s, s.activeWorktreeId, {
+    getWorkspaceFileRevealOwner(s, activeWorktreeId, {
       connectionId,
-      runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(s, s.activeWorktreeId)
+      runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId)
     })
   )
   const revealBlocked = isRevealOrEditorOpenBlocked(revealOwner)
