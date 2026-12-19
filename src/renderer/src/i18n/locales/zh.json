@@ -27370,6 +27370,11 @@
     "undo": "撤销"
   },
   "fileExplorer": {
+    "source": {
+      "label": "浏览器来源",
+      "workspace": "工作区",
+      "botConfig": "Bot 配置"
+    },
     "root": {
       "label": "文件浏览器根目录",
       "full": "仓库根目录",

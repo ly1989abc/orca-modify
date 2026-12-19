@@ -36,6 +36,8 @@ type FileExplorerVirtualRowsProps = {
   deleteShortcutLabel: string
   connectionId?: string | null
   sourceWorkspaceId?: string | null
+  /** The worktree the Explorer acts on; names the target for row actions. */
+  workspaceId?: string | null
   /** Cached ownership for selected paths hidden by collapse or filtering. */
   dirCache?: Record<string, DirCache>
   runtimeDownloadContext?: RuntimeFileOperationArgs | null
@@ -124,6 +126,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
     deleteShortcutLabel,
     connectionId,
     sourceWorkspaceId,
+    workspaceId,
     dirCache,
     runtimeDownloadContext,
     canOpenInOrcaBrowser = () => false,
@@ -236,6 +239,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               deleteShortcutLabel={deleteShortcutLabel}
               connectionId={connectionId}
               sourceWorkspaceId={sourceWorkspaceId}
+              workspaceId={workspaceId}
               resolveDragSourceOwner={resolveSourceOwner}
               runtimeDownloadContext={runtimeDownloadContext}
               canOpenInOrcaBrowser={canOpenInOrcaBrowser(n.path)}

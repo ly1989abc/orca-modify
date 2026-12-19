@@ -35,6 +35,8 @@ export type FileExplorerRowProps = {
   deleteShortcutLabel: string
   connectionId?: string | null
   sourceWorkspaceId?: string | null
+  /** The worktree the Explorer acts on; names the target for row actions. */
+  workspaceId?: string | null
   /** Resolved at dragstart so the virtualized list pays nothing per render. */
   resolveDragSourceOwner?: (
     paths: readonly string[]
@@ -83,6 +85,7 @@ export function FileExplorerRow({
   deleteShortcutLabel,
   connectionId,
   sourceWorkspaceId,
+  workspaceId,
   resolveDragSourceOwner,
   runtimeDownloadContext,
   canOpenInOrcaBrowser,
@@ -269,6 +272,7 @@ export function FileExplorerRow({
       {hasOpenedMenu ? (
         <FileExplorerRowContextMenu
           node={node}
+          workspaceId={workspaceId}
           isExpanded={isExpanded}
           deleteShortcutLabel={deleteShortcutLabel}
           connectionId={connectionId}

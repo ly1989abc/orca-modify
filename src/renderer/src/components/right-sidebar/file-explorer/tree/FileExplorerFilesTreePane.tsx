@@ -19,6 +19,7 @@ import type { WslHostUnavailableReason } from '../../../../runtime/hosts/wsl/wsl
 import type { WslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
 
 type FileExplorerFilesTreePaneProps = {
+  workspaceId: string | null
   activeRepo: Repo | null
   worktreePath: string | null
   displayRootPath: string | null
@@ -39,6 +40,7 @@ type FileExplorerFilesTreePaneProps = {
 }
 
 export function FileExplorerFilesTreePane({
+  workspaceId,
   activeRepo,
   worktreePath,
   displayRootPath,
@@ -204,6 +206,7 @@ export function FileExplorerFilesTreePane({
           deleteShortcutLabel={deletion.deleteShortcutLabel}
           connectionId={activeRepo?.connectionId ?? null}
           sourceWorkspaceId={tree.sourceWorkspaceId}
+          workspaceId={workspaceId}
           dirCache={tree.dirCache}
           runtimeDownloadContext={runtimeDownloadContext}
           canOpenInOrcaBrowser={canOpenWorkspaceFileBrowserForPath}

@@ -5,6 +5,12 @@ import type {
   RightSidebarExplorerView
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { defaultFileSearchState } from '../editor/search/file-search-state'
+import { readBots } from '@/lib/bot-catalog-snapshot'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
+import {
+  resolveFileExplorerSourceWorktreeId,
+  type FileExplorerSourceTab
+} from '@/lib/workspace/explorer/file-explorer-source'
 
 // Why: never reset or reused, so a scan admitted before any seed can always tell it is stale,
 // even after the seed is consumed or the workspace's search state is purged and recreated.
@@ -26,6 +32,9 @@ export type RightSidebarState = {
   aiVaultSearchFocusRequested: boolean
   rightSidebarTabByWorktree: Record<string, ActiveRightSidebarTab>
   rightSidebarExplorerViewByWorktree: Record<string, RightSidebarExplorerView>
+  /** In memory: the Explorer/search source each bot chat chose; absent defaults to its workspace. */
+  fileExplorerSourceByChatTabId: Record<string, FileExplorerSourceTab>
+  setFileExplorerSource: (chatTabId: string, source: FileExplorerSourceTab) => void
   /** In memory: the tab the mounted sidebar renders, which differs from rightSidebarTab when that tab is hidden here. */
   rightSidebarEffectiveTab: ActiveRightSidebarTab | null
   activityBarOrder: string[]
@@ -64,6 +73,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
     aiVaultSearchFocusRequested: false,
     rightSidebarTabByWorktree: {},
     rightSidebarExplorerViewByWorktree: {},
+    fileExplorerSourceByChatTabId: {},
     rightSidebarEffectiveTab: null,
     activityBarPosition: 'top',
     activityBarOrder: [],
@@ -84,7 +94,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
       })),
     showRightSidebarFiles: () =>
       set((s) => {
-        const id = s.activeWorktreeId
+        const id = resolveFileExplorerSourceWorktreeId(s, selectBotsEnabled(s) ? readBots() : [])
         const search = id ? s.fileSearchStateByWorktree[id] : undefined
         const revision = ++lastFileSearchRevision
         return {
@@ -123,27 +133,28 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
       }),
     showRightSidebarSearch: (payload) =>
       set((s) => {
+        const id = resolveFileExplorerSourceWorktreeId(s, selectBotsEnabled(s) ? readBots() : [])
         const next = {
           rightSidebarOpen: true,
           rightSidebarTab: 'explorer' as const,
           rightSidebarExplorerView: 'files' as const,
           rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
-          ...(s.activeWorktreeId
+          ...(id
             ? {
                 rightSidebarExplorerViewByWorktree: {
                   ...s.rightSidebarExplorerViewByWorktree,
-                  [s.activeWorktreeId]: 'files' as const
+                  [id]: 'files' as const
                 }
               }
             : {})
         }
-        if (!s.activeWorktreeId) {
+        if (!id) {
           return next
         }
 
         const query = payload?.query?.trim() ? payload.query : null
         const includePattern = payload?.includePattern?.trim() ? payload.includePattern : null
-        const current = s.fileSearchStateByWorktree[s.activeWorktreeId] || defaultFileSearchState()
+        const current = s.fileSearchStateByWorktree[id] || defaultFileSearchState()
         // Why: any folder glob seeds; the live draft, not the committed store query, decides the rerun.
         const shouldSeed = Boolean(query || includePattern)
         const shouldFocus = !shouldSeed
@@ -177,7 +188,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
           ...next,
           fileSearchStateByWorktree: {
             ...s.fileSearchStateByWorktree,
-            [s.activeWorktreeId]: nextSearchState
+            [id]: nextSearchState
           }
         }
       }),
@@ -192,6 +203,17 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
     clearAiVaultSearchFocusRequest: () => set({ aiVaultSearchFocusRequested: false }),
     setRightSidebarEffectiveTab: (tab) =>
       set((s) => (s.rightSidebarEffectiveTab === tab ? {} : { rightSidebarEffectiveTab: tab })),
+    setFileExplorerSource: (chatTabId, source) =>
+      set((s) =>
+        s.fileExplorerSourceByChatTabId[chatTabId] === source
+          ? {}
+          : {
+              fileExplorerSourceByChatTabId: {
+                ...s.fileExplorerSourceByChatTabId,
+                [chatTabId]: source
+              }
+            }
+      ),
     setActivityBarPosition: (position) => set({ activityBarPosition: position })
   }
 }
