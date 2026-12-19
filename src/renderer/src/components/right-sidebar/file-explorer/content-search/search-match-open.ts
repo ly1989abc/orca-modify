@@ -25,7 +25,10 @@ export function openMatchResult(params: {
       mode: 'edit'
       runtimeEnvironmentId: string | null
     },
-    options: { suppressActiveRuntimeFallback: boolean }
+    options: {
+      suppressActiveRuntimeFallback: boolean
+      placementWorkspaceId?: string
+    }
   ) => string
   setMarkdownViewMode: (fileId: string, mode: 'source') => void
   setPendingEditorReveal: (
@@ -39,6 +42,8 @@ export function openMatchResult(params: {
   ) => void
   revealRafRef: React.RefObject<number | null>
   revealInnerRafRef: React.RefObject<number | null>
+  /** Workspace whose tab group takes the opened match; defaults to the result's worktree. */
+  placementWorkspaceId?: string | null
 }): void {
   const {
     resultOwner,
@@ -48,7 +53,8 @@ export function openMatchResult(params: {
     setMarkdownViewMode,
     setPendingEditorReveal,
     revealRafRef,
-    revealInnerRafRef
+    revealInnerRafRef,
+    placementWorkspaceId
   } = params
 
   if (!resultOwner) {
@@ -66,7 +72,8 @@ export function openMatchResult(params: {
       mode: 'edit'
     },
     {
-      suppressActiveRuntimeFallback: resultOwner.runtimeEnvironmentId === null
+      suppressActiveRuntimeFallback: resultOwner.runtimeEnvironmentId === null,
+      ...(placementWorkspaceId ? { placementWorkspaceId } : {})
     }
   )
   if (language === 'markdown') {
