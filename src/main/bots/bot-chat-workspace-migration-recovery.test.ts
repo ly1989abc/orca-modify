@@ -398,6 +398,67 @@ describe('migrateBotChatsToWorkspaces recovery and multi-bot', () => {
     expect(readdirSync(fixture.projectsDir)).toHaveLength(1)
   })
 
+  it('repairs leftover provider transcripts and memory for a record already pinned to the target', async () => {
+    const fixture = makeFixture()
+    const target = makeTarget(fixture.root)
+    const { bot, home, workspace } = makeBotHome(fixture, 'pinned-repair', 'pinned-repair', {
+      workspace: target
+    })
+    const record = makeRecord({
+      sessionId: 'orca-session-pinned',
+      providerSessionIds: ['claude-provider-pinned'],
+      workspaceId: `folder:${workspace.id}`,
+      launchDirectory: target
+    })
+    const sourceBucket = bucketDir(fixture.projectsDir, home)
+    const targetBucket = bucketDir(fixture.projectsDir, target)
+    writeSessionFiles(sourceBucket, 'claude-provider-pinned')
+    mkdirSync(join(sourceBucket, 'memory'), { recursive: true })
+    writeFileSync(join(sourceBucket, 'memory', 'auto.md'), 'auto memory\n')
+    const records = makeRecordStore([record])
+    const invalidateAiVault = vi.fn(async (_moves: readonly BotChatTranscriptMove[]) => undefined)
+    const store = makeStore({ bots: [bot], workspaces: [workspace] })
+
+    const first = await runMigration({
+      store,
+      records,
+      projectsDir: fixture.projectsDir,
+      botsRoot: fixture.botsRoot,
+      invalidateAiVault
+    })
+
+    expect(first.migratedRecords).toBe(0)
+    expect(first.repairedRecords).toBe(1)
+    expect(first.movedTranscripts).toBe(2)
+    expect(first.movedMemoryFiles).toBe(1)
+    expect(first.failures).toEqual([])
+    expect(first.conflicts).toEqual([])
+    expect(records.repointCalls).toEqual([])
+    expect(existsSync(join(targetBucket, 'claude-provider-pinned.jsonl'))).toBe(true)
+    expect(existsSync(join(targetBucket, 'claude-provider-pinned', 'subagents', 'sub.jsonl'))).toBe(
+      true
+    )
+    expect(readFileSync(join(targetBucket, 'memory', 'auto.md'), 'utf8')).toBe('auto memory\n')
+    expect(existsSync(sourceBucket)).toBe(false)
+    expect(records.records.get(record.sessionId)).toBe(record)
+    expect(invalidateAiVault).toHaveBeenCalledTimes(1)
+
+    const second = await runMigration({
+      store,
+      records,
+      projectsDir: fixture.projectsDir,
+      botsRoot: fixture.botsRoot,
+      invalidateAiVault
+    })
+
+    expect(second.repairedRecords).toBe(0)
+    expect(second.migratedRecords).toBe(0)
+    expect(second.skipped['already-migrated']).toBe(1)
+    expect(second.failures).toEqual([])
+    expect(second.conflicts).toEqual([])
+    expect(invalidateAiVault).toHaveBeenCalledTimes(1)
+  })
+
   it('logs a summary and forwards conflicts to the structured logger at startup', async () => {
     const fixture = makeFixture()
     const target = makeTarget(fixture.root)

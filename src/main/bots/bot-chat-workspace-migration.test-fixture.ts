@@ -16,6 +16,11 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type { AgentSessionProviderHandleLink } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import {
+  agentSessionProviderHandleKey,
+  claudeProviderHandle
+} from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import { encodeClaudeProjectPath } from '../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { applyAgentSessionRecordCommand } from '../runtime/agent-session/records/agent-session-record-command'
@@ -119,6 +124,44 @@ type MakeRecordOptions = {
   workspaceKind?: AgentSessionRecord['location']['workspaceKind']
   executionHostId?: AgentSessionRecord['location']['executionHostId']
   activePid?: number
+  /** Claude provider session ids; defaults to `[sessionId]`, null leaves the chain empty. */
+  providerSessionIds?: readonly string[] | null
+}
+
+function providerHandleChainFor(
+  sessionId: string,
+  providerSessionIds: readonly string[] | null | undefined
+): AgentSessionProviderHandleLink[] {
+  if (providerSessionIds === null) {
+    return []
+  }
+  const ids = providerSessionIds ?? [sessionId]
+  const links: AgentSessionProviderHandleLink[] = []
+  for (const [index, providerSessionId] of ids.entries()) {
+    const handle = claudeProviderHandle(providerSessionId, null)
+    const mintedAtFence = 7 + index
+    if (index === 0) {
+      links.push({
+        linkId: 'link-1',
+        origin: 'created',
+        mintedAtFence,
+        observedAt: 1_000,
+        handle
+      })
+      continue
+    }
+    const head = links.at(-1)!
+    const resumed = head.handle.nativeId === providerSessionId
+    links.push({
+      linkId: `link-${index + 1}`,
+      origin: resumed ? 'resumed' : 'forked',
+      mintedAtFence,
+      observedAt: 1_000 + index,
+      handle,
+      ...(resumed ? {} : { forkedFromKey: agentSessionProviderHandleKey(head.handle) })
+    })
+  }
+  return links
 }
 
 export function makeRecord(options: MakeRecordOptions): AgentSessionRecord {
@@ -135,6 +178,7 @@ export function makeRecord(options: MakeRecordOptions): AgentSessionRecord {
   )
   return {
     ...base,
+    providerHandleChain: providerHandleChainFor(options.sessionId, options.providerSessionIds),
     location: {
       executionHostId: options.executionHostId ?? 'local',
       wslDistro: null,
