@@ -23,6 +23,8 @@ import { sessionSearchPolicy } from '../ai-vault-search/session-search-policy'
 import { searchWithStructuredOwners } from '../ai-vault/structured-sessions/structured-session-ownership'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { SESSION_SEARCH_LIMIT_MAX } from '../../shared/ai-vault/search/ai-vault-search-limit'
+import { AI_VAULT_SCOPE_PATHS_MAX_COUNT } from '../../shared/ai-vault/contracts/ai-vault-types'
+import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   readBotChatTreeParts,
   runtimeBotChatTreeHost,
@@ -223,7 +225,22 @@ export async function searchBotChats(
   }
 }
 
-/** The bot home's native chats whose text matches, searched in the home's folder; none while the index is off. */
+/** The chat folders whose transcripts this bot may own: its home and each chat's pinned workspace. */
+export function botChatSearchScopePaths(
+  workspaceId: string,
+  homeFolder: string,
+  records: readonly { location: { workspaceId: string }; launchDirectory?: string }[]
+): string[] {
+  const paths = new Set([homeFolder])
+  for (const record of records) {
+    if (record.location.workspaceId === workspaceId && record.launchDirectory) {
+      paths.add(record.launchDirectory)
+    }
+  }
+  return [...paths].slice(0, AI_VAULT_SCOPE_PATHS_MAX_COUNT)
+}
+
+/** The bot's native chats whose text matches, searched in its home and chat workspaces; none while the index is off. */
 export async function indexedChatMatches(
   runtime: {
     listFolderWorkspaces: () => readonly Pick<FolderWorkspace, 'id' | 'folderPath'>[]
@@ -249,7 +266,13 @@ export async function indexedChatMatches(
           // Chat names are matched by the caller, so the page is spent on message matches.
           titles: false,
           limit: SESSION_SEARCH_LIMIT_MAX,
-          filters: { scopePaths: [home.folderPath] }
+          filters: {
+            scopePaths: botChatSearchScopePaths(
+              workspaceId,
+              home.folderPath,
+              readAgentSessionRecordStore()?.listRecords() ?? []
+            )
+          }
         },
         'ipc'
       ),

@@ -14,7 +14,7 @@ import { forgetHostChatFiles } from '../../../native-chat/chat-files/chat-file-c
 import { agentSessionRecordLastUsedAt } from '../../../runtime/agent-session/records/agent-session-record-forget'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import type { ChatHistoryCleanupAgentTotals } from '../../../telemetry/deleted-chats-telemetry'
-import { isLocalBotHomeDirectory } from './deleted-bot-home-paths'
+import { botHomeWorkspaceFolders, isLocalBotHomeDirectory } from './deleted-bot-home-paths'
 import type { ListedFolders } from './deleted-workspace-folders'
 import {
   sweepGoneWorkspaceFolderGroups,
@@ -32,7 +32,8 @@ export type NativeChatSweepClassification =
 export function classifyNativeChatForSweep(
   record: AgentSessionRecord,
   now: number,
-  botsRoots?: string | readonly string[] | null
+  botsRoots?: string | readonly string[] | null,
+  botHomeWorkspaces?: ReadonlyMap<string, string>
 ): NativeChatSweepClassification {
   const { location } = record
   if (
@@ -48,8 +49,11 @@ export function classifyNativeChatForSweep(
       path = worktreePath
     }
   } else if (location.workspaceKind === 'folder' && !isFloatingWorkspaceId(location.workspaceId)) {
+    const botHome = botHomeWorkspaces?.get(location.workspaceId)
     const launchDirectory = record.launchDirectory
-    if (launchDirectory && isLocalBotHomeDirectory(launchDirectory, botsRoots)) {
+    if (botHome) {
+      path = botHome
+    } else if (launchDirectory && isLocalBotHomeDirectory(launchDirectory, botsRoots)) {
       path = launchDirectory
     }
   }
@@ -72,19 +76,21 @@ export function classifyNativeChatForSweep(
 export function nativeChatWorkspaceFolder(
   record: AgentSessionRecord,
   now: number,
-  botsRoots?: string | readonly string[] | null
+  botsRoots?: string | readonly string[] | null,
+  botHomeWorkspaces?: ReadonlyMap<string, string>
 ): string | null {
-  const classified = classifyNativeChatForSweep(record, now, botsRoots)
+  const classified = classifyNativeChatForSweep(record, now, botsRoots, botHomeWorkspaces)
   return classified.kind === 'candidate' ? classified.path : null
 }
 
 export function nativeWorkspaceChats(
   records: readonly AgentSessionRecord[],
   now: number,
-  botsRootPaths: readonly string[]
+  botsRootPaths: readonly string[],
+  botHomeWorkspaces?: ReadonlyMap<string, string>
 ): { path: string; chat: AgentSessionRecord }[] {
   return records.flatMap((record) => {
-    const path = nativeChatWorkspaceFolder(record, now, botsRootPaths)
+    const path = nativeChatWorkspaceFolder(record, now, botsRootPaths, botHomeWorkspaces)
     return path ? [{ path, chat: record }] : []
   })
 }
@@ -222,8 +228,14 @@ export async function sweepNativeChatsWithTelemetry(input: {
     }
   }
   const candidates: { path: string; chat: AgentSessionRecord }[] = []
+  const botHomeWorkspaces = botHomeWorkspaceFolders(input.store, input.botsRoot)
   for (const record of listNativeChats()) {
-    const classified = classifyNativeChatForSweep(record, input.now, input.botsRootPaths)
+    const classified = classifyNativeChatForSweep(
+      record,
+      input.now,
+      input.botsRootPaths,
+      botHomeWorkspaces
+    )
     if (classified.kind === 'candidate') {
       candidates.push({ path: classified.path, chat: record })
     } else if (classified.kind === 'outOfScope') {

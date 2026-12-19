@@ -5,11 +5,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import * as appEnvironment from '../../../../shared/app-lifecycle/app-environment'
 import type { AgentSessionAttachParams } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 const HOME_ID = 'home-1'
 
 class CreateIntentProbe extends OrcaRuntimeService {
-  resolved = {
+  resolved: AgentSessionAttachParams & { hostLaunchDirectory?: string } = {
     envelope: {
       sessionId: 'chat-1',
       clientOperationId: 'op-1',
@@ -26,7 +27,7 @@ class CreateIntentProbe extends OrcaRuntimeService {
     agent: 'claude',
     accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/claude' },
     runtimeKind: 'native'
-  } satisfies AgentSessionAttachParams
+  }
 
   protected override async resolveStructuredAgentSessionIntent(): Promise<
     AgentSessionAttachParams & { hostLaunchDirectory?: string }
@@ -34,12 +35,13 @@ class CreateIntentProbe extends OrcaRuntimeService {
     return this.resolved
   }
 
-  createIntent(worktree: string) {
+  createIntent(worktree: string, extra: { resumeFrom?: { providerSessionId: string } } = {}) {
     return this.resolveStructuredAgentSessionCreateIntent({
       envelope: { sessionId: 'chat-1', clientOperationId: 'op-1' },
       worktree,
       agent: 'claude',
-      callerKey: 'client-1'
+      callerKey: 'client-1',
+      ...extra
     })
   }
 }
@@ -65,6 +67,7 @@ describe('new bot chat create intent picks the launch directory', () => {
   })
 
   afterEach(async () => {
+    setStructuredAgentSessionHost(null)
     while (roots.length > 1) {
       await rm(roots.pop()!, { recursive: true, force: true })
     }
@@ -145,5 +148,18 @@ describe('new bot chat create intent picks the launch directory', () => {
     const { runtime, botHome } = await runIntent({ bot: {} })
     const intent = await runtime.createIntent(`id:folder:${HOME_ID}`)
     expect(intent.hostLaunchDirectory).toBe(botHome)
+  })
+
+  it('does not move an adopted conversation saved in the old bot home into the new workspace', async () => {
+    const workspace = await makeDir('orca-intent-workspace-')
+    const { runtime, botHome } = await runIntent({ bot: { workspace } })
+    const intent = await runtime.createIntent(`id:folder:${HOME_ID}`, {
+      resumeFrom: { providerSessionId: 'old-provider-session' }
+    })
+    // Adoption with adoption.folder === workspaceCwd (bot home) leaves hostLaunchDirectory unset;
+    // the fallback must not force the old transcript into the new workspace.
+    expect(runtime.resolved.hostLaunchDirectory).toBeUndefined()
+    expect(intent.hostLaunchDirectory).toBeUndefined()
+    expect(botHome).not.toBe(workspace)
   })
 })

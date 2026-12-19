@@ -5,6 +5,10 @@ import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-work
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botAutomationSetup, botOnSetup } from '../../shared/bots/bot-agent-setup'
 import { botsBlockedByTeam } from '../bots/bot-team-policy'
+import { resolveBotConfiguredWorkspace } from '../bots/bot-workspace-directory'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import type { Project } from '../../shared/project/project-types'
+import type { Repo } from '../../shared/repository/repo-types'
 import {
   AUTOMATION_RUN_FAILURE_COPY,
   automationRunFailure,
@@ -24,6 +28,8 @@ type BotTargetStore = {
   getSettings: () => Pick<GlobalSettings, 'botsEnabled'>
   getBots?: () => Bot[]
   getFolderWorkspaces: () => FolderWorkspace[]
+  getProjects?: () => readonly Pick<Project, 'id' | 'sourceRepoIds' | 'members'>[]
+  getRepos?: () => readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[]
 }
 
 // Skip coalescing keys on exact error text.
@@ -54,7 +60,13 @@ export function resolveBotAutomationRunTarget(
   const setup = botAutomationSetup(target, bot)
   return {
     ok: true,
-    cwd: bot.workspace?.trim() || folder.folderPath,
+    cwd:
+      resolveBotConfiguredWorkspace({
+        bot,
+        projects: store.getProjects?.(),
+        repos: store.getRepos?.(),
+        executionHostId: LOCAL_EXECUTION_HOST_ID
+      }) ?? folder.folderPath,
     // The run starts on the automation's own setup when it has one; the bot's identity stays.
     bot: setup.own ? botOnSetup(bot, setup) : bot,
     workspaceId: folderWorkspaceKey(folder.id),

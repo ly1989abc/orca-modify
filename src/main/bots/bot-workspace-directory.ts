@@ -90,6 +90,27 @@ export function boundProjectRepoPath(
   return undefined
 }
 
+/** The bot's configured workspace, else its bound project's primary repo; undefined when neither is usable. */
+export function resolveBotConfiguredWorkspace(args: {
+  bot?: Pick<Bot, 'workspace' | 'projectId'> | null
+  /** Bound projects and repos, for the default workspace of a project-bound bot. */
+  projects?: readonly Pick<Project, 'id' | 'sourceRepoIds' | 'members'>[]
+  repos?: readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[]
+  /** The chat's execution host; its project repo is the one on that host. Absent reads local repos only. */
+  executionHostId?: string
+}): string | undefined {
+  return (
+    resolveBotWorkspaceDirectory(args.bot?.workspace) ??
+    boundProjectRepoPath(
+      // A workspace that failed validation must not block the bound project's default.
+      { projectId: args.bot?.projectId, workspace: undefined },
+      args.projects,
+      args.repos,
+      args.executionHostId
+    )
+  )
+}
+
 /**
  * Where a new chat starts: the bot's configured workspace when it is usable, otherwise where the
  * workspace selector points (a floating workspace runs where its target does; a bot home is its folder).
@@ -110,15 +131,12 @@ export async function resolveBotLaunchDirectory(args: {
     ? folderWorkspaceKey(folderIdOfSelector(args.botFolderId) ?? args.botFolderId)
     : null
   const bot = botOfHomeWorkspace(args.bots, botFolderKey)
-  const workspace =
-    resolveBotWorkspaceDirectory(bot?.workspace) ??
-    boundProjectRepoPath(
-      // A workspace that failed validation must not block the bound project's default.
-      { projectId: bot?.projectId, workspace: undefined },
-      args.projects,
-      args.repos,
-      args.executionHostId
-    )
+  const workspace = resolveBotConfiguredWorkspace({
+    bot,
+    projects: args.projects,
+    repos: args.repos,
+    executionHostId: args.executionHostId
+  })
   if (workspace) {
     return workspace
   }
@@ -176,4 +194,48 @@ export function projectOfLaunchDirectory(
     }
   }
   return undefined
+}
+
+type BotLaunchTargetStore = {
+  getBots?: () => readonly Pick<Bot, 'folderWorkspaceId' | 'workspace' | 'projectId'>[]
+  getFolderWorkspace?: (
+    id: string
+  ) => { id: string; folderPath: string; connectionId?: string | null } | undefined
+  getFolderWorkspaces?: () => readonly {
+    id: string
+    folderPath: string
+    connectionId?: string | null
+  }[]
+  getProjects?: () => readonly Pick<Project, 'id' | 'sourceRepoIds' | 'members'>[]
+  getRepos: () => readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[]
+}
+
+/** The bot workspace for a worktree selector, shared by new-chat creation and its precheck. */
+export async function resolveBotWorktreeLaunchDirectory(
+  deps: {
+    requireStore: () => BotLaunchTargetStore
+    resolveRuntimeFileTarget: (worktree: string) => Promise<{
+      worktree: { path: string }
+      executionHostId?: string
+    }>
+  },
+  worktree: string
+): Promise<string | undefined> {
+  const store = deps.requireStore()
+  const botFolderId = folderIdOfSelector(worktree)
+  const botFolder = botFolderId
+    ? (store.getFolderWorkspace?.(botFolderId) ??
+      store.getFolderWorkspaces?.().find((entry) => entry.id === botFolderId))
+    : undefined
+  const target = await deps.resolveRuntimeFileTarget(worktree).catch(() => undefined)
+  return resolveBotLaunchDirectory({
+    bots: store.getBots?.() ?? [],
+    botFolderId: botFolder?.id ?? null,
+    botHomeFolder: botFolder && !botFolder.connectionId ? botFolder.folderPath : undefined,
+    worktree,
+    floatingPath: async () => (await deps.resolveRuntimeFileTarget(worktree)).worktree.path,
+    projects: store.getProjects?.() ?? [],
+    repos: store.getRepos(),
+    ...(target?.executionHostId ? { executionHostId: target.executionHostId } : {})
+  })
 }

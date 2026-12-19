@@ -1,7 +1,12 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { botSessionPreamble } from './bot-preamble'
+import {
+  botRulesBlock,
+  botRulesSections,
+  botSessionPreamble,
+  buildBotPreamble
+} from './bot-preamble'
 import { botSessionInstructions } from './bot-session-instructions'
 import type { BotTurnContext } from './bot-turn-context'
 
@@ -71,5 +76,54 @@ describe('bot instructions when the chat runs in a workspace', () => {
     // [sessionId, botId, homeFolder, files, ...]
     expect(launched[0]!.slice(0, 3)).toEqual(['s1', 'b1', HOME])
     expect(launched[0]![3]).toEqual({ soul: 'Be brief.', memory: '- ships on Fridays' })
+  })
+})
+
+describe('bot preamble home and workspace wording', () => {
+  it('names the real home and points memory/skills paths there when the chat runs in a workspace', () => {
+    const preamble = buildBotPreamble({
+      name: 'Yard',
+      agent: 'claude',
+      soul: null,
+      memory: null,
+      homeFolder: HOME,
+      launchDirectory: WORKSPACE
+    })
+    expect(preamble).toContain(
+      `Your home is ${HOME}; the current folder is a workspace you work in`
+    )
+    expect(preamble).not.toContain('Your home is the current folder.')
+    expect(preamble).toContain(join(HOME, 'memory'))
+    expect(preamble).toContain(join(HOME, 'memory', '<topic>.md'))
+    expect(preamble).toContain(join(HOME, 'skills', '<name>', 'SKILL.md'))
+    expect(preamble).not.toContain('walk every folder under memory/')
+    expect(preamble).not.toContain('put details in memory/<topic>.md')
+  })
+
+  it('keeps the current-folder wording when the chat runs in the bot home, with home paths made explicit', () => {
+    const preamble = buildBotPreamble({
+      name: 'Yard',
+      agent: 'claude',
+      soul: null,
+      memory: null,
+      homeFolder: HOME,
+      launchDirectory: HOME
+    })
+    expect(preamble).toContain('Your home is the current folder.')
+    expect(preamble).toContain(join(HOME, 'memory'))
+    expect(preamble).toContain(join(HOME, 'skills', '<name>', 'SKILL.md'))
+  })
+
+  it('matches the rules block the launch records, including the home paths', () => {
+    const preamble = buildBotPreamble({
+      name: 'Yard',
+      agent: 'claude',
+      soul: null,
+      memory: null,
+      homeFolder: HOME,
+      launchDirectory: WORKSPACE
+    })
+    expect(preamble).toContain(botRulesSections('claude', HOME).rules)
+    expect(botRulesBlock('claude', HOME)).toContain(join(HOME, 'memory'))
   })
 })
