@@ -1561,7 +1561,23 @@
       },
       "noDiscordBots": "Discord 上还没有 bots",
       "noTelegramBots": "Telegram 上还没有 bots",
-      "noLarkBots": "飞书 / Lark 上还没有 bots"
+      "noLarkBots": "飞书 / Lark 上还没有 bots",
+      "tlCreate": {
+        "title": "TL 直接新建 bot",
+        "description": "允许全局 TL（root）和项目 TL（lead，仅其托管项目）通过 orca bot create --direct 直接创建 worker bot；关闭时仍可用 --offer 提案。",
+        "enabled": "允许 TL 直接新建 bot",
+        "enabledDescription": "root 与 lead 无需 owner 点卡片即可新建 bot；每次创建都会记录创建者并通知你。",
+        "maxLivePerTl": "每个 TL 存活的 bot 上限",
+        "maxLivePerTlDetail": "一个 TL 可直接创建并保留的 bot 数；删除 bot 会释放名额。",
+        "maxPerTlPerDay": "每个 TL 每 24 小时的创建次数",
+        "maxPerTlPerDayDetail": "滚动 24 小时计数；删除 bot 不释放名额，超过 24 小时的记录会被清除。",
+        "maxTotalBots": "本机 bot 总数",
+        "maxTotalBotsDetail": "此电脑上的全部 bot，包括 owner 自己创建的。",
+        "allowOverQuota": "临时允许超配额创建",
+        "allowOverQuotaDescription": "开启时仍记录配额但不阻断创建；关闭后恢复限制。",
+        "reset": "重置配额为默认值",
+        "invalidLimit": "请输入 1 到 100000 之间的整数。"
+      }
     },
     "automaticUpdates": {
       "title": "更新方式",
