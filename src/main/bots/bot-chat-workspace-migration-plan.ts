@@ -1,5 +1,6 @@
 import { isAbsolute, join } from 'node:path'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionProviderHandleLink } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import {
@@ -95,6 +96,59 @@ export function unsafeSessionId(sessionId: string): boolean {
     sessionId.includes('\\') ||
     sessionId.includes('\0')
   )
+}
+
+export type BotChatTranscriptSessionIds = {
+  sessionIds: string[]
+  unsafeSessionIds: string[]
+}
+
+type LooseProviderHandle = {
+  agent?: unknown
+  nativeId?: unknown
+  provider?: unknown
+  sessionId?: unknown
+}
+
+function claudeHandleSessionId(link: AgentSessionProviderHandleLink): string | undefined {
+  const handle = link.handle as unknown as LooseProviderHandle
+  if (handle.provider !== undefined) {
+    return handle.provider === 'claude' && typeof handle.sessionId === 'string'
+      ? handle.sessionId
+      : undefined
+  }
+  return handle.agent === 'claude' && typeof handle.nativeId === 'string'
+    ? handle.nativeId
+    : undefined
+}
+
+/** Claude transcript files are named by provider handles, not the Orca session id. */
+export function claudeTranscriptSessionIdsFor(
+  record: Pick<AgentSessionRecord, 'sessionId' | 'providerHandleChain'>
+): BotChatTranscriptSessionIds {
+  const providerIds: string[] = []
+  const seen = new Set<string>()
+  for (const link of record.providerHandleChain ?? []) {
+    const sessionId = claudeHandleSessionId(link)
+    if (sessionId === undefined || seen.has(sessionId)) {
+      continue
+    }
+    seen.add(sessionId)
+    providerIds.push(sessionId)
+  }
+  if (providerIds.length === 0) {
+    return { sessionIds: [record.sessionId], unsafeSessionIds: [] }
+  }
+  const sessionIds: string[] = []
+  const unsafeSessionIds: string[] = []
+  for (const sessionId of providerIds) {
+    if (unsafeSessionId(sessionId)) {
+      unsafeSessionIds.push(sessionId)
+    } else {
+      sessionIds.push(sessionId)
+    }
+  }
+  return { sessionIds, unsafeSessionIds }
 }
 
 export function lookupFolderWorkspace(

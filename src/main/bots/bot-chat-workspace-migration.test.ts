@@ -399,3 +399,281 @@ describe('migrateBotChatsToWorkspaces', () => {
     expect(invalidateAiVault.mock.calls.length).toBe(invalidationsAfterFirst)
   })
 })
+
+describe('migrateBotChatsToWorkspaces Claude provider session transcripts', () => {
+  it('moves transcript files named by the Claude handle id when it differs from the Orca session id', async () => {
+    const fixture = makeFixture()
+    const target = makeTarget(fixture.root)
+    const { bot, home, workspace } = makeBotHome(fixture, 'provider-id', 'provider-id', {
+      workspace: target
+    })
+    const record = makeRecord({
+      sessionId: 'orca-session-1',
+      providerSessionIds: ['claude-provider-1'],
+      workspaceId: `folder:${workspace.id}`,
+      launchDirectory: home
+    })
+    const sourceBucket = bucketDir(fixture.projectsDir, home)
+    const targetBucket = bucketDir(fixture.projectsDir, target)
+    writeSessionFiles(sourceBucket, 'claude-provider-1')
+    const records = makeRecordStore([record])
+    const invalidateAiVault = vi.fn(async (_moves: readonly BotChatTranscriptMove[]) => undefined)
+
+    const summary = await runMigration({
+      store: makeStore({ bots: [bot], workspaces: [workspace] }),
+      records,
+      projectsDir: fixture.projectsDir,
+      botsRoot: fixture.botsRoot,
+      invalidateAiVault
+    })
+
+    expect(summary.migratedRecords).toBe(1)
+    expect(summary.movedTranscripts).toBe(2)
+    expect(summary.failures).toEqual([])
+    expect(summary.conflicts).toEqual([])
+    expect(existsSync(join(targetBucket, 'claude-provider-1.jsonl'))).toBe(true)
+    expect(readFileSync(join(targetBucket, 'claude-provider-1.jsonl'), 'utf8')).toBe(
+      '{"sessionId":"claude-provider-1"}\n'
+    )
+    expect(
+      readFileSync(join(targetBucket, 'claude-provider-1', 'tool-results', 'result.txt'), 'utf8')
+    ).toBe('tool output')
+    expect(existsSync(join(targetBucket, 'claude-provider-1', 'subagents', 'sub.jsonl'))).toBe(true)
+    expect(existsSync(join(targetBucket, `${record.sessionId}.jsonl`))).toBe(false)
+    expect(existsSync(sourceBucket)).toBe(false)
+    expect(records.records.get(record.sessionId)?.launchDirectory).toBe(target)
+    expect(invalidateAiVault.mock.calls.flatMap(([moves]) => moves)).toEqual(
+      expect.arrayContaining([
+        {
+          from: join(sourceBucket, 'claude-provider-1.jsonl'),
+          to: join(targetBucket, 'claude-provider-1.jsonl')
+        },
+        {
+          from: join(sourceBucket, 'claude-provider-1', 'subagents', 'sub.jsonl'),
+          to: join(targetBucket, 'claude-provider-1', 'subagents', 'sub.jsonl')
+        }
+      ])
+    )
+  })
+
+  it('falls back to the Orca session id when the record has no provider handles', async () => {
+    const fixture = makeFixture()
+    const target = makeTarget(fixture.root)
+    const { bot, home, workspace } = makeBotHome(fixture, 'no-handles', 'no-handles', {
+      workspace: target
+    })
+    const record = makeRecord({
+      sessionId: 'orca-session-no-handles',
+      providerSessionIds: null,
+      workspaceId: `folder:${workspace.id}`,
+      launchDirectory: home
+    })
+    const sourceBucket = bucketDir(fixture.projectsDir, home)
+    const targetBucket = bucketDir(fixture.projectsDir, target)
+    writeSessionFiles(sourceBucket, record.sessionId)
+    const records = makeRecordStore([record])
+
+    const summary = await runMigration({
+      store: makeStore({ bots: [bot], workspaces: [workspace] }),
+      records,
+      projectsDir: fixture.projectsDir,
+      botsRoot: fixture.botsRoot
+    })
+
+    expect(summary.migratedRecords).toBe(1)
+    expect(summary.movedTranscripts).toBe(2)
+    expect(existsSync(join(targetBucket, `${record.sessionId}.jsonl`))).toBe(true)
+    expect(existsSync(sourceBucket)).toBe(false)
+    expect(records.records.get(record.sessionId)?.launchDirectory).toBe(target)
+  })
+
+  it('moves every distinct Claude provider session id in the handle chain', async () => {
+    const fixture = makeFixture()
+    const target = makeTarget(fixture.root)
+    const { bot, home, workspace } = makeBotHome(fixture, 'multi-provider', 'multi-provider', {
+      workspace: target
+    })
+    const record = makeRecord({
+      sessionId: 'orca-session-multi',
+      providerSessionIds: ['claude-provider-a', 'claude-provider-a', 'claude-provider-b'],
+      workspaceId: `folder:${workspace.id}`,
+      launchDirectory: home
+    })
+    const sourceBucket = bucketDir(fixture.projectsDir, home)
+    const targetBucket = bucketDir(fixture.projectsDir, target)
+    writeSessionFiles(sourceBucket, 'claude-provider-a')
+    writeSessionFiles(sourceBucket, 'claude-provider-b')
+    const records = makeRecordStore([record])
+
+    const summary = await runMigration({
+      store: makeStore({ bots: [bot], workspaces: [workspace] }),
+      records,
+      projectsDir: fixture.projectsDir,
+      botsRoot: fixture.botsRoot
+    })
+
+    expect(summary.migratedRecords).toBe(1)
+    expect(summary.movedTranscripts).toBe(4)
+    expect(summary.failures).toEqual([])
+    for (const providerId of ['claude-provider-a', 'claude-provider-b']) {
+      expect(existsSync(join(targetBucket, `${providerId}.jsonl`))).toBe(true)
+      expect(existsSync(join(targetBucket, providerId, 'subagents', 'sub.jsonl'))).toBe(true)
+    }
+    expect(existsSync(sourceBucket)).toBe(false)
+    expect(records.records.get(record.sessionId)?.launchDirectory).toBe(target)
+
+    const second = await runMigration({
+      store: makeStore({ bots: [bot], workspaces: [workspace] }),
+      records,
+      projectsDir: fixture.projectsDir,
+      botsRoot: fixture.botsRoot
+    })
+
+    expect(second.migratedRecords).toBe(0)
+    expect(second.repairedRecords).toBe(0)
+    expect(second.movedTranscripts).toBe(0)
+    expect(second.skipped['already-migrated']).toBe(1)
+  })
+
+  it('leaves every provider session unmoved and the record unchanged when one conflicts', async () => {
+    const fixture = makeFixture()
+    const target = makeTarget(fixture.root)
+    const { bot, home, workspace } = makeBotHome(fixture, 'multi-conflict', 'multi-conflict', {
+      workspace: target
+    })
+    const record = makeRecord({
+      sessionId: 'orca-session-conflict',
+      providerSessionIds: ['claude-provider-a', 'claude-provider-b'],
+      workspaceId: `folder:${workspace.id}`,
+      launchDirectory: home
+    })
+    const sourceBucket = bucketDir(fixture.projectsDir, home)
+    const targetBucket = bucketDir(fixture.projectsDir, target)
+    writeSessionFiles(sourceBucket, 'claude-provider-a')
+    writeSessionFiles(sourceBucket, 'claude-provider-b')
+    writeSessionFiles(targetBucket, 'claude-provider-b', { subdir: false, body: 'target b\n' })
+    const records = makeRecordStore([record])
+
+    const summary = await runMigration({
+      store: makeStore({ bots: [bot], workspaces: [workspace] }),
+      records,
+      projectsDir: fixture.projectsDir,
+      botsRoot: fixture.botsRoot
+    })
+
+    expect(summary.migratedRecords).toBe(0)
+    expect(summary.movedTranscripts).toBe(0)
+    expect(summary.skipped['conflict']).toBe(1)
+    expect(summary.conflicts).toHaveLength(1)
+    expect(summary.conflicts[0]?.sourcePath).toBe(join(sourceBucket, 'claude-provider-b.jsonl'))
+    expect(records.repointCalls).toEqual([])
+    expect(records.records.get(record.sessionId)?.launchDirectory).toBe(home)
+    expect(existsSync(join(sourceBucket, 'claude-provider-a.jsonl'))).toBe(true)
+    expect(existsSync(join(sourceBucket, 'claude-provider-a', 'subagents', 'sub.jsonl'))).toBe(true)
+    expect(existsSync(join(targetBucket, 'claude-provider-a.jsonl'))).toBe(false)
+    expect(readFileSync(join(targetBucket, 'claude-provider-b.jsonl'), 'utf8')).toBe('target b\n')
+  })
+
+  it('skips an unsafe Claude provider session id without touching files or the record', async () => {
+    const fixture = makeFixture()
+    const target = makeTarget(fixture.root)
+    const { bot, home, workspace } = makeBotHome(fixture, 'unsafe-provider', 'unsafe-provider', {
+      workspace: target
+    })
+    const record = makeRecord({
+      sessionId: 'orca-session-unsafe',
+      providerSessionIds: ['../outside'],
+      workspaceId: `folder:${workspace.id}`,
+      launchDirectory: home
+    })
+    const sourceBucket = bucketDir(fixture.projectsDir, home)
+    writeSessionFiles(sourceBucket, record.sessionId)
+    const records = makeRecordStore([record])
+
+    const summary = await runMigration({
+      store: makeStore({ bots: [bot], workspaces: [workspace] }),
+      records,
+      projectsDir: fixture.projectsDir,
+      botsRoot: fixture.botsRoot
+    })
+
+    expect(summary.migratedRecords).toBe(0)
+    expect(summary.skipped['unsafe-session-id']).toBe(1)
+    expect(summary.failures).toEqual([
+      expect.objectContaining({
+        stage: 'transcript',
+        error: 'unsafe provider session id for a transcript path'
+      })
+    ])
+    expect(records.repointCalls).toEqual([])
+    expect(records.records.get(record.sessionId)?.launchDirectory).toBe(home)
+    expect(existsSync(join(sourceBucket, `${record.sessionId}.jsonl`))).toBe(true)
+  })
+
+  it('merges old bot home memory on the provider session path without overwriting conflicts', async () => {
+    const fixture = makeFixture()
+    const target = makeTarget(fixture.root)
+    const { bot, home, workspace } = makeBotHome(fixture, 'provider-memory', 'provider-memory', {
+      workspace: target
+    })
+    const record = makeRecord({
+      sessionId: 'orca-session-memory',
+      providerSessionIds: ['claude-provider-memory'],
+      workspaceId: `folder:${workspace.id}`,
+      launchDirectory: home
+    })
+    const sourceBucket = bucketDir(fixture.projectsDir, home)
+    const targetBucket = bucketDir(fixture.projectsDir, target)
+    writeSessionFiles(sourceBucket, 'claude-provider-memory')
+    mkdirSync(join(sourceBucket, 'memory'), { recursive: true })
+    writeFileSync(join(sourceBucket, 'memory', 'notes.md'), 'source notes\n')
+    writeFileSync(join(sourceBucket, 'memory', 'auto.md'), 'auto memory\n')
+    mkdirSync(join(targetBucket, 'memory'), { recursive: true })
+    writeFileSync(join(targetBucket, 'memory', 'notes.md'), 'target notes\n')
+    const records = makeRecordStore([record])
+    const invalidateAiVault = vi.fn(async (_moves: readonly BotChatTranscriptMove[]) => undefined)
+    const store = makeStore({ bots: [bot], workspaces: [workspace] })
+
+    const first = await runMigration({
+      store,
+      records,
+      projectsDir: fixture.projectsDir,
+      botsRoot: fixture.botsRoot,
+      invalidateAiVault
+    })
+
+    expect(first.migratedRecords).toBe(1)
+    expect(first.movedTranscripts).toBe(2)
+    expect(first.movedMemoryFiles).toBe(1)
+    expect(first.conflicts).toEqual([
+      expect.objectContaining({
+        sourcePath: join(sourceBucket, 'memory', 'notes.md'),
+        targetPath: join(targetBucket, 'memory', 'notes.md')
+      })
+    ])
+    expect(existsSync(join(targetBucket, 'claude-provider-memory.jsonl'))).toBe(true)
+    expect(readFileSync(join(targetBucket, 'memory', 'notes.md'), 'utf8')).toBe('target notes\n')
+    expect(readFileSync(join(sourceBucket, 'memory', 'notes.md'), 'utf8')).toBe('source notes\n')
+    expect(readFileSync(join(targetBucket, 'memory', 'auto.md'), 'utf8')).toBe('auto memory\n')
+    expect(existsSync(join(sourceBucket, 'memory', 'auto.md'))).toBe(false)
+    expect(records.records.get(record.sessionId)?.launchDirectory).toBe(target)
+
+    const invalidationsAfterFirst = invalidateAiVault.mock.calls.length
+    const second = await runMigration({
+      store,
+      records,
+      projectsDir: fixture.projectsDir,
+      botsRoot: fixture.botsRoot,
+      invalidateAiVault
+    })
+
+    expect(second.migratedRecords).toBe(0)
+    expect(second.repairedRecords).toBe(0)
+    expect(second.movedMemoryFiles).toBe(0)
+    expect(second.conflicts).toEqual([])
+    expect(second.failures).toEqual([])
+    expect(second.skipped['already-migrated']).toBe(1)
+    expect(second.changed).toBe(false)
+    expect(invalidateAiVault.mock.calls.length).toBe(invalidationsAfterFirst)
+  })
+})

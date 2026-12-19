@@ -5,10 +5,14 @@ import { join } from 'node:path'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { ClaudeProjectBuckets } from './bot-chat-claude-buckets'
-import { mergeMemoryDirectory, migrateClaudeSessionTranscript } from './bot-chat-claude-transcripts'
+import {
+  mergeMemoryDirectory,
+  migrateClaudeSessionTranscripts
+} from './bot-chat-claude-transcripts'
 import { errorMessage, isDirectoryPath, removeEmptyDirectory } from './bot-chat-fs-move'
 import {
   bucketPairKey,
+  claudeTranscriptSessionIdsFor,
   comparablePath,
   dedupeMoves,
   dedupePaths,
@@ -165,30 +169,41 @@ export async function migrateBotChatsToWorkspaces(
       continue
     }
 
+    const tail = sessionTail(record.sessionId)
+    const transcriptIds = claudeTranscriptSessionIdsFor(record)
+    if (transcriptIds.unsafeSessionIds.length > 0) {
+      skip(summary, LOCAL_SKIP_REASONS.unsafeId)
+      summary.failures.push({
+        stage: 'transcript',
+        sessionIdTail: tail,
+        error: 'unsafe provider session id for a transcript path'
+      })
+      continue
+    }
+
     const target = plan.target
     const sourceCwds = pinned.state === 'home' ? [pinned.sourceHome] : plan.homeCandidates
     const homeCandidates = dedupePaths([...plan.homeCandidates, ...sourceCwds])
     const pair: BotChatMigrationBucketPair = { sourceHomes: homeCandidates, target }
 
-    let outcome: Awaited<ReturnType<typeof migrateClaudeSessionTranscript>>
+    let outcome: Awaited<ReturnType<typeof migrateClaudeSessionTranscripts>>
     try {
-      outcome = await migrateClaudeSessionTranscript({
+      outcome = await migrateClaudeSessionTranscripts({
         catalog,
         sourceBuckets: await catalog.sourceBuckets(homeCandidates),
         sourceCwds,
         targetPath: target,
-        sessionId: record.sessionId
+        sessionIds: transcriptIds.sessionIds
       })
     } catch (error) {
       skip(summary, LOCAL_SKIP_REASONS.transcriptError)
       summary.failures.push({
         stage: 'transcript',
-        sessionIdTail: sessionTail(record.sessionId),
+        sessionIdTail: tail,
         error: errorMessage(error)
       })
       continue
     }
-    const tail = sessionTail(record.sessionId)
     const pushOutcomeFailures = (stage: BotChatMigrationFailure['stage']): void => {
       for (const failure of outcome.failures) {
         summary.failures.push({
