@@ -46,6 +46,9 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'orchestration-reader-entry': resolve(
     'src/main/runtime/orchestration/db/reader-worker/orchestration-reader-entry.ts'
   ),
+  'orchestration-db-init-entry': resolve(
+    'src/main/runtime/orchestration/db/init-worker/orchestration-db-init-entry.ts'
+  ),
   'session-scanner-service-entry': resolve(
     'src/main/ai-vault/scan-service/session-scanner-service-entry.ts'
   ),

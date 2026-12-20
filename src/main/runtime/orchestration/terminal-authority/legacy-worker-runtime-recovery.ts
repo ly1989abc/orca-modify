@@ -313,6 +313,7 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
   }
 
   async refreshRestoredOrchestrationAuthority(connectionId: string | null = null): Promise<void> {
+    await this.orchestrationDbPrewarm?.awaitReady()
     if (connectionId === null) {
       // Why: until restart leases are reconciled, a chat worker that died with the last run reads as unverifiable.
       await this.prepareStructuredAgentSessionStartupRestoration().catch((error: unknown) => {
