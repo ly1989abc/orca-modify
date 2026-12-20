@@ -12,6 +12,10 @@ import type {
 } from './workspace-cleanup-git-evidence'
 import { WorkspaceCleanupGitEvidenceReuse } from './workspace-cleanup-git-evidence-reuse'
 import { createWorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
+import {
+  WORKSPACE_CLEANUP_REMOTE_REFS_TTL_MS,
+  _resetWorkspaceCleanupRemoteRefsCache
+} from './workspace-cleanup-remote-refs'
 
 const NOW = 1_800_000_000_000
 const tempDirs: string[] = []
@@ -31,10 +35,13 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   }
 })
 
-afterEach(() => {
+afterEach(async () => {
   hungStat.path = ''
   hungStat.calls = 0
+  _resetWorkspaceCleanupRemoteRefsCache()
   vi.useRealTimers()
+  // Let an aborted Git child finish terminating before removing its checkout on Windows.
+  await new Promise((resolve) => setTimeout(resolve, 150))
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
   }
@@ -105,6 +112,8 @@ const local: WorkspaceCleanupLocalGitEvidence = {
 
 it('reuses only a kept, unchanged, fresh row, and re-reads only ref evidence after a base move', async () => {
   const fixture = createRepoWithWorktree()
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
   const { repo, repoPath } = fixture
   let worktree = fixture.worktree
   const worktreePath = worktree.path
@@ -155,10 +164,12 @@ it('reuses only a kept, unchanged, fresh row, and re-reads only ref evidence aft
   await runPass({ now: NOW + 24 * 60 * 60 * 1000 })
   expect(reads()).toEqual([6, 7])
 
-  // Any remote ref can change a `--not --remotes` answer; a dirty row never asked it.
+  // Any remote ref can change a `--not --remotes` answer, though a dirty row never asks it; the
+  // next freshness window notices the new ref.
   const addRemoteRef = (name: string) =>
     git(repoPath, ['update-ref', `refs/remotes/origin/${name}`, 'HEAD'])
   addRemoteRef('other')
+  vi.setSystemTime(NOW + WORKSPACE_CLEANUP_REMOTE_REFS_TTL_MS)
   await runPass()
   expect(reads()).toEqual([6, 8])
   readLocal.mockResolvedValue({ ...local, clean: false })
