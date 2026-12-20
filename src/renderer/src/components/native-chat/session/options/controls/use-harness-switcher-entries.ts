@@ -6,6 +6,7 @@ import { useAgentLaunchPickerInventory } from '../../../../agent/use-agent-launc
 import { agentMenuRowSupportsChat } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
+import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 
 export type HarnessSwitchSource = Pick<
   NativeChatHarnessSwitchControl,
@@ -50,12 +51,11 @@ export function useHarnessSwitcherEntries(
         : observation.model,
     [blocked, observation.model, harnessSwitch.activeAgent, harnessSwitch.selectedAgent]
   )
-  const entries = useAgentLaunchPickerInventory(
-    harnessSwitch.worktreeId,
-    chatModel,
-    true,
-    paneAgent
-  )
+  const selected =
+    paneAgent ??
+    (isTuiAgent(harnessSwitch.selectedAgent) ? harnessSwitch.selectedAgent : undefined) ??
+    (isTuiAgent(harnessSwitch.activeAgent) ? harnessSwitch.activeAgent : undefined)
+  const entries = useAgentLaunchPickerInventory(harnessSwitch.worktreeId, chatModel, true, selected)
   return useMemo(() => {
     if (!blocked || observation.model.state !== 'settled') {
       return entries

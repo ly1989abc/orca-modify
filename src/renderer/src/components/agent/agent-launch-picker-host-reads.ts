@@ -18,6 +18,7 @@ import {
 import { subscribeModelMenuInvalidation } from '@/runtime/native-chat/model-catalogs/model-menu-invalidation'
 import { parseStructuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { hostReadsSavedModelCatalogsOnly } from '../../../../shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -32,15 +33,18 @@ export function agentPickerModelCatalogReads(
   const { target, cliDiscoveryRuntime } = input
   const canDiscoverEfforts =
     input.hostCapabilities?.includes(AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY) === true
+  const canReadSavedOnly = hostReadsSavedModelCatalogsOnly(input.hostCapabilities)
   return {
     catalog: async (
       entry: AgentPickerEntry,
       waitForListing: boolean,
       signal: AbortSignal,
       relist = false,
-      selectedModel?: string
-    ) =>
-      cliDiscoveryRuntime && agentPickerListsCliModels(entry)
+      selectedModel?: string,
+      savedOnly = false
+    ) => {
+      const readSavedOnly = savedOnly && canReadSavedOnly
+      return cliDiscoveryRuntime && agentPickerListsCliModels(entry)
         ? readAgentPickerCliModelCatalog(entry.agent, cliDiscoveryRuntime)
         : !target
           ? undefined
@@ -52,6 +56,7 @@ export function agentPickerModelCatalogReads(
                   ...(input.worktree ? { worktree: input.worktree } : {}),
                   agent: entry.agent,
                   ...(waitForListing ? { waitForListing } : {}),
+                  ...(readSavedOnly ? { savedOnly: true } : {}),
                   // The catalog this read answers from, on its host, lists again.
                   ...(relist &&
                   (await structuredAgentSessionHostSupports(
@@ -72,6 +77,7 @@ export function agentPickerModelCatalogReads(
                   usesModelSpecificAcpEfforts(entry.agent)
                     ? { selectedModel }
                     : {}),
+                  ...(readSavedOnly ? { savedOnly: true } : {}),
                   ...(relist &&
                   (await structuredAgentSessionHostSupports(
                     target,
@@ -82,7 +88,8 @@ export function agentPickerModelCatalogReads(
                 },
                 waitForListing,
                 signal
-              ),
+              )
+    },
     canDiscoverEfforts,
     refreshOnInvalidation: (entry: Pick<AgentPickerEntry, 'agent'>) =>
       !!target &&

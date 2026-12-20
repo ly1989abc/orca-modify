@@ -45,6 +45,7 @@ import {
   currentAgentPickerAcquisition,
   observeAgentPickerAcquisition
 } from './agent-launch-picker-acquisition'
+import { useAgentPickerSelectedCatalog } from './use-agent-picker-selected-catalog'
 import {
   agentPickerChoiceSeeds,
   type AgentPickerDefaultSettings
@@ -208,6 +209,7 @@ export function useAgentLaunchPickerInventorySource(
       observesHostCatalog
     ]
   )
+  useAgentPickerSelectedCatalog(key, open, viewActive, selected)
   const build = (defaults: AgentPickerDefaultSettings | null | undefined) =>
     model.state === 'settled'
       ? agentPickerEntriesFromRows(

@@ -59,7 +59,9 @@ export type AgentPickerAcquisitionReads = {
     /** The host lists this agent's models again before answering. */
     relist?: boolean,
     /** Model whose per-model efforts should be discovered on demand. */
-    selectedModel?: string
+    selectedModel?: string,
+    /** Read the host's saved catalog without starting a probe (non-selected rows). */
+    savedOnly?: boolean
   ) => Promise<AgentPickerEntry['catalog'] | undefined>
   refreshOnInvalidation?: (entry: AgentPickerEntry) => boolean
   subscribeInvalidation?: (listener: () => void) => () => void

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: catalog selection, refresh and publication share one acquisition state machine. */
 import {
   advanceAgentPickerJobModel,
   agentPickerCatalogJobs,
@@ -34,6 +35,8 @@ class AgentPickerAcquisition {
   private stopInvalidation?: () => void
   private physicalCatalogs = 0
   private retries = new AgentPickerCatalogRetries()
+  /** Jobs that demand a host listing; non-selected jobs only read saved catalogs until selected. */
+  private readonly full = new Set<number>()
 
   constructor(
     readonly key: string,
@@ -127,10 +130,39 @@ class AgentPickerAcquisition {
    *  `relist`, the host lists them again first. */
   retry(agent: string, relist = false) {
     if (this.observers.size) {
+      this.jobs.forEach((job, index) => {
+        if (this.entries[job.index]?.agent === agent) {
+          this.full.add(index)
+        }
+      })
       this.requeueCatalogs((view) => view.agent === agent, relist ? 'relist' : undefined)
       this.publish()
       this.admit('catalog')
     }
+  }
+
+  /** The selected agent may start a listing; other agents stay saved-only until selected. */
+  select(agent: string) {
+    if (!this.observers.size) {
+      return
+    }
+    let changed = false
+    this.jobs.forEach((job, index) => {
+      const view = this.entries[job.index]
+      if (view?.agent !== agent) {
+        return
+      }
+      if (!this.full.has(index) || view.catalogRead === 'failed') {
+        this.full.add(index)
+        changed = true
+      }
+    })
+    if (!changed) {
+      return
+    }
+    this.requeueCatalogs((view) => view.agent === agent, 'demand')
+    this.publish()
+    this.admit('catalog')
   }
 
   /** Probes one unobserved model's efforts on demand without clearing the visible model list. */
@@ -150,7 +182,7 @@ class AgentPickerAcquisition {
   /** With `relist`, a read already running may answer from before the Refresh: it no longer counts. */
   private requeueCatalogs(
     matches: (view: AgentPickerEntry) => boolean,
-    mode?: 'relist' | 'invalidate'
+    mode?: 'relist' | 'invalidate' | 'demand'
   ) {
     this.entries = requeueAgentPickerCatalogs(this.entries, this.jobs, this.queued, matches, mode)
   }
@@ -178,13 +210,21 @@ class AgentPickerAcquisition {
   private async readCatalog(entry: AgentPickerEntry, index: number, wait: boolean) {
     const job = this.jobs[index]
     const signal = this.demand!.signal
+    const full =
+      job.relist === true ||
+      this.full.has(index) ||
+      [...this.observers].some((observer) => observer.selected() === entry.agent)
+    if (full) {
+      this.full.add(index)
+    }
     // A Refresh waits for the listing it starts, or the answer is the catalog from before it.
     const catalog = await this.reads.catalog(
       entry,
       wait || !!job.relist,
       signal,
       job.relist,
-      job.selectedModel
+      job.selectedModel,
+      !full
     )
     if (job !== this.jobs[index] || (signal.aborted && this.observers.size > 0)) {
       return
@@ -309,6 +349,10 @@ export function observeAgentPickerAcquisition(
 
 export function retryAgentPickerCatalog(key: string, agent: string, relist = false) {
   pending.get(key)?.retry(agent, relist)
+}
+
+export function selectAgentPickerCatalog(key: string, agent: string) {
+  pending.get(key)?.select(agent)
 }
 
 export function demandAgentPickerModelEfforts(key: string, agent: string, model: string) {
