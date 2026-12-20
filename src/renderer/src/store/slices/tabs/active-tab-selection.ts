@@ -64,3 +64,38 @@ export function selectFocusedChatTab(
   const tab = selectFocusedTab(state, worktreeId)
   return tab && isStructuredTab(tab) ? tab : null
 }
+
+/** A tab focus stamp is a positive wall-clock time; 0 ranks a never-visited tab below any visit. */
+function focusStamp(tab: Tab): number {
+  const at = tab.lastFocusedAt
+  return typeof at === 'number' && Number.isFinite(at) && at > 0 ? at : 0
+}
+
+/** The native chat the workspace's focused group shows, else the one its tabs last focused, so an
+ *  editor or terminal in front of a chat the workspace still holds does not hide it. */
+export function selectLastFocusedChatTab(
+  state: Parameters<typeof selectFocusedTab>[0],
+  worktreeId: string | null
+): Tab | null {
+  const focused = selectFocusedChatTab(state, worktreeId)
+  if (focused || !worktreeId) {
+    return focused
+  }
+  const chats = (state.unifiedTabsByWorktree[worktreeId] ?? []).filter(isStructuredTab)
+  if (chats.length <= 1) {
+    return chats[0] ?? null
+  }
+  const groups = state.groupsByWorktree[worktreeId] ?? []
+  const group =
+    groups.find((row) => row.id === state.activeGroupIdByWorktree[worktreeId]) ?? groups[0]
+  // The group's MRU is newest last, so its later chat was focused more recently.
+  const recent = group?.recentTabIds ?? []
+  return (
+    [...chats].sort(
+      (a, b) =>
+        focusStamp(b) - focusStamp(a) ||
+        recent.indexOf(b.id) - recent.indexOf(a.id) ||
+        b.createdAt - a.createdAt
+    )[0] ?? null
+  )
+}
