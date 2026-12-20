@@ -5,6 +5,13 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { auditBuiltOutMainEntries } from '../../../build-plugins/built-main-entry-isolation'
 import { MAIN_BUILD_ENTRY_POINTS } from '../../../build-plugins/main-build-entry-points'
 import {
+  MAIN_CHUNK_TIERS,
+  MAIN_LAZY_DOMAIN_RULES,
+  orchDbInitChunkMatcher
+} from '../../../build-plugins/main-chunk-entry-groups'
+import { MAX_TOTAL_MAIN_CHUNKS } from '../../../build-plugins/main-chunk-groups'
+import { SUPPORTED_UI_LOCALES } from '../../../../src/shared/i18n/ui-locale'
+import {
   GUARDED_ENTRY_NAMES,
   createPlainNodeEntryGuardPlugin
 } from '../../../build-plugins/plain-node-entry-guard'
@@ -35,6 +42,33 @@ describe('main-build worker and plain-Node entry isolation', () => {
     expect(guarded).toEqual(nonIndexInputs)
     expect(WORKER_THREAD_ENTRY_NAMES).toContain('claude-conversation-fork-worker-entry')
     expect(WORKER_THREAD_ENTRY_NAMES).toContain('google-pdf-text-worker-entry')
+  })
+
+  it('isolates orchestration db init modules in their own packed chunk and pins the chunk budget', () => {
+    const reachableFor = (names) => {
+      const list = [...names]
+      return new Set(
+        list.includes('orchestration-db-init-entry')
+          ? ['orch-exclusive', 'orch-shared']
+          : ['orch-shared', 'other-only']
+      )
+    }
+    const isOrchChunk = orchDbInitChunkMatcher(reachableFor, [
+      'orchestration-db-init-entry',
+      'usage-scan-worker-entry'
+    ])
+    expect(isOrchChunk('orch-exclusive', false)).toBe(true)
+    expect(isOrchChunk('orch-shared', false)).toBe(false)
+    expect(isOrchChunk('orch-exclusive', true)).toBe(false)
+    expect(MAIN_CHUNK_TIERS).toContainEqual({
+      name: 'packed-worker-orchestration-db-init',
+      priority: 27
+    })
+    expect(MAX_TOTAL_MAIN_CHUNKS).toBe(
+      41 +
+        MAIN_LAZY_DOMAIN_RULES.length +
+        SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
+    )
   })
 
   it('rejects unguarded non-index rollup inputs in buildStart', () => {

@@ -53,6 +53,9 @@ export const WATCHDOG_WORKER_ENTRY_NAMES = ['main-thread-hang-watchdog-entry'] a
 // The dictation worker reaches only a few KB of speech helpers it shares with main; its own bucket
 // keeps it from loading the ~1 MB codex/profile-state/scanner closure behind packed-worker-zodfree.
 export const STT_WORKER_ENTRY_NAMES = ['stt-worker'] as const
+// The orchestration DB init worker reaches the orchestration schema graph; its own bucket keeps that
+// graph out of the shared packed-workers closure loaded by unrelated workers (e.g. usage-scan).
+const ORCHESTRATION_DB_INIT_WORKER_ENTRY_NAMES = ['orchestration-db-init-entry'] as const
 
 // Isolate session-scanner and session-search workers from mega CLI/daemon/worker startup bundles
 // so each V8 isolate loads only transcript/search code instead of ~4.5 MB of unrelated modules.
@@ -181,6 +184,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-worker-zodfree', priority: 31 },
   { name: 'packed-workers-pdf', priority: 30 },
   { name: 'packed-workers-startup', priority: 28 },
+  { name: 'packed-worker-orchestration-db-init', priority: 27 },
   { name: 'packed-workers', priority: 25 },
   { name: 'packed-backend-bootstrap', priority: 24.6 },
   { name: 'packed-backend-usage', priority: 24.4 },
@@ -241,4 +245,16 @@ export function classifyMainLazyChunk(id: string): string {
     }
   }
   return `${PACKED_LAZY_CHUNK_PREFIX}misc`
+}
+
+/** Picks the orchestration DB init worker's own packed chunk: its non-main-static modules that no other
+ *  packed worker reaches stay out of packed-workers (usage-scan) and packed-workers-startup (main). */
+export function orchDbInitChunkMatcher(
+  reachableFor: (names: Iterable<string>) => Set<string>,
+  packedWorkerEntryNames: readonly string[]
+): (id: string, isMainStatic: boolean) => boolean {
+  const ownNames = new Set<string>(ORCHESTRATION_DB_INIT_WORKER_ENTRY_NAMES)
+  const own = reachableFor(ownNames)
+  const other = reachableFor(packedWorkerEntryNames.filter((name) => !ownNames.has(name)))
+  return (id, isMainStatic) => !isMainStatic && own.has(id) && !other.has(id)
 }

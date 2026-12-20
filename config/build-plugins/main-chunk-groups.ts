@@ -12,6 +12,7 @@ import {
   MAIN_LAZY_DOMAIN_RULES,
   type ModuleInfoLookup,
   normalizeModulePath,
+  orchDbInitChunkMatcher,
   PACKED_LAZY_CHUNK_PREFIX,
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
   STT_WORKER_ENTRY_NAMES,
@@ -44,11 +45,11 @@ export const MAX_UNPACKED_MAIN_CHUNKS = 27
 export const MAX_PRE_WHEN_READY_CHUNKS = 26
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
-// Allow one packed chunk per lazy domain alongside the fixed main chunks.
-export const MAX_TOTAL_MAIN_CHUNKS = 40 + MAIN_LAZY_DOMAIN_RULES.length + LAZY_CATALOG_COUNT
+// Fixed main chunks include the dedicated packed-worker-orchestration-db-init bucket, which keeps
+// the orchestration schema graph out of packed-workers (usage-scan and other packed workers).
+export const MAX_TOTAL_MAIN_CHUNKS = 41 + MAIN_LAZY_DOMAIN_RULES.length + LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
-const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
 const PACKED_WORKER_ENTRY_NAMES = GUARDED_ENTRY_NAMES.filter(
   (name) => !UNPACKED_ENTRY_SET.has(name) && name !== 'backend-entry'
 )
@@ -125,7 +126,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
 
       const reachableFor = (names: Iterable<string>): Set<string> =>
         collectReachableModules(idsFor([...names]), getModuleInfo, true)
-      const cliEntryIds = new Set(idsFor([...CLI_ENTRY_SET]))
+      const cliEntryIds = new Set(idsFor(CLI_MAIN_ENTRY_NAMES))
       const workerCoreIds = reachableFor(LIGHTWEIGHT_CORE_ENTRY_NAMES)
       const lightweightWorkerIds = reachableFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES)
       const watchdogWorkerIds = reachableFor(WATCHDOG_WORKER_ENTRY_NAMES)
@@ -140,11 +141,12 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         false
       )
       const daemonIds = reachableFor(['daemon-entry'])
-      const cliIds = reachableFor(CLI_ENTRY_SET)
+      const cliIds = reachableFor(CLI_MAIN_ENTRY_NAMES)
       const unpackedWorkerIds = reachableFor(
         UNPACKED_MAIN_WORKER_ENTRY_NAMES.filter((name) => name !== 'daemon-entry')
       )
       const packedWorkerIds = reachableFor(PACKED_WORKER_ENTRY_NAMES)
+      const isOrchDbInitChunk = orchDbInitChunkMatcher(reachableFor, PACKED_WORKER_ENTRY_NAMES)
       const backendIds = reachableFor(['backend-entry'])
       const backendStaticIds = collectReachableModules(
         idsFor(['backend-entry']),
@@ -275,6 +277,8 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           chunkNameByModuleId.set(id, 'packed-worker-stt')
         } else if (zodFreeWorkerIds.has(id)) {
           chunkNameByModuleId.set(id, 'packed-worker-zodfree')
+        } else if (isOrchDbInitChunk(id, isMainStatic)) {
+          chunkNameByModuleId.set(id, 'packed-worker-orchestration-db-init')
         } else if (packedWorkerIds.has(id)) {
           if (normalizeModulePath(id).includes('/node_modules/pdfjs-dist/')) {
             chunkNameByModuleId.set(id, 'packed-workers-pdf')
