@@ -176,10 +176,10 @@ it('reads at most one budget of a 750-worktree fleet per pass, resumes where it 
   expect(await runPass()).toMatchObject({ read: 60, deferred: 0, backlog: false })
   expect([localReads.size, total(localReads), total(refReads)]).toEqual([FLEET, FLEET, FLEET])
 
-  // Nothing changed: no evidence read, only the repo's remote-ref listing and base lookup.
+  // Nothing changed: no evidence read; the remote-ref listing is cached, so only the base lookup spawns.
   const steady = await runPass()
   expect(steady).toMatchObject({ read: 0, deferred: 0, backlog: false })
-  expect(steady.spawns).toBe(2)
+  expect(steady.spawns).toBe(1)
 
   // A fetch moves the base: every row is stale at once, yet a pass refreshes 80 and the rest keep their answer.
   git(repo.path, ['update-ref', 'refs/remotes/origin/main', commit(repo.path, 'upstream.txt')])
