@@ -138,7 +138,7 @@ export class AgentModelCatalogFailures {
   probeFailed(fingerprint: string, agent: string, error: unknown): void {
     const unavailable = agentModelCatalogProbeUnavailability(error)
     let holdMs = AGENT_MODEL_CATALOG_FAILURE_TTL_MS
-    if (unavailable) {
+    if (unavailable && unavailable.reason !== 'cliMissing') {
       this.consecutiveFailures.delete(fingerprint)
     } else {
       const count = (this.consecutiveFailures.get(fingerprint)?.count ?? 0) + 1

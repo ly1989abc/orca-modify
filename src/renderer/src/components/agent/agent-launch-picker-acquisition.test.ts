@@ -2,7 +2,8 @@ import { expect, it } from 'vitest'
 import {
   demandAgentPickerModelEfforts,
   observeAgentPickerAcquisition,
-  retryAgentPickerCatalog
+  retryAgentPickerCatalog,
+  selectAgentPickerCatalog
 } from './agent-launch-picker-acquisition'
 import { agentLaunchSetupState } from './agent-launch-setup-state'
 import {
@@ -146,5 +147,40 @@ it('unlocks Pi model and effort selection once empty launch support settles with
   expect(settledState.modelDisabled).toBe(false)
   expect(settledState.currentModel).toBeUndefined()
   expect(settledState.optionRows.find((row) => row.id === 'effort')?.settable).toBe(true)
+  stop()
+})
+
+it('reads only the selected agent with demand and leaves other agents saved-only until selected', async () => {
+  const claude: AgentPickerEntry = { ...ENTRY, agent: 'claude', label: 'Claude' }
+  const codex: AgentPickerEntry = { ...ENTRY, agent: 'codex', label: 'Codex' }
+  const calls: [string, boolean | undefined][] = []
+  let shown: AgentPickerEntry[] = []
+  const stop = observeAgentPickerAcquisition(
+    'lazy-selected-demand',
+    [claude, codex],
+    {
+      catalog: async (entry, _wait, _signal, _relist, _model, savedOnly) => {
+        calls.push([entry.agent, savedOnly])
+        return savedOnly ? catalog(`${entry.agent}-saved`) : catalog(`${entry.agent}-fresh`)
+      },
+      support: async () => undefined
+    },
+    { publish: (entries) => (shown = entries), selected: () => 'claude' }
+  )
+  await settle()
+  expect(calls).toEqual([
+    ['claude', false],
+    ['codex', true]
+  ])
+  const modelOf = (agent: string): string | undefined => {
+    const entry = shown.find((row) => row.agent === agent)
+    return entry && entry.catalog.origin !== 'unknown' ? entry.catalog.models[0]?.id : undefined
+  }
+  expect(modelOf('codex')).toBe('codex-saved')
+
+  selectAgentPickerCatalog('lazy-selected-demand', 'codex')
+  await settle()
+  expect(calls).toContainEqual(['codex', false])
+  expect(modelOf('codex')).toBe('codex-fresh')
   stop()
 })
