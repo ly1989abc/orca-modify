@@ -1,6 +1,8 @@
+import { existsSync } from 'node:fs'
 import { CrewChanges } from '../crew/crew-changes'
 import Database from '../../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../../sqlite/row-cache/sqlite-idle-shrink-timer'
+import { SCHEMA_VERSION } from './contract-constants'
 import { attachOrchestrationDbMethods } from './attach-orchestration-db-methods'
 import type { MailHandBack } from './messages/helper-mailbox-hand-back'
 import { hardenOrchestrationDatabaseFiles } from './database-file-permissions'
@@ -35,6 +37,47 @@ import { installOrchestrationCacheRevisions } from './cache-revisions/orchestrat
 import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-worker-report-dispatches-schema'
 import { installOpenBotRequestsSchema } from './bot-requests/bot-request-open-index'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
+
+export type OrchestrationDbPreparedSchema = {
+  schemaVersion: number
+  userVersion: number
+}
+
+export type OrchestrationDbOptions = {
+  /** A worker thread already ran the persistent schema setup for this file. */
+  preinitialized?: OrchestrationDbPreparedSchema
+}
+
+export type OrchestrationDbInitOutcome =
+  | { status: 'initialized'; schemaVersion: number; userVersion: number }
+  | { status: 'cancelled' }
+  | { status: 'absent' }
+
+const BUSY_TIMEOUT_SQL = 'PRAGMA busy_timeout = 5000;'
+// First, so opening beside another connection's checkpoint waits rather than failing.
+// auto_vacuum before WAL and any table so a new file returns free pages in bounded steps.
+// Truncate WAL back to 8 MiB after checkpoint; temp_store=MEMORY avoids temp-dir failures (#38123).
+// Keep hot B-tree pages resident (32 MiB); avoid mmap_size which conflicts with Windows quit-time
+// file truncation (ERROR_USER_MAPPED_FILE) and POSIX external-connection truncation (SIGBUS).
+const INCREMENTAL_AUTO_VACUUM_SQL = 'PRAGMA auto_vacuum = INCREMENTAL;'
+const CONNECTION_PRAGMAS_SQL = `
+  PRAGMA journal_mode = WAL;
+  PRAGMA synchronous = NORMAL;
+  PRAGMA journal_size_limit = 8388608;
+  PRAGMA temp_store = MEMORY;
+  PRAGMA cache_size = -32768;
+`
+
+function hasPreparedSchema(
+  db: Database.Database,
+  prepared: OrchestrationDbPreparedSchema
+): boolean {
+  const userVersion = Number(db.pragma('user_version', { simple: true }))
+  if (userVersion !== prepared.userVersion || userVersion < SCHEMA_VERSION) {
+    return false
+  }
+  return Number(db.pragma('schema_version', { simple: true })) === prepared.schemaVersion
+}
 
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
@@ -84,47 +127,22 @@ class OrchestrationDbCore {
   /** In-memory listeners woken when `orchestration.brief` stamps `brief_fetched_at`. */
   readonly briefFetchedListeners = new Map<string, Set<(fetchedAt: string) => void>>()
 
-  constructor(dbPath: (string & {}) | ':memory:') {
+  constructor(dbPath: (string & {}) | ':memory:', options?: OrchestrationDbOptions) {
     this.db = new Database(dbPath)
-    // First, so opening beside another connection's checkpoint waits rather than failing.
-    // auto_vacuum before WAL and any table so a new file returns free pages in bounded steps.
-    // Truncate WAL back to 8 MiB after checkpoint; temp_store=MEMORY avoids temp-dir failures (#38123).
-    // Keep hot B-tree pages resident (32 MiB); avoid mmap_size which conflicts with Windows quit-time
-    // file truncation (ERROR_USER_MAPPED_FILE) and POSIX external-connection truncation (SIGBUS).
-    this.db.exec(`
-      PRAGMA busy_timeout = 5000;
-      PRAGMA auto_vacuum = INCREMENTAL;
-      PRAGMA journal_mode = WAL;
-      PRAGMA synchronous = NORMAL;
-      PRAGMA journal_size_limit = 8388608;
-      PRAGMA temp_store = MEMORY;
-      PRAGMA cache_size = -32768;
-    `)
-    createTables.call(this as unknown as OrchestrationDb)
-    // Read before migrate, which drops the capture triggers it may need to rebuild around.
-    const removedWorkCaptureWasIntact = isRemovedWorkCaptureIntact(this.db)
-    migrate.call(this as unknown as OrchestrationDb)
-    migratePairedServerAccessFromAllowances(this.db)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attached schema methods are installed before any DB instance is constructed.
-    installWorkerDockSchema.call(this as unknown as OrchestrationDb)
+    this.db.exec(BUSY_TIMEOUT_SQL)
+    const preinitialized =
+      dbPath !== ':memory:' &&
+      options?.preinitialized !== undefined &&
+      hasPreparedSchema(this.db, options.preinitialized)
+    if (preinitialized) {
+      this.db.exec(CONNECTION_PRAGMAS_SQL)
+    } else {
+      this.db.exec(INCREMENTAL_AUTO_VACUUM_SQL)
+      this.db.exec(CONNECTION_PRAGMAS_SQL)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attached schema methods are installed before any DB instance is constructed.
+      initializeOrchestrationPersistentSchema(this as unknown as OrchestrationDb)
+    }
     this.workerDockSources = new WorkerDockSourcePresence(this.db)
-    refreshOutstandingDeliveryTrigger(this.db)
-    installWorkerTerminalPriorOwnerIndex(this)
-    installWorkerTerminalReleaseAttempts(this)
-    ensurePostMigrationColumns(this.db)
-    createRunCoordinatorAddressTriggers(this.db)
-    createPeerRunQueueTriggers(this.db)
-    backfillFederatedStubHomeRuns(this.db)
-    // After every open step that creates Runs, before any step that deletes work.
-    installRemovedWorkCapture(this.db, removedWorkCaptureWasIntact)
-    backfillStructuredWorkerOrcaSessionIds(this.db)
-    ensureRuntimeIndexesAndTriggers(this.db)
-    installUnreadWorkerReportDispatchesSchema(this.db)
-    installOpenBotRequestsSchema(this.db)
-    reconcileSettledWorkerDispatches(this.db)
-    createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
-    rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)
-    installOrchestrationCacheRevisions(this.db)
     installWorkerStatusNotice(
       this.db,
       (dispatchId, change) => {
@@ -233,5 +251,87 @@ attachOrchestrationDbMethods(OrchestrationDbCore)
 
 // Prototype installation supplies the methods modeled by this construct type.
 export const OrchestrationDb = OrchestrationDbCore as new (
-  dbPath: (string & {}) | ':memory:'
+  dbPath: (string & {}) | ':memory:',
+  options?: OrchestrationDbOptions
 ) => OrchestrationDb
+
+/** Persistent schema setup shared by main's constructor and the off-main initializer. */
+export function initializeOrchestrationPersistentSchema(
+  host: OrchestrationDb,
+  shouldContinue: () => boolean = () => true
+): boolean {
+  const { db } = host
+  let removedWorkCaptureWasIntact = false
+  const steps: (() => void)[] = [
+    () => createTables.call(host),
+    // Read before migrate, which drops the capture triggers it may need to rebuild around.
+    () => {
+      removedWorkCaptureWasIntact = isRemovedWorkCaptureIntact(db)
+    },
+    () => migrate.call(host),
+    () => migratePairedServerAccessFromAllowances(db),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attached schema methods are installed before any DB instance is constructed.
+    () => installWorkerDockSchema.call(host as unknown as OrchestrationDb),
+    () => refreshOutstandingDeliveryTrigger(db),
+    () => installWorkerTerminalPriorOwnerIndex(host),
+    () => installWorkerTerminalReleaseAttempts(host),
+    () => ensurePostMigrationColumns(db),
+    () => createRunCoordinatorAddressTriggers(db),
+    () => createPeerRunQueueTriggers(db),
+    () => backfillFederatedStubHomeRuns(db),
+    // After every open step that creates Runs, before any step that deletes work.
+    () => installRemovedWorkCapture(db, removedWorkCaptureWasIntact),
+    () => backfillStructuredWorkerOrcaSessionIds(db),
+    () => ensureRuntimeIndexesAndTriggers(db),
+    () => installUnreadWorkerReportDispatchesSchema(db),
+    () => installOpenBotRequestsSchema(db),
+    () => reconcileSettledWorkerDispatches(db),
+    () => createCoordinatorMailRoutingTrigger.call(host),
+    () => rememberCurrentRunCoordinatorHandles.call(host),
+    () => installOrchestrationCacheRevisions(db)
+  ]
+  for (const step of steps) {
+    if (!shouldContinue()) {
+      return false
+    }
+    step()
+  }
+  return true
+}
+
+/** Runs on a worker thread: prepares an existing database file without touching main's event loop. */
+export function initializeOrchestrationDatabaseFile(
+  filename: string,
+  options?: { shouldContinue?: () => boolean }
+): OrchestrationDbInitOutcome {
+  if (!existsSync(filename)) {
+    return { status: 'absent' }
+  }
+  const shouldContinue = options?.shouldContinue ?? (() => true)
+  if (!shouldContinue()) {
+    return { status: 'cancelled' }
+  }
+  const db = new Database(filename)
+  try {
+    db.exec(BUSY_TIMEOUT_SQL)
+    if (!shouldContinue()) {
+      return { status: 'cancelled' }
+    }
+    db.exec(INCREMENTAL_AUTO_VACUUM_SQL)
+    db.exec(CONNECTION_PRAGMAS_SQL)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: schema setup only reads db and prototype-attached methods.
+    const host = Object.create(OrchestrationDb.prototype) as OrchestrationDb
+    host.db = db
+    if (!initializeOrchestrationPersistentSchema(host, shouldContinue)) {
+      return { status: 'cancelled' }
+    }
+    hardenOrchestrationDatabaseFiles(filename)
+    return {
+      status: 'initialized',
+      schemaVersion: Number(db.pragma('schema_version', { simple: true })),
+      userVersion: Number(db.pragma('user_version', { simple: true }))
+    }
+  } finally {
+    db.close()
+  }
+}

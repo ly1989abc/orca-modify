@@ -65,6 +65,7 @@ export async function launchServeMode(
     prepareCodexSessionResumeForLaunch,
     { onCodexHomePtySpawned: handleCodexHomePtySpawned, onPtyExit: handlePtyExit }
   )
+  runtime.orchestrationDbPrewarm.start()
   await runtime.refreshRestoredOrchestrationAuthority()
   await runtime.reconcileLegacyWorkerTerminals()
   runtime.startupWorkerAuthority.finish()

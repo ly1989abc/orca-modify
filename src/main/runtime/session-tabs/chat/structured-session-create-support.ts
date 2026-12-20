@@ -292,6 +292,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
   }
 
   protected async prepareStructuredAgentSessionStartupRestorationOnce(): Promise<void> {
+    await this.orchestrationDbPrewarm?.awaitReady()
     const startup = this.structuredAgentSessionStartupOpen
     this.structuredAgentSessionStartupOpen = undefined
     if (!(startup ? startup.persisted : this.hasPersistedStructuredAgentSessionStore())) {
