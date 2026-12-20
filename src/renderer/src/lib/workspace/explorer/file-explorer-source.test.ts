@@ -10,7 +10,9 @@ import {
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
+import { selectFocusedChatTab } from '@/store/slices/tabs/active-tab-selection'
 import { resolveFileExplorerSource } from './file-explorer-source'
 
 const initial = useAppStore.getState()
@@ -74,6 +76,36 @@ function seed(overrides: Partial<AppState> = {}): void {
 afterEach(() => {
   useAppStore.setState(initial, true)
 })
+
+function editorPreviewTab(overrides: Partial<Tab> = {}): Tab {
+  return makeUnifiedTab({
+    id: 'preview-1',
+    entityId: '/repo/project-note.ts',
+    worktreeId: HOME,
+    groupId: GROUP_ID,
+    contentType: 'editor',
+    isPreview: true,
+    ...overrides
+  })
+}
+
+function seedPreview(chatTab: Tab, preview: Tab, overrides: Partial<AppState> = {}): void {
+  seed({
+    unifiedTabsByWorktree: { [HOME]: [chatTab, preview] },
+    groupsByWorktree: {
+      [HOME]: [
+        makeTabGroup({
+          id: GROUP_ID,
+          worktreeId: HOME,
+          activeTabId: preview.id,
+          tabOrder: [chatTab.id, preview.id],
+          recentTabIds: [chatTab.id, preview.id]
+        })
+      ]
+    },
+    ...overrides
+  })
+}
 
 describe('resolveFileExplorerSource', () => {
   it('defaults a bot chat with a readable workspace to its workspace', () => {
@@ -187,7 +219,7 @@ describe('resolveFileExplorerSource', () => {
     expect(target.worktree?.path).toBe(REPO_PATH)
   })
 
-  it('shows source tabs only while a structured chat is the focused tab', () => {
+  it('shows no source tabs on a bot home that never held a structured chat', () => {
     const terminal = makeUnifiedTab({
       id: 'terminal-1',
       worktreeId: HOME,
@@ -213,6 +245,185 @@ describe('resolveFileExplorerSource', () => {
     expect(target.tabs).toBeNull()
     expect(target.selectedTab).toBeNull()
     expect(target.worktreeId).toBe(HOME)
+  })
+
+  it('keeps the chat workspace sources while an editor preview is the active tab', () => {
+    const chatTab = makeStructuredChatTab({
+      id: TAB_ID,
+      worktreeId: HOME,
+      entityId: SESSION_ID,
+      groupId: GROUP_ID,
+      lastFocusedAt: 1_000
+    })
+    const preview = editorPreviewTab({ lastFocusedAt: 2_000 })
+    seedPreview(chatTab, preview)
+    const state = useAppStore.getState()
+
+    expect(selectFocusedChatTab(state, HOME)).toBeNull()
+    const target = resolveFileExplorerSource(state, [bot])
+
+    expect(target.botChat).toMatchObject({
+      chatTabId: TAB_ID,
+      botHomeWorktreeId: HOME,
+      workspace: { id: WORKSPACE_ID, path: REPO_PATH }
+    })
+    expect(target.tabs).toEqual(['workspace', 'bot-config'])
+    expect(target.selectedTab).toBe('workspace')
+    expect(target.worktreeId).toBe(WORKSPACE_ID)
+    expect(target.worktree?.path).toBe(REPO_PATH)
+    expect(target.hostId).toBe('local')
+    expect(state.activeWorktreeId).toBe(HOME)
+  })
+
+  it('keeps the chosen bot config source while an editor preview is the active tab', () => {
+    const chatTab = makeStructuredChatTab({
+      id: TAB_ID,
+      worktreeId: HOME,
+      entityId: SESSION_ID,
+      groupId: GROUP_ID,
+      lastFocusedAt: 1_000
+    })
+    const preview = editorPreviewTab({ lastFocusedAt: 2_000 })
+    seedPreview(chatTab, preview, { fileExplorerSourceByChatTabId: { [TAB_ID]: 'bot-config' } })
+
+    const target = resolveFileExplorerSource(useAppStore.getState(), [bot])
+    expect(target.botChat?.chatTabId).toBe(TAB_ID)
+    expect(target.tabs).toEqual(['workspace', 'bot-config'])
+    expect(target.selectedTab).toBe('bot-config')
+    expect(target.worktreeId).toBe(HOME)
+    expect(target.worktree?.path).toBe(HOME_PATH)
+
+    useAppStore.getState().setFileExplorerSource(TAB_ID, 'workspace')
+    const back = resolveFileExplorerSource(useAppStore.getState(), [bot])
+    expect(back.selectedTab).toBe('workspace')
+    expect(back.worktreeId).toBe(WORKSPACE_ID)
+    expect(back.worktree?.path).toBe(REPO_PATH)
+  })
+
+  it('keeps the only chat as the source while an editor preview is active without focus stamps', () => {
+    const chatTab = makeStructuredChatTab({
+      id: TAB_ID,
+      worktreeId: HOME,
+      entityId: SESSION_ID,
+      groupId: GROUP_ID
+    })
+    seedPreview(chatTab, editorPreviewTab())
+
+    const target = resolveFileExplorerSource(useAppStore.getState(), [bot])
+    expect(target.botChat?.chatTabId).toBe(TAB_ID)
+    expect(target.tabs).toEqual(['workspace', 'bot-config'])
+    expect(target.selectedTab).toBe('workspace')
+    expect(target.worktreeId).toBe(WORKSPACE_ID)
+  })
+
+  it('follows the most recently focused chat while an editor preview is the active tab', () => {
+    const workspaceChat = makeStructuredChatTab({
+      id: 'chat-workspace',
+      worktreeId: HOME,
+      entityId: 'session-workspace',
+      groupId: GROUP_ID,
+      lastFocusedAt: 3_000
+    })
+    const configChat = makeStructuredChatTab({
+      id: 'chat-config',
+      worktreeId: HOME,
+      entityId: 'session-config',
+      groupId: GROUP_ID,
+      lastFocusedAt: 1_000
+    })
+    const preview = editorPreviewTab({ lastFocusedAt: 4_000 })
+    seedPreview(configChat, preview, {
+      unifiedTabsByWorktree: { [HOME]: [configChat, workspaceChat, preview] },
+      groupsByWorktree: {
+        [HOME]: [
+          makeTabGroup({
+            id: GROUP_ID,
+            worktreeId: HOME,
+            activeTabId: preview.id,
+            tabOrder: [configChat.id, workspaceChat.id, preview.id],
+            recentTabIds: [configChat.id, workspaceChat.id, preview.id]
+          })
+        ]
+      },
+      structuredSessionLaunchDirectoryByTabId: {
+        'chat-workspace': { sessionId: 'session-workspace', launchDirectory: REPO_PATH },
+        'chat-config': { sessionId: 'session-config', launchDirectory: HOME_PATH }
+      }
+    })
+
+    const first = resolveFileExplorerSource(useAppStore.getState(), [bot])
+    expect(first.botChat?.chatTabId).toBe('chat-workspace')
+    expect(first.worktreeId).toBe(WORKSPACE_ID)
+
+    // The config chat was the last chat focused before the preview took the group.
+    useAppStore.getState().activateTab('chat-config')
+    useAppStore.getState().activateTab(preview.id)
+    const second = resolveFileExplorerSource(useAppStore.getState(), [bot])
+    expect(second.botChat?.chatTabId).toBe('chat-config')
+    expect(second.tabs).toEqual(['bot-config'])
+    expect(second.selectedTab).toBe('bot-config')
+    expect(second.worktreeId).toBe(HOME)
+  })
+
+  it('falls back to the chat group history when chats carry no focus time', () => {
+    const newerChat = makeStructuredChatTab({
+      id: 'chat-newer',
+      worktreeId: HOME,
+      entityId: 'session-newer',
+      groupId: GROUP_ID
+    })
+    const olderChat = makeStructuredChatTab({
+      id: 'chat-older',
+      worktreeId: HOME,
+      entityId: 'session-older',
+      groupId: GROUP_ID
+    })
+    const preview = editorPreviewTab()
+    seedPreview(newerChat, preview, {
+      unifiedTabsByWorktree: { [HOME]: [newerChat, olderChat, preview] },
+      groupsByWorktree: {
+        [HOME]: [
+          makeTabGroup({
+            id: GROUP_ID,
+            worktreeId: HOME,
+            activeTabId: preview.id,
+            tabOrder: [newerChat.id, olderChat.id, preview.id],
+            recentTabIds: [newerChat.id, olderChat.id, preview.id]
+          })
+        ]
+      },
+      structuredSessionLaunchDirectoryByTabId: {
+        'chat-newer': { sessionId: 'session-newer', launchDirectory: HOME_PATH },
+        'chat-older': { sessionId: 'session-older', launchDirectory: REPO_PATH }
+      }
+    })
+
+    const target = resolveFileExplorerSource(useAppStore.getState(), [bot])
+    expect(target.botChat?.chatTabId).toBe('chat-older')
+    expect(target.tabs).toEqual(['workspace', 'bot-config'])
+    expect(target.worktreeId).toBe(WORKSPACE_ID)
+  })
+
+  it('shows only bot config while an editor preview is active on a bot with no workspace', () => {
+    const chatTab = makeStructuredChatTab({
+      id: TAB_ID,
+      worktreeId: HOME,
+      entityId: SESSION_ID,
+      groupId: GROUP_ID,
+      lastFocusedAt: 1_000
+    })
+    seedPreview(chatTab, editorPreviewTab({ lastFocusedAt: 2_000 }), {
+      structuredSessionLaunchDirectoryByTabId: {
+        [TAB_ID]: { sessionId: SESSION_ID, launchDirectory: HOME_PATH }
+      }
+    })
+
+    const target = resolveFileExplorerSource(useAppStore.getState(), [bot])
+    expect(target.botChat?.chatTabId).toBe(TAB_ID)
+    expect(target.tabs).toEqual(['bot-config'])
+    expect(target.selectedTab).toBe('bot-config')
+    expect(target.worktreeId).toBe(HOME)
+    expect(target.worktree?.path).toBe(HOME_PATH)
   })
 
   it('treats the page as ordinary when bots are not listed', () => {

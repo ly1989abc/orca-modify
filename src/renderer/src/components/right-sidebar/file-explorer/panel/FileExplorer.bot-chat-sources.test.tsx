@@ -511,6 +511,77 @@ describe('bot chat explorer sources', () => {
     expect(state.activeWorktreeId).toBe(HOME)
   })
 
+  it('keeps the source tabs while an opened file preview is the active tab', async () => {
+    renderExplorer()
+    await settle()
+
+    await act(async () => {
+      fireEvent.click(rowButton('project-note.ts'))
+      await Promise.resolve()
+    })
+    await settle()
+
+    const state = useAppStore.getState()
+    const opened = state.openFiles.find((file) => file.filePath === `${REPO_PATH}/project-note.ts`)
+    const previewTab = (state.unifiedTabsByWorktree?.[HOME] ?? []).find(
+      (tab) => tab.entityId === opened?.id
+    )
+    expect(previewTab).toMatchObject({ worktreeId: HOME, isPreview: true })
+    expect(state.groupsByWorktree?.[HOME]?.[0]?.activeTabId).toBe(previewTab?.id)
+    expect(state.activeTabTypeByWorktree[HOME]).toBe('editor')
+
+    expect(screen.getByRole('tab', { name: 'Workspace' }).getAttribute('aria-selected')).toBe(
+      'true'
+    )
+    expect(screen.getByRole('tab', { name: 'Bot config' }).getAttribute('aria-selected')).toBe(
+      'false'
+    )
+    expect(screen.getByText('project-note.ts')).toBeTruthy()
+    expect(probe.reads.some((read) => read.dirPath === HOME_PATH)).toBe(false)
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Bot config' }))
+    await settle()
+    expect(screen.getByRole('tab', { name: 'Bot config' }).getAttribute('aria-selected')).toBe(
+      'true'
+    )
+    expect(screen.getByText('SOUL.md')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Workspace' }))
+    await settle()
+    expect(screen.getByRole('tab', { name: 'Workspace' }).getAttribute('aria-selected')).toBe(
+      'true'
+    )
+    expect(screen.getByText('project-note.ts')).toBeTruthy()
+  })
+
+  it('keeps the bot config source while a preview opens from its tree', async () => {
+    renderExplorer()
+    await settle()
+    fireEvent.click(screen.getByRole('tab', { name: 'Bot config' }))
+    await settle()
+
+    await act(async () => {
+      fireEvent.click(rowButton('SOUL.md'))
+      await Promise.resolve()
+    })
+    await settle()
+
+    const state = useAppStore.getState()
+    const opened = state.openFiles.find((file) => file.filePath === `${HOME_PATH}/SOUL.md`)
+    const previewTab = (state.unifiedTabsByWorktree?.[HOME] ?? []).find(
+      (tab) => tab.entityId === opened?.id
+    )
+    expect(previewTab).toMatchObject({ worktreeId: HOME, isPreview: true })
+    expect(state.groupsByWorktree?.[HOME]?.[0]?.activeTabId).toBe(previewTab?.id)
+
+    expect(screen.getByRole('tab', { name: 'Bot config' }).getAttribute('aria-selected')).toBe(
+      'true'
+    )
+    expect(screen.getByRole('tab', { name: 'Workspace' })).toBeTruthy()
+    expect(screen.getByText('SOUL.md')).toBeTruthy()
+    expect(probe.reads.at(-1)).toMatchObject({ worktreeId: HOME, dirPath: HOME_PATH })
+  })
+
   it('places a search-result preview in the active bot workspace', async () => {
     renderExplorer()
     await settle()

@@ -9,7 +9,7 @@ import {
 } from '../../../../../shared/workspace/identity/workspace-scope'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { selectFocusedChatTab } from '@/store/slices/tabs/active-tab-selection'
+import { selectLastFocusedChatTab } from '@/store/slices/tabs/active-tab-selection'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import type { AppState } from '@/store/types'
 import { findKnownWorktreeByPath } from '../catalog/known-worktree-by-path'
@@ -87,7 +87,7 @@ export function resolveBotChatExplorerTarget(
   if (resolveWorkspaceAgent(bots, physical) === null) {
     return null
   }
-  const chatTab = selectFocusedChatTab(state, activeWorktreeId)
+  const chatTab = selectLastFocusedChatTab(state, activeWorktreeId)
   if (!chatTab) {
     return null
   }
