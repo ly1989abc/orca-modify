@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
-import { normalizePersistedBots, type Bot } from '../../../../shared/bot-types'
+import { partitionPersistedBots, type Bot } from '../../../../shared/bot-types'
 import { BotCreateByTlRequest } from '../../../../shared/rpc-contract/bots-lifecycle-params'
 import {
   applyBotUpdates,
@@ -604,12 +604,12 @@ describe('bots.createByTl review hardening', () => {
     const host = makeHost()
     const { bot } = await host.call(rootParams())
     const updated = applyBotUpdates(bot, { name: '改名' })
-    const reloaded = normalizePersistedBots(JSON.parse(JSON.stringify([updated])))[0]
+    const reloaded = partitionPersistedBots(JSON.parse(JSON.stringify([updated])), []).bots[0]
     expect(reloaded?.name).toBe('改名')
     expect(reloaded?.createdBy).toEqual(bot.createdBy)
     const ownerHost = makeHost()
     const owned = (await ownerHost.call({ name: 'Owner', seed: { purpose: 'x' } })).bot
-    const ownerReloaded = normalizePersistedBots(JSON.parse(JSON.stringify([owned])))[0]
+    const ownerReloaded = partitionPersistedBots(JSON.parse(JSON.stringify([owned])), []).bots[0]
     expect(ownerReloaded?.createdBy).toEqual({ kind: 'owner', at: expect.any(Number) })
   })
 

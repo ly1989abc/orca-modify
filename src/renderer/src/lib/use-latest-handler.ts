@@ -10,3 +10,12 @@ export function useLatestHandler<A extends unknown[], R>(
   })
   return useCallback((...args: A) => latest.current(...args), [])
 }
+
+/** The latest committed `value`, for callbacks that read it outside React's render closure. */
+export function useLatestValue<T>(value: T): { current: T } {
+  const latest = useRef(value)
+  useLayoutEffect(() => {
+    latest.current = value
+  })
+  return latest
+}

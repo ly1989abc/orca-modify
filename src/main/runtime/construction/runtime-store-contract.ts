@@ -1,10 +1,12 @@
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
+import type { StoreExtrasMethods, StoreExtrasSettings } from './runtime-store-extras'
 
-export type RuntimeStore = {
+export type RuntimeStore = StoreExtrasMethods & {
   getRepos: Store['getRepos']
   getSshTargets?: Store['getSshTargets']
+  getSshTarget?: Store['getSshTarget']
   getRepo: Store['getRepo']
   getRepoForHost?: Store['getRepoForHost']
   getRepoRegistrations?: Store['getRepoRegistrations']
@@ -16,8 +18,6 @@ export type RuntimeStore = {
   getRetiredWorktreeNameRegistryForNamespace?: Store['getRetiredWorktreeNameRegistryForNamespace']
   getProjects?: Store['getProjects']
   updateProject?: Store['updateProject']
-  applyForkOriginProjectIdentityMigration?: Store['applyForkOriginProjectIdentityMigration']
-  getForkOriginProjectIdentityMigrationState?: Store['getForkOriginProjectIdentityMigrationState']
   getProjectHostSetups?: Store['getProjectHostSetups']
   createProjectHostSetup?: Store['createProjectHostSetup']
   updateProjectHostSetup?: Store['updateProjectHostSetup']
@@ -46,6 +46,7 @@ export type RuntimeStore = {
   getProfileStorageDirectory?: Store['getProfileStorageDirectory']
   getWorktreeMeta: Store['getWorktreeMeta']
   setWorktreeMeta: Store['setWorktreeMeta']
+  setWorktreeMetaBatch: Store['setWorktreeMetaBatch']
   getWorktreeMetaForHost?: Store['getWorktreeMetaForHost']
   peekWorktreeMetaForHost?: Store['peekWorktreeMetaForHost']
   removeWorktreeMeta: Store['removeWorktreeMeta']
@@ -73,11 +74,15 @@ export type RuntimeStore = {
   onWorkspaceSessionWritten?: Store['onWorkspaceSessionWritten']
   onWorkspaceSessionOperationEnded?: Store['onWorkspaceSessionOperationEnded']
   onStateWritten?: Store['onStateWritten']
+  onWorktreeMetaWritten?: Store['onWorktreeMetaWritten']
   setWorkspaceSession?: Store['setWorkspaceSession']
+  patchWorkspaceSession?: Store['patchWorkspaceSession']
   retireSleepingAgentSession?: Store['retireSleepingAgentSession']
+  retireTerminalSurfaceRows?: Store['retireTerminalSurfaceRows']
   getRemoteLayoutSnapshots?: Store['getRemoteLayoutSnapshots']
   readTerminalScrollbackSnapshotAsync?: Store['readTerminalScrollbackSnapshotAsync']
   statTerminalScrollbackSnapshotSize?: Store['statTerminalScrollbackSnapshotSize']
+  getTerminalScrollbackSnapshotReadPaths?: Store['getTerminalScrollbackSnapshotReadPaths']
   runDurableMutation?: Store['runDurableMutation']
   flushOrThrow?: Store['flushOrThrow']
   flushPendingOrThrowAsync?: Store['flushPendingOrThrowAsync']
@@ -98,17 +103,21 @@ export type RuntimeStore = {
   persistPtyBinding?: Store['persistPtyBinding']
   retirePtyBinding?: Store['retirePtyBinding']
   getPtyBindingGeneration?: Store['getPtyBindingGeneration']
+  getPtyBindingGenerations?: Store['getPtyBindingGenerations']
   getPtyBindingGenerationVersion?: Store['getPtyBindingGenerationVersion']
   getHeldLayouts?: Store['getHeldLayouts']
   admitTerminalPane?: Store['admitTerminalPane']
   withdrawTerminalPane?: Store['withdrawTerminalPane']
   applyLayoutCommand?: Store['applyLayoutCommand']
   applyTabRenames?: Store['applyTabRenames']
+  applyChatTabBatch?: Store['applyChatTabBatch']
+  getLoadValidRepoIds?: Store['getLoadValidRepoIds']
   moveTerminalLeafToNewTab?: Store['moveTerminalLeafToNewTab']
   moveTabToWorkspaceAcrossPartitions?: Store['moveTabToWorkspaceAcrossPartitions']
   applyEditorFileRenamesAcrossPartitions?: Store['applyEditorFileRenamesAcrossPartitions']
   getSshRemotePtyLeases?: Store['getSshRemotePtyLeases']
   getUI?: Store['getUI']
+  getActivityMarkRecords?: Store['getActivityMarkRecords']
   onUIChanged?: Store['onUIChanged']
   updateUI?: Store['updateUI']
   recordFeatureInteraction?: Store['recordFeatureInteraction']
@@ -150,6 +159,9 @@ export type RuntimeStore = {
     nativeChatResumeWorkOnRestart?: GlobalSettings['nativeChatResumeWorkOnRestart']
     notifications?: GlobalSettings['notifications']
     claudeManagedAccounts?: GlobalSettings['claudeManagedAccounts']
+    claudeOAuthUsageEnabled?: GlobalSettings['claudeOAuthUsageEnabled']
+    httpProxyUrl?: GlobalSettings['httpProxyUrl']
+    httpProxyBypassRules?: GlobalSettings['httpProxyBypassRules']
     activeClaudeManagedAccountId?: GlobalSettings['activeClaudeManagedAccountId']
     activeClaudeManagedAccountIdsByRuntime?: GlobalSettings['activeClaudeManagedAccountIdsByRuntime']
     activeCodexManagedAccountId?: GlobalSettings['activeCodexManagedAccountId']
@@ -162,19 +174,6 @@ export type RuntimeStore = {
     pausedAccounts?: GlobalSettings['pausedAccounts']
     automaticAccountSwitchHistory?: GlobalSettings['automaticAccountSwitchHistory']
     automaticAccountSwitchFloors?: GlobalSettings['automaticAccountSwitchFloors']
-    // Read by the bot session env wiring: which router gateway new sessions route through.
-    routerGatewayUrl?: GlobalSettings['routerGatewayUrl']
-    // Read by the bot memory wiring: which server holds the projects' shared memory master copy.
-    memoryHost?: GlobalSettings['memoryHost']
-    forkOriginProjectIdentityMigrated?: GlobalSettings['forkOriginProjectIdentityMigrated']
-    forkOriginProjectIdentityBotMirrorSyncPending?: GlobalSettings['forkOriginProjectIdentityBotMirrorSyncPending']
-    // Read by `bots.createByTl`: the owner's direct bot-create switch and TL quotas.
-    botsTlCreateEnabled?: GlobalSettings['botsTlCreateEnabled']
-    botsTlCreateMaxLivePerTl?: GlobalSettings['botsTlCreateMaxLivePerTl']
-    botsTlCreateMaxPerTlPerDay?: GlobalSettings['botsTlCreateMaxPerTlPerDay']
-    botsTlCreateMaxTotalBots?: GlobalSettings['botsTlCreateMaxTotalBots']
-    botsTlCreateAllowOverQuota?: GlobalSettings['botsTlCreateAllowOverQuota']
-    managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']
     codexSessionSourceHome?: GlobalSettings['codexSessionSourceHome']
     deleteChatHistoryWithWorkspace?: GlobalSettings['deleteChatHistoryWithWorkspace']
     deleteOrcaChatsWithWorkspace?: GlobalSettings['deleteOrcaChatsWithWorkspace']
@@ -190,7 +189,6 @@ export type RuntimeStore = {
     localWindowsRuntimeDefault?: GlobalSettings['localWindowsRuntimeDefault']
     // WSL-host-only explanations and routing need the setting on (the default).
     experimentalWslHosts?: GlobalSettings['experimentalWslHosts']
-    wslDriveLegacyGitRepoIds?: GlobalSettings['wslDriveLegacyGitRepoIds']
     refreshLocalBaseRefOnWorktreeCreate: boolean
     localBaseRefSuggestionDismissed?: boolean
     branchPrefix: string
@@ -212,11 +210,13 @@ export type RuntimeStore = {
     floatingTerminalCwd?: GlobalSettings['floatingTerminalCwd']
     floatingTerminalTrustedCwds?: GlobalSettings['floatingTerminalTrustedCwds']
     agentStatusHooksEnabled?: GlobalSettings['agentStatusHooksEnabled']
+    agentHookAdmission?: GlobalSettings['agentHookAdmission']
     claudeSubagentNavigationEnabled?: GlobalSettings['claudeSubagentNavigationEnabled']
     followSymlinkedDirectories?: GlobalSettings['followSymlinkedDirectories']
     tabAutoGenerateTitle?: GlobalSettings['tabAutoGenerateTitle']
     terminalCopyTrimsGutter?: GlobalSettings['terminalCopyTrimsGutter']
     terminalScrollOnUserInput?: GlobalSettings['terminalScrollOnUserInput']
+    terminalScopeHistoryByWorktree?: GlobalSettings['terminalScopeHistoryByWorktree']
     terminalScrollbackRows?: GlobalSettings['terminalScrollbackRows']
     terminalWordSeparator?: GlobalSettings['terminalWordSeparator']
     theme?: GlobalSettings['theme']
@@ -237,6 +237,7 @@ export type RuntimeStore = {
     githubProjects?: GlobalSettings['githubProjects']
     experimentalNewWorktreeCardStyle?: GlobalSettings['experimentalNewWorktreeCardStyle']
     experimentalWorktreeCardV2?: GlobalSettings['experimentalWorktreeCardV2']
+    skillsPageAvailable?: GlobalSettings['skillsPageAvailable']
     worktreeCardStyleInSettings?: GlobalSettings['worktreeCardStyleInSettings']
     botsEnabled?: GlobalSettings['botsEnabled']
     worktreeCardDetailsRow?: GlobalSettings['worktreeCardDetailsRow']
@@ -277,25 +278,30 @@ export type RuntimeStore = {
     nativeChatSessionOptions?: GlobalSettings['nativeChatSessionOptions']
     nativeChatPermissionMode?: GlobalSettings['nativeChatPermissionMode']
     nativeChatQueueFollowUps?: GlobalSettings['nativeChatQueueFollowUps']
+    botFollowUps?: GlobalSettings['botFollowUps']
     nativeChatCiResultLines?: GlobalSettings['nativeChatCiResultLines']
     nativeChatAutoContinueAfterUsageLimit?: GlobalSettings['nativeChatAutoContinueAfterUsageLimit']
     nativeChatIdleStopMinutes?: GlobalSettings['nativeChatIdleStopMinutes']
     nativeChatIdleCompaction?: GlobalSettings['nativeChatIdleCompaction']
+    nativeChatBackgroundCompaction?: GlobalSettings['nativeChatBackgroundCompaction']
+    nativeChatClaudeArtifactTool?: GlobalSettings['nativeChatClaudeArtifactTool']
     nativeChatInlineVisuals?: GlobalSettings['nativeChatInlineVisuals']
     nativeChatPromptSuggestions?: GlobalSettings['nativeChatPromptSuggestions']
     experimentalSharedCodexServers?: GlobalSettings['experimentalSharedCodexServers']
     experimentalSharedCodexServersUserSet?: GlobalSettings['experimentalSharedCodexServersUserSet']
+    experimentalSlackQuestionCards?: GlobalSettings['experimentalSlackQuestionCards']
     nativeChatInheritShellEnvironment?: GlobalSettings['nativeChatInheritShellEnvironment']
     nativeChatShellEnvironmentVariables?: GlobalSettings['nativeChatShellEnvironmentVariables']
     aiVaultSearch?: GlobalSettings['aiVaultSearch']
     sourceControlAi?: GlobalSettings['sourceControlAi']
     commitMessageAi?: GlobalSettings['commitMessageAi']
-  }
+  } & StoreExtrasSettings
   // Unknown return lets mocks return void; runtime reads persisted settings on next access, never this return.
   updateSettings?: (
     updates: Partial<GlobalSettings>,
     options?: { notifyListeners?: boolean; originWebContentsId?: number }
   ) => unknown
   updateSettingsAndFlush?: Store['updateSettingsAndFlush']
+  isWritesFrozen?: Store['isWritesFrozen']
   onSettingsChanged?: Store['onSettingsChanged']
 }

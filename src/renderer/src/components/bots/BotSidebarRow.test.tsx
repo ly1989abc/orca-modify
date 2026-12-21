@@ -9,6 +9,7 @@ function row(isUnread: boolean): React.JSX.Element {
   return (
     <TooltipProvider>
       <BotSidebarRow
+        entryKey="bot:MR Reviewer"
         avatar={<span>MR</span>}
         name="MR Reviewer"
         workspaceId="ws-mr"

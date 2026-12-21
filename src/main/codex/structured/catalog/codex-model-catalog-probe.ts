@@ -37,13 +37,18 @@ import {
   type CodexAccountReadKind
 } from './codex-models-cache-freshness'
 import { codexProbeCatalogSuccess } from './codex-model-catalog-probe-success'
-import { codexProjectConfigIsolationArgs } from './codex-project-config-isolation'
+import { definedEnv } from './codex-model-catalog-probe-env'
+import {
+  codexProjectConfigIsolationArgs,
+  isolatedCatalogConfigDigest
+} from './codex-project-config-isolation'
 import { readCodexTopLevelString } from '../../configuration/toml/config-toml-top-level-string'
 import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
 import {
   resolveCodexStructuredInvocation,
   type CodexStructuredInvocationDeps
 } from '../launch/codex-structured-launch-resolution'
+import { observeCodexCatalogCliVersion } from '../launch/codex-launched-cli-freshness'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type {
   AgentModelCatalogProgress,
@@ -64,18 +69,6 @@ export type CodexModelCatalogProbeDeps = CodexStructuredInvocationDeps & {
   now?: () => number
   /** Test seam for the delay before the isolated bundled catalog fallback starts. */
   bundledFallbackAfterMs?: number
-}
-
-const CODEX_MODEL_CATALOG_ACCOUNT_READ_TIMEOUT_MS = 3_000
-
-function definedEnv(env: NodeJS.ProcessEnv | undefined): Record<string, string> {
-  const next: Record<string, string> = {}
-  for (const [key, value] of Object.entries(env ?? {})) {
-    if (value !== undefined) {
-      next[key] = value
-    }
-  }
-  return next
 }
 
 // Share launch invocation resolution so probes list models with the session's binary, environment and account.
@@ -139,6 +132,7 @@ export function createCodexModelCatalogProbe(
         cwd: listIn ?? process.cwd(),
         env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
         configFiles: [join(sourceHome, 'config.toml')],
+        ...(cwd && listIn === cwd ? { configDigest: isolatedCatalogConfigDigest } : {}),
         // Codex resolves the catalog file against config.toml's folder and reads it at launch.
         // Its `~` is $HOME on POSIX but the profile folder on Windows, where HOME is ignored.
         referencedFileFor: (bytes) => {
@@ -181,6 +175,10 @@ export function createCodexModelCatalogProbe(
             signal: primarySignal
           },
           async (rpc) => {
+            observeCodexCatalogCliVersion(
+              { command, prefixArgs, cwd: listIn ?? launchDirectory ?? process.cwd() },
+              rpc.initializeResult
+            )
             let latest: Awaited<ReturnType<typeof fetchCodexModelCatalogListing>> | undefined
             let accountKnown = false
             let accountRead: CodexAccountReadKind = 'unknown'
@@ -201,11 +199,7 @@ export function createCodexModelCatalogProbe(
               )
             }
             const account = rpc
-              .request(
-                'account/read',
-                { refreshToken: false },
-                { timeoutMs: CODEX_MODEL_CATALOG_ACCOUNT_READ_TIMEOUT_MS }
-              )
+              .request('account/read', { refreshToken: false }, { timeoutMs: 3_000 })
               .then(
                 (response: unknown) => {
                   assertStructuredAgentResolutionCurrent(runOperation)

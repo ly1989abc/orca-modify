@@ -4,6 +4,7 @@ import type { OrchestrationDb } from './orchestration-db'
 import { RuntimeOrchestrationDbPrewarm } from './init-worker/orchestration-db-runtime-prewarm'
 import { isReleasedChatReadable } from './worker-terminal/released-chat-readable'
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
+import { orchestrationDbClassLoaded } from './orchestration-db-class'
 import { hasOrchestrationState } from './orchestration-state-probe'
 import {
   OrchestrationDbMaintenance,
@@ -157,11 +158,12 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   }
 
   private hasExistingOrchestrationDb(): boolean {
-    return Boolean(this._orchestrationDb || existsSync(this.orchestrationDbPath()))
+    const file = this.orchestrationDbPath()
+    return Boolean(this._orchestrationDb || (existsSync(file) && orchestrationDbClassLoaded()))
   }
 
   /** Offers restored mail a few mailboxes at a time; stops on DB close or host shutdown. */
-  private readonly restoredMailRedrive = createRuntimeRestoredMailRedrive({
+  protected readonly restoredMailRedrive = createRuntimeRestoredMailRedrive({
     hasDb: () => this._orchestrationDb !== null,
     closedForQuit: () => this.orchestrationDbClosedForQuit,
     resolveTarget: (handle) => this.resolveStructuredMailboxTarget(handle),

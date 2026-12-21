@@ -40,12 +40,14 @@ export const BOT_CREATE_SETUP_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'set'],
-    summary: 'Set the model, reasoning effort, workspace, or memory role an existing bot uses',
+    summary:
+      'Set an existing bot’s default agent, model, reasoning effort, workspace, or memory role',
     usage:
-      'orca bot set --bot <name> [--model <id>] [--effort <level>] [--workspace <path|->] [--memory-role root|lead|worker|-] [--host-project <projectId>]... [--host-project-clear] [--json]',
+      'orca bot set --bot <name> [--agent <agent>] [--model <id|default>] [--effort <level|default>] [--workspace <path|->] [--memory-role root|lead|worker|-] [--host-project <projectId>]... [--host-project-clear] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'bot',
+      'agent',
       'model',
       'effort',
       'workspace',
@@ -56,7 +58,10 @@ export const BOT_CREATE_SETUP_SPECS: CommandSpec[] = [
     booleanFlags: ['host-project-clear'],
     repeatableFlags: ['host-project'],
     notes: [
-      'Pass --model, --effort, --workspace, --memory-role, --host-project or a combination. A choice you leave out keeps its current value; on hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.',
+      'Pass --agent, --model, --effort, --workspace, --memory-role, --host-project or a combination. A choice you leave out keeps its current value unless --agent switches to another agent (which clears the old agent’s model and options) or --model switches to a model that does not support the saved effort (which clears that effort).',
+      'Pass --model default to reset the saved model and options back to defaults (applying any --effort passed in the same call), or --effort default to clear only the saved effort.',
+      'The bot’s host validates the target agent, model, and effort before saving. Use `orca agent models --agent <agent>` to list valid model IDs.',
+      'Changes the bot’s default agent, model, or reasoning effort for future chats and automations. On hosts that sync bot settings to open chats, chats using the bot’s defaults also switch on their next turn.',
       "`--workspace` pins the bot's new chats to a folder, so that folder's rules, skills, MCP servers and Claude Code memory load; `-` clears it and chats run in the bot's home folder again.",
       "`--memory-role root` makes it the one global host: it keeps every project's shared-memory index (and demotes any other root to lead). `--memory-role lead` makes it a project host: it keeps the index of each project in --host-project, taking each from any other lead that hosts it. Workers only add their own fact files. `-` clears the role (reads as worker). `--host-project <projectId>` adds a hosted project (repeatable); `--host-project-clear` empties the list first, so both together replace it. A root hosts every project already.",
       'A bot run cannot change its memory role, host projects, project, workspace, skills or secret grants: the host refuses those fields when the call carries the bot run token. Ask your owner to change them in Orca.'

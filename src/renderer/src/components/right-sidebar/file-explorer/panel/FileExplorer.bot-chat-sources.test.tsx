@@ -61,6 +61,23 @@ vi.mock('@/lib/bot-catalog', async (importOriginal) => {
   }
 })
 
+vi.mock('@/runtime/workspace-layout/commands/layout-apply-send', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return {
+    ...actual,
+    sendLayoutApply: (
+      _state: unknown,
+      _worktreeId: string,
+      _command: unknown,
+      handlers: { apply?: () => void; asToday?: () => void }
+    ) => {
+      const run = handlers.asToday ?? handlers.apply
+      run?.()
+      return true
+    }
+  }
+})
+
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'

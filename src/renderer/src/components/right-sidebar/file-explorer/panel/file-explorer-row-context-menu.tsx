@@ -25,6 +25,7 @@ import {
   ContextMenuShortcut
 } from '@/components/ui/context-menu'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { openFileInBrowserTab } from '@/lib/browser/documents/file-preview'
@@ -105,8 +106,9 @@ export function FileExplorerRowContextMenu({
 }: FileExplorerRowContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const openMarkdownPreview = appStoreActions.openMarkdownPreview
-  const activeWorktreeId = workspaceId
-  const placementWorkspaceId = useAppStore((s) => s.activeWorktreeId) ?? activeWorktreeId
+  const storeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeWorktreeId = workspaceId ?? storeWorktreeId
+  const placementWorkspaceId = storeWorktreeId ?? activeWorktreeId
   const copyPathShortcutLabel = useShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useShortcutLabel('fileExplorer.copyRelativePath')
   const findInFolderShortcutLabel = useShortcutLabel('sidebar.search.toggle')

@@ -1,6 +1,7 @@
 import { readBrowserActionEffects } from '../../shared/browser/automation/browser-action-effects'
 import { formatBrowserPasskeyRequest } from '../../shared/browser/prompts/browser-passkey-request'
 import type { BrowserPasskeyRequest } from '../../shared/browser/runtime/runtime-browser-contracts'
+import { formatHttpAuthStatusLine } from './browser-auth-status-format'
 
 function formatPasskeyRequest({ origin }: BrowserPasskeyRequest): string {
   return formatBrowserPasskeyRequest(origin, 'dialog dismiss')
@@ -20,6 +21,10 @@ export function formatBrowserActionEffects(result: unknown): string {
   }
   if (effects.loadError) {
     lines.push(`Load failed: ${effects.loadError}`)
+  }
+  const statusLine = formatHttpAuthStatusLine(effects.httpStatus, effects.authNotice)
+  if (statusLine) {
+    lines.push(statusLine)
   }
   for (const tab of effects.newTabs ?? []) {
     lines.push(

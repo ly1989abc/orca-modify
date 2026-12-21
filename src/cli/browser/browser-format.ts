@@ -1,4 +1,5 @@
 import { formatBrowserPasskeyRequest } from '../../shared/browser/prompts/browser-passkey-request'
+import { formatHttpAuthStatusLine } from './browser-auth-status-format'
 
 export { formatBrowserActionEffects } from './browser-action-effects-format'
 import { writeCliScreenshotTempFile } from '../screenshots/cli-screenshot-temp-file'
@@ -7,6 +8,7 @@ import { formatBrowserAnnotationsAsMarkdown } from '../../shared/browser/annotat
 import type {
   BrowserPasskeyRequest,
   BrowserProfileListResult,
+  BrowserPdfResult,
   BrowserScreenshotResult,
   BrowserSnapshotResult,
   BrowserTabAnnotationsResult,
@@ -20,9 +22,11 @@ import type {
 export function formatSnapshot(result: BrowserSnapshotResult): string {
   // Older runtimes leave url and title unset.
   const location = [result.title, result.url].filter(Boolean).join(' — ')
+  const statusLine = formatHttpAuthStatusLine(result.httpStatus, result.authNotice)
   const header = [
     `page: ${result.browserPageId}`,
     ...(location ? [location] : []),
+    ...(statusLine ? [statusLine] : []),
     ...(result.passkeyRequest ? [formatPasskeyRequest(result.passkeyRequest)] : [])
   ].join('\n')
   const body = formatSnapshotBody(result.snapshot)
@@ -89,6 +93,18 @@ export function saveBrowserScreenshot(
   return { ...response, result: { ...result, ...saved } }
 }
 
+export function saveBrowserPdf(
+  response: RuntimeRpcSuccess<BrowserPdfResult>
+): RuntimeRpcSuccess<{ path: string; expiresAt: string }> {
+  const saved = writeCliScreenshotTempFile(
+    BROWSER_SCREENSHOT_TEMP_DIR,
+    response.id,
+    response.result.data,
+    'pdf'
+  )
+  return { ...response, result: saved }
+}
+
 export function formatScreenshot(result: SavedBrowserScreenshot): string {
   if (result.changed === false) {
     return 'Screenshot unchanged since the last --if-changed capture; nothing saved'
@@ -114,7 +130,9 @@ export function formatTabList(
       const profile = options.showProfile ? `  [${t.profileLabel ?? t.profileId ?? 'Unknown'}]` : ''
       const popup = t.openerBrowserPageId ? `  (popup opened by ${t.openerBrowserPageId})` : ''
       const unloaded = t.loaded === false ? '  (not loaded)' : ''
-      return `${marker}[${t.index}] ${t.browserPageId}  ${t.title} — ${t.url}${profile}${popup}${unloaded}`
+      const status =
+        t.httpStatus !== undefined && t.httpStatus >= 400 ? `  [HTTP ${t.httpStatus}]` : ''
+      return `${marker}[${t.index}] ${t.browserPageId}  ${t.title} — ${t.url}${profile}${popup}${unloaded}${status}`
     })
     .join('\n')
 }
@@ -123,9 +141,14 @@ export function formatBrowserProfileList(result: BrowserProfileListResult): stri
   if (result.profiles.length === 0) {
     return 'No browser profiles found.'
   }
+  const hasExplicitDefault = result.defaultProfileId !== undefined
+  const defaultProfileId = result.defaultProfileId ?? 'default'
   return result.profiles
     .map((profile) => {
-      const marker = profile.scope === 'default' ? '* ' : '  '
+      const isDefault = hasExplicitDefault
+        ? profile.id === defaultProfileId
+        : profile.scope === 'default'
+      const marker = isDefault ? '* ' : '  '
       const source = profile.source?.browserFamily ?? 'none'
       return `${marker}${profile.id}  ${profile.label}  ${profile.scope}  source:${source}`
     })
@@ -138,6 +161,7 @@ export function formatTabShow(result: BrowserTabShowResult | BrowserTabCurrentRe
     `page: ${tab.browserPageId}`,
     `title: ${tab.title}`,
     `url: ${tab.url}`,
+    ...(tab.httpStatus !== undefined && tab.httpStatus >= 400 ? [`status: ${tab.httpStatus}`] : []),
     `active: ${tab.active}`,
     `worktree: ${tab.worktreeId ?? 'unknown'}`,
     `profile: ${tab.profileLabel ?? tab.profileId ?? 'unknown'}`,

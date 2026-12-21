@@ -1,6 +1,7 @@
 // Runtime-side wiring: starts off-main schema preparation, awaits it on startup paths, and opens
 // the database with what the worker prepared so the synchronous open stays light.
-import { OrchestrationDb } from '../orchestration-db'
+import type { OrchestrationDb } from '../orchestration-db'
+import { constructOrchestrationDb } from '../orchestration-db-class'
 import { OrchestrationDbPrewarmClient } from './orchestration-db-prewarm'
 
 export class RuntimeOrchestrationDbPrewarm {
@@ -36,7 +37,7 @@ export class RuntimeOrchestrationDbPrewarm {
     const path = this.filename()
     const prepared = this.client.takePrepared(path)
     this.client.cancelInFlight()
-    return new OrchestrationDb(path, prepared ? { preinitialized: prepared } : undefined)
+    return constructOrchestrationDb(path, prepared ? { preinitialized: prepared } : undefined)
   }
 
   dispose(): void {

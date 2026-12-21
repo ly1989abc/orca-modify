@@ -3,6 +3,7 @@ import { getDefaultSettings } from '../../../../../shared/orca-profiles/constant
 import { getDefaultWorkspaceCleanupRules } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { WorkspaceCleanupReport } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { WorkspaceCleanupActivitySection } from './workspace-cleanup-activity-section'
 import { WorkspaceCleanupProtectionSection } from './workspace-cleanup-protection-section'
@@ -87,7 +88,7 @@ function Pane({
   botRuleOnly?: boolean
   children?: React.ReactNode
 }): React.JSX.Element {
-  const current = useAppStore((state) => state.settings)
+  const current = useAppStoreKey('settings')
   return (
     <div className="settings-view-shell px-4">
       <SettingsSection
