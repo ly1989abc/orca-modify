@@ -312,6 +312,13 @@ export function BotChatTreeGroup({
           </span>
           <span className="min-w-0 flex-1 pl-1">
             <span className="flex min-w-0 items-center gap-1.5">
+              {chat.unread ? (
+                <span
+                  data-bot-chat-unread-dot=""
+                  aria-hidden="true"
+                  className="size-1.5 shrink-0 rounded-full bg-unread"
+                />
+              ) : null}
               <span
                 className={cn(
                   'min-w-0 truncate text-[13px] font-medium text-foreground',
@@ -320,6 +327,15 @@ export function BotChatTreeGroup({
               >
                 {title}
               </span>
+              {chat.unread ? (
+                <span
+                  data-bot-chat-unread-badge=""
+                  aria-hidden="true"
+                  className="shrink-0 rounded-full bg-unread px-1.5 text-3xs font-semibold text-black"
+                >
+                  {t('bots.chats.unread', 'Unread')}
+                </span>
+              ) : null}
               {chat.unseen ? (
                 <span className="shrink-0 rounded border border-input px-1 text-[10px] leading-[14px] font-semibold text-foreground">
                   {t('bots.chats.newTag', 'New')}
