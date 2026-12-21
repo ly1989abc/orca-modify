@@ -71,12 +71,15 @@ export function BotSidebarRowPicture({
   picture,
   pictureClassName,
   pictureStyle,
-  mark
+  mark,
+  unread = false
 }: {
   picture: React.ReactNode
   pictureClassName?: string
   pictureStyle?: React.CSSProperties
   mark: React.ReactNode
+  /** An unread home draws a dot on the picture's top-right corner; the row title already speaks it. */
+  unread?: boolean
 }): React.JSX.Element {
   return (
     <span className="relative mr-2 shrink-0">
@@ -84,6 +87,13 @@ export function BotSidebarRowPicture({
         {picture}
       </span>
       {mark}
+      {unread ? (
+        <span
+          data-bot-unread-dot=""
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-[3px] -right-[3px] size-[9px] rounded-full bg-unread ring-2 ring-worktree-sidebar"
+        />
+      ) : null}
     </span>
   )
 }
@@ -158,6 +168,7 @@ export function BotSidebarRow({
             picture={avatar}
             pictureStyle={botAvatarBadgeCutout(badge)}
             mark={<BotAvatarStatusBadge {...badge} />}
+            unread={isUnread}
           />
           {/* Opens on pointer rest like Activity's cards, so sweeping across rows doesn't flash them.
               The trigger runs to the row's end, fold toggle included, so the card always opens past
