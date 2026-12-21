@@ -6,7 +6,6 @@ import type {
   BotSlackLink,
   BotTelegramLink
 } from './bots/bot-record-schemas'
-import { normalizeTelegramUsername } from './connector-bot-telegram-contract'
 
 // Split from bot-types so CLI roster commands read linked places without loading the Zod record schemas.
 
@@ -39,7 +38,7 @@ export function botLarkApps(bot: Pick<Bot, 'larkApps'>): BotLarkLink[] {
 
 /** "@name" for a linked Telegram bot. */
 export function botTelegramHandle(tg: Pick<BotTelegramLink, 'botUsername'>): string {
-  return `@${normalizeTelegramUsername(tg.botUsername)}`
+  return `@${tg.botUsername.trim().replace(/^@+/, '')}`
 }
 
 /** The service a Feishu/Lark app belongs to, by its region. */

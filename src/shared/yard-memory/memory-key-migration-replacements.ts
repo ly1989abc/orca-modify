@@ -68,7 +68,7 @@ function scanText(text: string, tokens: readonly TokenEntry[]): { text: string; 
 }
 
 function isIdentityMetadataLine(line: string): boolean {
-  return /^\s*(?:>\s*)?(?:#{1,6}\s+)?(?:[-*+]\s+)?(?:\*{1,2})?(?:项目身份|项目\s*ID|Project identity|Project ID)\s*[:：]/i.test(
+  return /^\s*(?:>\s*)?(?:#{1,6}\s+)?(?:[-*+]\s+)?(?:\*{1,2})?(?:\u9879\u76ee\u8eab\u4efd|\u9879\u76ee\s*ID|Project identity|Project ID)\s*[:\uFF1A]/i.test(
     line
   )
 }

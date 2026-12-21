@@ -1,7 +1,7 @@
 // Worker-thread entry: runs the orchestration database's persistent schema setup off main.
 import { parentPort, workerData } from 'node:worker_threads'
 import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-ledger'
-import { initializeOrchestrationDatabaseFile } from '../orchestration-db'
+import { initializeOrchestrationDatabaseFile } from '../orchestration-db-core'
 
 installWorkerSendLedger('orca-orchestration-db-init')
 
