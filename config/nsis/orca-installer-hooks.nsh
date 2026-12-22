@@ -3,6 +3,7 @@
 !include "${__FILEDIR__}\orca-process-check.nsh"
 !include "${__FILEDIR__}\orca-user-path-cleanup.nsh"
 !include "${__FILEDIR__}\orca-other-install-check.nsh"
+!include "${__FILEDIR__}\orca-legacy-uninstall-cleanup.nsh"
 
 !ifndef BUILD_UNINSTALLER
   Var /GLOBAL orcaPreviousDisplayVersion
@@ -118,6 +119,10 @@
 !macroend
 
 !macro customInstall
+  !insertmacro ORCA_REMOVE_LEGACY_UNINSTALL_REGISTRATION SHELL_CONTEXT
+  ${if} $installMode == "all"
+    !insertmacro ORCA_REMOVE_LEGACY_UNINSTALL_REGISTRATION HKCU
+  ${endIf}
   !insertmacro ORCA_REGISTER_DOCUMENT_PROGID "${MARKDOWN_PROGID}" "Markdown Document"
   !insertmacro ORCA_REGISTER_DOCUMENT_PROGID "${TABULAR_PROGID}" "Tabular Document"
   !insertmacro ORCA_REGISTER_DOCUMENT_OPEN_WITH ".md" "${MARKDOWN_PROGID}"

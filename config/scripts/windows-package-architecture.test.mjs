@@ -1,8 +1,10 @@
 import { createRequire } from 'node:module'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const require = createRequire(import.meta.url)
-const { parseDn } = require('builder-util-runtime')
+const { AppInfo } = require('app-builder-lib')
+const { readPackageJson } = require('app-builder-lib/out/util/packageMetadata')
 const {
   applyWindowsInstallerArchiveFilter,
   getWindowsInstallerArtifactName,
@@ -17,7 +19,9 @@ function loadBuilderConfigWithEnv(overrides) {
     'ORCA_WIN_ADHOC',
     'ORCA_HOURLY_BUILD_VERSION',
     'ORCA_ADHOC_BUILD_VERSION',
-    'ORCA_WINDOWS_ARM64_BUILD'
+    'ORCA_WINDOWS_ARM64_BUILD',
+    'ORCA_WIN_PUBLISHER_NAMES',
+    'ORCA_LINUX_MAINTAINER'
   ]) {
     saved.set(key, process.env[key])
     delete process.env[key]
@@ -69,33 +73,58 @@ describe('Windows package architecture', () => {
     expect(customEnv.ELECTRON_BUILDER_7Z_FILTER).toBe('BCJ')
   })
 
-  it('configures dual bridge publisherName for release builds and omits it on unsigned dev channels', () => {
+  it('derives installer Publisher, URLs and Comments from Yard package metadata', async () => {
+    const metadata = await readPackageJson(resolve(import.meta.dirname, '../..', 'package.json'))
+    const config = loadBuilderConfigWithEnv({})
+    const appInfo = new AppInfo({ metadata, config, devMetadata: {} }, null, {})
+
+    expect(appInfo.companyName).toBe('ly1989abc')
+    expect(await appInfo.computePackageUrl()).toBe('https://github.com/ly1989abc/orca-modify')
+    expect(appInfo.description).toBe('Yard: Next-gen IDE for parallel agentic development')
+    expect(appInfo.copyright).toContain('ly1989abc')
+    expect(appInfo.id).toBe('com.lyhack.yard')
+    expect(appInfo.productName).toBe('Yard')
+  })
+
+  it('omits upstream publishers until Yard configures its own signing identity', () => {
     const releaseConfig = loadBuilderConfigWithEnv({})
-    expect(releaseConfig.win.signtoolOptions.publisherName).toEqual([
-      'SignPath Foundation',
-      'Lovecast Inc. d/b/a Stably AI'
-    ])
+    expect(releaseConfig.win.signtoolOptions.publisherName).toBeUndefined()
     expect(releaseConfig.win.verifyUpdateCodeSignature).toBeUndefined()
 
-    // Prove electron-updater's CN-only comparison matches both SignPath and the Azure certificate subject.
-    const signPathSubject = parseDn(
-      'CN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US'
-    )
-    const azureSubject = parseDn(
-      'CN=Lovecast Inc. d/b/a Stably AI, O=Lovecast Inc. d/b/a Stably AI, L=San Francisco, S=California, C=US'
-    )
-    const publishers = releaseConfig.win.signtoolOptions.publisherName
-    expect(publishers.every((name) => parseDn(name).size === 0)).toBe(true)
-    expect(publishers.includes(signPathSubject.get('CN'))).toBe(true)
-    expect(publishers.includes(azureSubject.get('CN'))).toBe(true)
+    const singleName = 'CN=Yard Release Signing, O=ly1989abc'
+    expect(
+      loadBuilderConfigWithEnv({ ORCA_WIN_PUBLISHER_NAMES: singleName }).win.signtoolOptions
+        .publisherName
+    ).toEqual([singleName])
+    expect(
+      loadBuilderConfigWithEnv({ ORCA_WIN_PUBLISHER_NAMES: singleName }).win
+        .verifyUpdateCodeSignature
+    ).toBeUndefined()
+
+    const names = [singleName, 'Yard Foundation']
+    expect(
+      loadBuilderConfigWithEnv({ ORCA_WIN_PUBLISHER_NAMES: JSON.stringify(names) }).win
+        .signtoolOptions.publisherName
+    ).toEqual(names)
 
     for (const devEnv of [
       { ORCA_WIN_HOURLY: '1', ORCA_HOURLY_BUILD_VERSION: '1.4.306-hourly.202612110100' },
       { ORCA_WIN_ADHOC: '1', ORCA_ADHOC_BUILD_VERSION: '1.4.306-adhoc.20261211010000' }
     ]) {
-      const devConfig = loadBuilderConfigWithEnv(devEnv)
+      const devConfig = loadBuilderConfigWithEnv({
+        ...devEnv,
+        ORCA_WIN_PUBLISHER_NAMES: singleName
+      })
       expect(devConfig.win.signtoolOptions.publisherName).toBeUndefined()
       expect(devConfig.win.verifyUpdateCodeSignature).toBe(false)
     }
+  })
+
+  it('uses Yard Linux maintainer metadata and allows an override', () => {
+    expect(loadBuilderConfigWithEnv({}).linux.maintainer).toBe('ly1989abc')
+    expect(
+      loadBuilderConfigWithEnv({ ORCA_LINUX_MAINTAINER: 'Yard Maintainer <yard@example.com>' })
+        .linux.maintainer
+    ).toBe('Yard Maintainer <yard@example.com>')
   })
 })
