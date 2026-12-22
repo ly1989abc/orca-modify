@@ -3,7 +3,7 @@
 // note; same-bot sibling-chat changes only show the passive chat note without waking the bot.
 import type { Bot } from '../../../../shared/bot-types'
 import { botItemEventId, type BotItemActor } from '../../../../shared/bots/bot-items'
-import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/bot-item-note-runs'
+import { botItemMailIdForEvent } from '../../../../shared/bots/bot-item-note-runs'
 import { nativeChatBotNoteAskedItems } from '../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-sender'
 import { botMailSession, botMailSessionStillCurrent } from '../../../bots/bot-mail-chat'
@@ -35,7 +35,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 
 /** A message id from the first item event it carries. */
 export function botItemMailId(eventId: number): string {
-  return `${BOT_ITEM_MAIL_ID_PREFIX}${botItemEventId(eventId)}`
+  return botItemMailIdForEvent(eventId)
 }
 
 /** Who a mailed change's note names: the owner, the bot's chat that made it ('other-chat' once
@@ -218,6 +218,9 @@ export async function sendBotItemMail(
     const ownerSourced = owed.changes.every(
       ({ event }) => event.actor.kind === 'owner' && !event.actor.person
     )
+    const ownerComment =
+      ownerSourced &&
+      owed.changes.some(({ event }) => event.kind === 'commented' && event.actor.kind === 'owner')
     const payload = JSON.stringify({
       botItems: owed.changes.map(({ event, item }) => ({
         uid: item.uid,
@@ -227,6 +230,7 @@ export async function sendBotItemMail(
       })),
       ...(itemOwner ? { itemOwner } : {}),
       ...(ownerSourced ? { ownerSourced: true } : {}),
+      ...(ownerComment ? { ownerComment: true } : {}),
       // Delivered as the chat's image blocks, as chat sends a pasted image.
       ...(images.length > 0 ? { images } : {}),
       // The owner's answer to a question the item's chat asked while its thread's turn ran; the reader
@@ -247,6 +251,9 @@ export async function sendBotItemMail(
       orcaAuthored: 'item-mail'
     })
     runtime.notifyMessageArrived(to, 'status')
+    if (ownerComment) {
+      runtime.botItems.changed?.(owed.changes.map(({ item }) => item))
+    }
   }
   // Only mailed asks show in the chat; comments and status moves stay in the item's Activity, and
   // Orca's own automated mail (e.g. 3-day check-backs) wakes the bot without an extra chat note card.

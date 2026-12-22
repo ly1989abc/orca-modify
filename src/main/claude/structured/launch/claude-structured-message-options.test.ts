@@ -27,6 +27,46 @@ const MAIL_NOTICE_BODY: AgentJournalMessageItem = {
   }
 }
 
+const OWNER_COMMENT_MAIL_BODY: AgentJournalMessageItem = {
+  kind: 'message',
+  role: 'user',
+  blocks: [{ type: 'text', text: 'Owner commented on item 96.' }],
+  from: {
+    kind: 'agent',
+    senders: [],
+    orchestration: {
+      message: 'mail-notice',
+      mailbox: 'orca_session_id:chat-1',
+      dispatchId: null,
+      messages: [
+        {
+          messageId: 'msg_item_e1',
+          runId: '',
+          from: 'orca:items',
+          ownerSourced: true,
+          ownerComment: true
+        }
+      ]
+    }
+  }
+}
+
+const OWNER_STATUS_MAIL_BODY: AgentJournalMessageItem = {
+  kind: 'message',
+  role: 'user',
+  blocks: [{ type: 'text', text: 'Owner moved item 96 to Done.' }],
+  from: {
+    kind: 'agent',
+    senders: [],
+    orchestration: {
+      message: 'mail-notice',
+      mailbox: 'orca_session_id:chat-1',
+      dispatchId: null,
+      messages: [{ messageId: 'msg_item_e2', runId: '', from: 'orca:items', ownerSourced: true }]
+    }
+  }
+}
+
 const EXECUTION_OPTIONS = {
   model: 'claude-opus-4-6',
   effort: 'high',
@@ -259,6 +299,40 @@ describe('dispatchClaudeMessage mail-notice option handling', () => {
     expect(h.setModel).not.toHaveBeenCalled()
     expect(h.applyFlagSettings).not.toHaveBeenCalled()
     expect(h.setPermissionMode).not.toHaveBeenCalled()
+    expect(h.backgroundTask).not.toHaveBeenCalled()
+    expect(h.sent[1]).not.toHaveProperty('priority', 'now')
+  })
+
+  it('steers an owner item comment mail and backgrounds foreground work on an active turn', async () => {
+    const h = openHarness()
+    await h.startSession()
+    await h.startFirstTurn({ foregroundToolUseId: 'toolu_fg_1' })
+
+    await h.adapter.dispatch({
+      sessionId: 'chat-1',
+      clientMessageId: 'mail-owner-comment',
+      body: OWNER_COMMENT_MAIL_BODY,
+      executionOptions: EXECUTION_OPTIONS,
+      fence: 1
+    })
+
+    expect(h.backgroundTask).toHaveBeenCalledWith('toolu_fg_1', { timeoutMs: 5_000 })
+    expect(h.sent[1]).toHaveProperty('priority', 'now')
+    expect(h.setModel).not.toHaveBeenCalled()
+  })
+
+  it('keeps owner item status mail from steering an active turn', async () => {
+    const h = openHarness()
+    await h.startSession()
+    await h.startFirstTurn({ foregroundToolUseId: 'toolu_fg_1' })
+
+    await h.adapter.dispatch({
+      sessionId: 'chat-1',
+      clientMessageId: 'mail-owner-status',
+      body: OWNER_STATUS_MAIL_BODY,
+      fence: 1
+    })
+
     expect(h.backgroundTask).not.toHaveBeenCalled()
     expect(h.sent[1]).not.toHaveProperty('priority', 'now')
   })

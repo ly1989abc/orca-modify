@@ -7,11 +7,10 @@ import type { Bot } from '../../../../../shared/bot-types'
 import {
   BOT_ITEM_LIMITS,
   type BotItem,
-  type BotItemCommentSkill,
-  type BotItemEvent
+  type BotItemCommentSkill
 } from '../../../../../shared/bots/bot-items'
 import { botItemsWhoseParams, type BotItemsWhose } from '../../../../../shared/bots/bot-chat-people'
-import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
+import type { BotItemShowRead, BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
 import {
   loadBotItemsList,
   type BotItemsListCall
@@ -311,12 +310,7 @@ export function useBotChatItems(
   }
 }
 
-export type BotItemShow = {
-  item: BotItem
-  events: BotItemEvent[]
-  nextCursor?: string
-  earlierCursor?: string
-}
+export type BotItemShow = BotItemShowRead
 
 /** Events after `after`, or with `newest` the newest page (before `before`). */
 export function showBotItem(

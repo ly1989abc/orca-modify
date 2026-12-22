@@ -165,3 +165,6 @@ ci-shards/
 /.build/windows-native-benchmark/
 
 .local/static-analysis-research/
+
+# Local screenshots (not part of the product).
+screenshots/

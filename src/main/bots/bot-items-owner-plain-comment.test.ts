@@ -87,6 +87,24 @@ it('hands a prose-only Needs you back to the agent, as nothing waits on an answe
   expect(view()).toBeNull()
 })
 
+it('reports owner comments with their mail action and the first later bot comment as the reply', () => {
+  const { store, uid } = item()
+  const commented = store.ownerComment(uid, 'How is it going?', OWNER, [], NOW)
+  const reply = store.comment(uid, 'On it.', AGENT, [], NOW + 1)
+  expect(store.ownerCommentDeliveries(uid)).toEqual([
+    {
+      eventId: commented.eventId!,
+      action: commented.eventId!,
+      mail: 'owed',
+      repliedBy: reply.eventId
+    }
+  ])
+  store.markMailSent(
+    store.owedMail(0).mails.flatMap((mail) => mail.changes.map(({ event }) => event.id))
+  )
+  expect(store.ownerCommentDeliveries(uid)[0]?.mail).toBe('sent')
+})
+
 it('hands back an item whose ask a comment with its status already answered', () => {
   const { store, uid, ask, plain } = item()
   const asked = ask([HOSTS])

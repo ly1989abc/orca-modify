@@ -5,6 +5,7 @@ import type { MessageRow } from '../../db/orchestration-records'
 import { selectOwnedMail } from '../../structured-mail-owner-narrowing'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import { foldsWhileWorking } from '../structured-mail/structured-mail-coalesce'
+import { isOwnerCommentMail } from '../structured-mail/structured-mail-owner-comment'
 import type { StructuredMailboxParking } from '../structured-mail/structured-mailbox-parking'
 import * as mailCustody from '../structured-mail/structured-mail-custody'
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
@@ -74,10 +75,18 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
     const idle = card.sessionId === sessionId ? await this.idle(sessionId) : undefined
     const { host } = this.admission().deps
     if (idle === false && (await host.waitingCard?.(sessionId, card.operationId))) {
-      for (const message of selectOwnedMail(this.admission().deps, {
-        ...selection,
-        types: ['escalation']
-      })) {
+      const through = [
+        ...selectOwnedMail(this.admission().deps, {
+          ...selection,
+          types: ['escalation']
+        }),
+        ...selectOwnedMail(this.admission().deps, {
+          ...selection,
+          types: ['status'],
+          offerable: (message) => selection.offerable(message) && isOwnerCommentMail(message)
+        })
+      ].toSorted((left, right) => left.sequence - right.sequence)
+      for (const message of through) {
         offered.add(`${message.id}:${sessionId}`)
         const step = await admitStructuredMailCard(
           this.admission(),

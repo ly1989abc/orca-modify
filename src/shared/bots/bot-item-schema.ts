@@ -21,6 +21,10 @@ import {
   type BotItemWorkerState
 } from './bot-items'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import type {
+  BotItemCommentDelivery,
+  BotItemCommentDeliveryState
+} from './bot-item-comment-delivery'
 
 const WORKER_STATES = hostUnionArms<BotItemWorkerState>({
   working: true,
@@ -37,6 +41,21 @@ const CHAT_KINDS = hostUnionArms<BotItemChatKind>({
   thread: true,
   automation: true
 })
+
+const COMMENT_DELIVERY_STATES = hostUnionArms<BotItemCommentDeliveryState>({
+  owed: true,
+  queued: true,
+  delivered: true,
+  handled: true,
+  replied: true
+})
+
+const commentDeliverySchema: z.ZodType<BotItemCommentDelivery, unknown> = lazyZodSchema(() =>
+  z.looseObject({
+    state: openEnum(COMMENT_DELIVERY_STATES, 'queued'),
+    replyEventId: salvagedOptional('replyEventId', z.string())
+  })
+)
 
 const EVENT_KINDS = hostUnionArms<BotItemEventKind>({
   made: true,
@@ -222,6 +241,8 @@ export type BotItemShowRead = {
   events: BotItemEvent[]
   nextCursor?: string
   earlierCursor?: string
+  /** Each owner comment event's delivery state (`eventId` key). */
+  commentDelivery?: Readonly<Record<string, BotItemCommentDelivery>>
 }
 
 export const BotItemShowReadSchema: z.ZodType<BotItemShowRead, unknown> = lazyZodSchema(() =>
@@ -229,7 +250,11 @@ export const BotItemShowReadSchema: z.ZodType<BotItemShowRead, unknown> = lazyZo
     item: BotItemSchema,
     events: salvagingArray(BotItemEventSchema),
     nextCursor: salvagedOptional('nextCursor', z.string()),
-    earlierCursor: salvagedOptional('earlierCursor', z.string())
+    earlierCursor: salvagedOptional('earlierCursor', z.string()),
+    commentDelivery: salvagedOptional(
+      'commentDelivery',
+      z.record(z.string(), commentDeliverySchema)
+    )
   })
 )
 

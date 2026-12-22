@@ -5,7 +5,10 @@ import type {
   OrchestrationMailMessage
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
-import { parseBotItemMailOwnerSourced } from '../../../../../shared/bots/bot-item-owner'
+import {
+  parseBotItemMailOwnerComment,
+  parseBotItemMailOwnerSourced
+} from '../../../../../shared/bots/bot-item-owner'
 import type { MessageRow, QuestionRow, RunRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { agentMessageSender, type SenderSnapshotResolver } from '../senders/agent-message-sender'
@@ -90,6 +93,10 @@ export function mailNoticeMessage(message: MailSourceMessage): OrchestrationMail
     ...(message.from_handle === BOT_ITEM_MAIL_SENDER &&
     parseBotItemMailOwnerSourced(message.payload)
       ? { ownerSourced: true as const }
+      : {}),
+    ...(message.from_handle === BOT_ITEM_MAIL_SENDER &&
+    parseBotItemMailOwnerComment(message.payload)
+      ? { ownerComment: true as const }
       : {})
   }
 }

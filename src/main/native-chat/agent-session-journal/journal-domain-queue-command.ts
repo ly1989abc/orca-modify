@@ -31,6 +31,7 @@ import {
 import { queuedMessageUpdateDecision } from './queued-messages/queued-message-update'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import { STOP_WITHDRAWAL } from './journal-domain-control-command'
+import { queueInsertPosition } from './journal-queue-position'
 import {
   recordJournalConnectorReplies,
   withdrawJournalConnectorReplies
@@ -124,14 +125,10 @@ export function applyJournalDomainQueueCommand(
         break
       }
       referencedUploads = claim(input.body, input.requireAttachments === true)
-      const last = db
-        .prepare(`SELECT MAX(position) AS position FROM journal_queue_cards
-          WHERE session_id=? AND epoch=?`)
-        .get(target.sessionId, target.epoch)
       const options = readAgentSessionExecutionOptions(input.options)
       const card: QueuedMessageRow = {
         messageId: input.messageId,
-        position: Math.max(0, Number(last?.position ?? 0)) + 1,
+        position: queueInsertPosition(db, target, input.frontOfQueue === true),
         body: input.body,
         fingerprint: agentSessionSendBodyFingerprint(target.sessionId, input.body),
         state: 'waiting',

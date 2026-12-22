@@ -11,6 +11,8 @@ export type JournalSendAdmission = {
   fromAgent: boolean
   steerIntoTurnItemId?: string
   deliveryMode: 'queue' | 'steer'
+  /** Owner item comment mail: insert at the front of the queue. */
+  frontOfQueue?: true
   queueOnly?: true
   continuationOfTurnItemId?: string
   continuationMode?: 'usage-limit' | 'failed-turn'

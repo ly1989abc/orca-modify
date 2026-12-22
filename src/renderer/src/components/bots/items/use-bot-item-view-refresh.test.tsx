@@ -5,7 +5,15 @@ import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixtur
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { rereadBotItemView, useBotItemView } from './use-bot-item-view'
 
-type Page = { item: BotItem; events: BotItemEvent[]; earlierCursor: string | null }
+type Page = {
+  item: BotItem
+  events: BotItemEvent[]
+  earlierCursor: string | null
+  commentDelivery?: Record<
+    string,
+    { state: 'owed' | 'queued' | 'delivered' | 'handled' | 'replied'; replyEventId?: string }
+  >
+}
 const showBotItem = vi.hoisted(() =>
   vi.fn<(bot: { id: string }, uid: string, page: { before?: string }) => Promise<Page>>()
 )
@@ -116,3 +124,32 @@ it.each([
     expect(result.current.events.map((entry) => entry.id)).toEqual(['e1', 'e2'])
   }
 )
+
+it('keeps owner comment delivery state through reads and refreshes', async () => {
+  const first = Promise.withResolvers<Page>()
+  const second = Promise.withResolvers<Page>()
+  showBotItem.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+  const { result } = renderHook(() => useBotItemView(bot, 'delivery-item'))
+  const item = makeTestBotItem(7, { uid: 'delivery-item' })
+  await act(async () =>
+    first.resolve({
+      item,
+      events: [],
+      earlierCursor: null,
+      commentDelivery: { e1: { state: 'delivered' } }
+    })
+  )
+  expect(result.current.commentDelivery).toEqual({ e1: { state: 'delivered' } })
+  act(() => rereadBotItemView(bot, 'delivery-item'))
+  await act(async () =>
+    second.resolve({
+      item,
+      events: [],
+      earlierCursor: null,
+      commentDelivery: { e1: { state: 'replied', replyEventId: 'e2' } }
+    })
+  )
+  expect(result.current.commentDelivery).toEqual({
+    e1: { state: 'replied', replyEventId: 'e2' }
+  })
+})
