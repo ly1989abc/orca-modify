@@ -94,6 +94,7 @@ export function queuedCardFromChange(
     ...(options ? { options } : {}),
     ...(change.targetSelection ? { targetSelection: change.targetSelection } : {}),
     ...(change.deliveryMode !== undefined ? { deliveryMode: change.deliveryMode } : {}),
+    ...(change.priority !== undefined ? { priority: change.priority } : {}),
     ...(change.unattended !== undefined ? { unattended: change.unattended } : {}),
     ...(typeof change.recovers === 'string' ? { recovers: change.recovers } : {})
   }

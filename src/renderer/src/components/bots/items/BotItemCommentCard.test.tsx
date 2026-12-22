@@ -103,12 +103,14 @@ it('shows the delivery state of owner comments in the activity', () => {
         bot={fixtureCos}
         item={asking(null)}
         events={[
+          ownerComment('o0', 0),
           ownerComment('o1', 1),
           ownerComment('o2', 2),
           ownerComment('o3', 3),
           ownerComment('o4', 4)
         ]}
         commentDelivery={{
+          o0: { state: 'owed' },
           o1: { state: 'queued' },
           o2: { state: 'delivered' },
           o3: { state: 'handled' },
@@ -117,7 +119,7 @@ it('shows the delivery state of owner comments in the activity', () => {
       />
     </TooltipProvider>
   )
-  expect(screen.getByText('Queued')).toBeTruthy()
+  expect(screen.getAllByText('Queued')).toHaveLength(2)
   expect(screen.getByText('Delivered / queued')).toBeTruthy()
   expect(screen.getByText('Processing')).toBeTruthy()
   expect(screen.getByText('Replied')).toBeTruthy()

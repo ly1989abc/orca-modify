@@ -9,7 +9,14 @@ import type { QueuedMessageRow } from './queued-message-table'
 export function queuedChangeOf(
   card: Pick<
     QueuedMessageRow,
-    'body' | 'position' | 'queuedAt' | 'options' | 'recovers' | 'deliveryMode' | 'unattended'
+    | 'body'
+    | 'position'
+    | 'queuedAt'
+    | 'options'
+    | 'recovers'
+    | 'deliveryMode'
+    | 'priority'
+    | 'unattended'
   >
 ): JournalQueuedChange {
   return {
@@ -19,6 +26,7 @@ export function queuedChangeOf(
     queuedAt: card.queuedAt,
     ...(card.options ? { options: card.options } : {}),
     ...(card.deliveryMode !== undefined ? { deliveryMode: card.deliveryMode } : {}),
+    ...(card.priority !== undefined ? { priority: card.priority } : {}),
     ...(card.unattended !== undefined ? { unattended: card.unattended } : {}),
     ...(card.recovers ? { recovers: card.recovers } : {})
   }

@@ -3,7 +3,6 @@
 import type { BotItemActor, BotItemLinkKind, BotItemStatus } from '../../shared/bots/bot-items'
 import {
   eventRecordOf,
-  integer,
   itemRecordOf,
   linkRecordOf,
   optionalInteger,
@@ -25,7 +24,10 @@ import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-ch
 import { readItemSlackOrigin } from './bot-item-slack-intents'
 
 import { peopleScope, type BotItemListQuery } from './bot-items-list-read'
-import type { BotItemOwnerCommentFact } from './bot-item-comment-delivery'
+import {
+  readOwnerCommentDeliveries,
+  type BotItemOwnerCommentFact
+} from './bot-item-comment-delivery'
 
 export { peopleScope, type BotItemListQuery }
 
@@ -297,26 +299,9 @@ export class BotItemsReads extends BotItemsTables {
     )
   }
 
-  /** Owner comments with their mail action and the first later bot comment, oldest first. */
+  /** Owner comments with their own chat's mail event and nearest-later bot reply, oldest first. */
   ownerCommentDeliveries(uid: string): BotItemOwnerCommentFact[] {
-    const rows = this.db
-      .prepare(
-        `SELECT e.id, e.action, e.mail,
-           (SELECT MIN(r.id) FROM item_events r
-             WHERE r.item_uid = e.item_uid AND r.id > e.id AND r.kind = 'commented'
-               AND json_extract(r.actor, '$.kind') = 'bot') AS replied_by
-         FROM item_events e
-         WHERE e.item_uid = ? AND e.kind = 'commented'
-           AND json_extract(e.actor, '$.kind') = 'owner'
-         ORDER BY e.id`
-      )
-      .all(uid)
-    return rows.map((row) => ({
-      eventId: integer(row, 'id'),
-      action: integer(row, 'action'),
-      mail: text(row, 'mail') === 'owed' ? 'owed' : text(row, 'mail') === 'sent' ? 'sent' : null,
-      repliedBy: optionalInteger(row, 'replied_by')
-    }))
+    return readOwnerCommentDeliveries(this.db, uid)
   }
 
   showRows(

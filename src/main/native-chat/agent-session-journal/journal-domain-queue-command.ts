@@ -31,7 +31,7 @@ import {
 import { queuedMessageUpdateDecision } from './queued-messages/queued-message-update'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import { STOP_WITHDRAWAL } from './journal-domain-control-command'
-import { queueInsertPosition } from './journal-queue-position'
+import { queueInsertPlan } from './journal-queue-position'
 import {
   recordJournalConnectorReplies,
   withdrawJournalConnectorReplies
@@ -126,9 +126,10 @@ export function applyJournalDomainQueueCommand(
       }
       referencedUploads = claim(input.body, input.requireAttachments === true)
       const options = readAgentSessionExecutionOptions(input.options)
+      const queueInsert = queueInsertPlan(db, target, input.frontOfQueue === true)
       const card: QueuedMessageRow = {
         messageId: input.messageId,
-        position: queueInsertPosition(db, target, input.frontOfQueue === true),
+        position: queueInsert.position,
         body: input.body,
         fingerprint: agentSessionSendBodyFingerprint(target.sessionId, input.body),
         state: 'waiting',
@@ -142,9 +143,11 @@ export function applyJournalDomainQueueCommand(
         ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
         ...(input.steerIntoTurnItemId ? { steerIntoTurnItemId: input.steerIntoTurnItemId } : {}),
         ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
+        ...(input.frontOfQueue === true ? { priority: 'owner-comment' as const } : {}),
         ...(input.unattended !== undefined ? { unattended: input.unattended } : {})
       }
       changes = [{ prior: null, card }]
+      placements = queueInsert.placements
       result = { kind: 'queue-insert', card }
       recordJournalConnectorReplies(db, target, input.messageId, true, input.body)
       break

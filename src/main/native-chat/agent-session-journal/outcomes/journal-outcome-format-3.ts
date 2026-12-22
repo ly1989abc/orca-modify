@@ -21,6 +21,7 @@ export const JOURNAL_OUTCOME_FORMAT_3 = 3
 const storedCard = lazyZodSchema(() =>
   outcomeFormat1Stored['queue.cards']._def.items[1].extend({
     deliveryMode: z.enum(['queue', 'steer']).optional(),
+    priority: z.literal('owner-comment').optional(),
     unattended: z.boolean().optional()
   })
 )

@@ -26,6 +26,7 @@ export type JournalQueueChange =
       options?: AgentSessionExecutionOptions
       targetSelection?: StructuredAgentSessionTargetSelection
       deliveryMode?: 'queue' | 'steer'
+      priority?: 'owner-comment'
       unattended?: boolean
       attempt?: string
       /** The doubtful submission resolved by the person's action on this card. */

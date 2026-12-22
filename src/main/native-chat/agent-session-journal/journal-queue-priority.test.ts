@@ -67,14 +67,16 @@ it('puts a front-of-queue card ahead of earlier waiting cards', () => {
 
   expect(first.result.kind).toBe('queue-insert')
   expect(owner.result.kind).toBe('queue-insert')
-  if (first.result.kind !== 'queue-insert' || owner.result.kind !== 'queue-insert') {
-    throw new Error('expected inserted cards')
-  }
-  expect(owner.result.card.position).toBeLessThan(first.result.card.position)
   expect(second.result.kind).toBe('queue-insert')
-  if (second.result.kind === 'queue-insert') {
-    expect(second.result.card.position).toBeGreaterThan(first.result.card.position)
-  }
+  const ordered = db
+    .prepare(
+      `SELECT message_id FROM journal_queue_cards
+       WHERE session_id='chat' AND epoch='epoch' AND state IN ('waiting','returned')
+       ORDER BY position, message_id`
+    )
+    .all()
+    .map((row) => String(row.message_id))
+  expect(ordered).toEqual(['owner', 'first', 'second'])
   const picked = nextJournalDomainQueueCard(db, target, {
     reopenFloor: null,
     now: 0,
@@ -82,4 +84,48 @@ it('puts a front-of-queue card ahead of earlier waiting cards', () => {
     automatic: true
   })
   expect(picked).toMatchObject({ kind: 'selected', card: { messageId: 'owner' } })
+})
+
+it('keeps multiple owner comment cards in arrival order while ordinary cards stay in order', () => {
+  const first = insert('first')
+  const second = insert('second')
+  const owner1 = insert('owner-1', true)
+  const owner2 = insert('owner-2', true)
+  const owner3 = insert('owner-3', true)
+  expect(owner1.result.kind).toBe('queue-insert')
+  expect(owner2.result.kind).toBe('queue-insert')
+  expect(owner3.result.kind).toBe('queue-insert')
+
+  const ordered = db
+    .prepare(
+      `SELECT message_id FROM journal_queue_cards
+       WHERE session_id='chat' AND epoch='epoch' AND state IN ('waiting','returned')
+       ORDER BY position, message_id`
+    )
+    .all()
+    .map((row) => String(row.message_id))
+  expect(ordered).toEqual(['owner-1', 'owner-2', 'owner-3', 'first', 'second'])
+
+  const pick = () =>
+    nextJournalDomainQueueCard(db, target, {
+      reopenFloor: null,
+      now: 0,
+      steer: false,
+      automatic: true
+    })
+  const picked: string[] = []
+  for (let index = 0; index < 5; index++) {
+    const selection = pick()
+    expect(selection.kind).toBe('selected')
+    if (selection.kind !== 'selected' || !selection.card) {
+      break
+    }
+    picked.push(selection.card.messageId)
+    db.prepare(`UPDATE journal_queue_cards SET state='dispatched' WHERE message_id=?`).run(
+      selection.card.messageId
+    )
+  }
+  expect(picked).toEqual(['owner-1', 'owner-2', 'owner-3', 'first', 'second'])
+  expect(second.result.kind).toBe('queue-insert')
+  expect(first.result.kind).toBe('queue-insert')
 })

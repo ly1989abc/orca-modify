@@ -55,6 +55,8 @@ export type QueuedMessageRow = {
   targetSelection?: StructuredAgentSessionTargetSelection
   steerIntoTurnItemId?: string
   deliveryMode?: 'queue' | 'steer'
+  /** Owner item comment cards enter ahead of ordinary queued work, in arrival order. */
+  priority?: 'owner-comment'
   /** Absent only on rows admitted before the single-list format. */
   unattended?: boolean
 }

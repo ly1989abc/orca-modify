@@ -153,3 +153,55 @@ it('keeps owner comment delivery state through reads and refreshes', async () =>
     e1: { state: 'replied', replyEventId: 'e2' }
   })
 })
+
+it('polls owner comment delivery through delivered and handled until replied, then stops', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const item = makeTestBotItem(9, { uid: 'poll-item' })
+    const states = ['delivered', 'handled', 'replied'] as const
+    let calls = 0
+    showBotItem.mockImplementation(async () => {
+      const state = states[Math.min(calls, states.length - 1)]!
+      calls++
+      return {
+        item,
+        events: [],
+        earlierCursor: null,
+        commentDelivery: { e1: { state } }
+      }
+    })
+    const { result, unmount } = renderHook(() => useBotItemView(bot, 'poll-item'))
+    const flush = async () => {
+      for (let turn = 0; turn < 4; turn++) {
+        await Promise.resolve()
+      }
+    }
+    await act(flush)
+    expect(calls).toBe(1)
+    expect(result.current.commentDelivery).toEqual({ e1: { state: 'delivered' } })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_000)
+      await flush()
+    })
+    expect(calls).toBe(2)
+    expect(result.current.commentDelivery).toEqual({ e1: { state: 'handled' } })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_000)
+      await flush()
+    })
+    expect(calls).toBe(3)
+    expect(result.current.commentDelivery).toEqual({ e1: { state: 'replied' } })
+
+    unmount()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(12_000)
+      await flush()
+    })
+    expect(calls).toBe(3)
+  } finally {
+    vi.useRealTimers()
+    showBotItem.mockReset()
+  }
+})

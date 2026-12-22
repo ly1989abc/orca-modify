@@ -212,8 +212,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
   }, [hostId, id, uid])
 
   const pendingDelivery = Object.values(loaded?.commentDelivery ?? {}).some(
-    (delivery) =>
-      delivery.state === 'owed' || delivery.state === 'queued' || delivery.state === 'delivered'
+    (delivery) => delivery.state !== 'replied'
   )
   useEffect(() => {
     if (!pendingDelivery) {
@@ -221,7 +220,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     }
     const timer = setTimeout(() => setAttempt((value) => value + 1), 4_000)
     return () => clearTimeout(timer)
-  }, [pendingDelivery])
+  }, [attempt, pendingDelivery])
 
   const loadEarlier = useCallback(() => {
     const before = current.current.loaded?.earlierCursor

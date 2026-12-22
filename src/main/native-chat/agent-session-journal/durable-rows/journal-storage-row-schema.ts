@@ -67,6 +67,7 @@ const queuedChange = lazyZodSchema(() =>
     targetSelection: targetSelection.optional(),
     attempt: value,
     deliveryMode: value,
+    priority: value,
     unattended: value,
     returned: z.object({ reason: value, rejection: storedFailureFact.optional() }).optional()
   })
