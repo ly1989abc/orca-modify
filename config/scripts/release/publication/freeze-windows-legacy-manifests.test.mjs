@@ -244,7 +244,24 @@ describe('freeze-windows-legacy-manifests', () => {
       })
     ).toThrow(/stablyai\/orca/)
 
-    expect(() => assertBridgeClientRef(process.cwd())).not.toThrow()
+    // Yard's fork uses ORCA_WIN_PUBLISHER_NAMES and omits upstream SignPath/Azure subjects from
+    // config/electron-builder.config.cjs, so cover the upstream bridge-ref helper with a bridge-like fixture.
+    const bridgeRefDir = mkdtempSync(join(tmpdir(), 'orca-bridge-ref-'))
+    try {
+      mkdirSync(join(bridgeRefDir, 'config'), { recursive: true })
+      mkdirSync(join(bridgeRefDir, 'src', 'shared', 'updater'), { recursive: true })
+      writeFileSync(
+        join(bridgeRefDir, 'config', 'electron-builder.config.cjs'),
+        "publisherName: 'Lovecast Inc. d/b/a Stably AI'\n"
+      )
+      writeFileSync(
+        join(bridgeRefDir, 'src', 'shared', 'updater', 'release-channel.ts'),
+        "export const WINDOWS_X64_UPDATE_CHANNEL = 'stable'\nexport const WINDOWS_ARM64_UPDATE_CHANNEL = 'stable-arm64'\n"
+      )
+      expect(() => assertBridgeClientRef(bridgeRefDir)).not.toThrow()
+    } finally {
+      rmSync(bridgeRefDir, { recursive: true, force: true })
+    }
 
     rootDir = mkdtempSync(join(tmpdir(), 'orca-old-ref-'))
     mkdirSync(join(rootDir, 'config'), { recursive: true })

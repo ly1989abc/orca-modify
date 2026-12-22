@@ -154,8 +154,39 @@ const {
 } = require('./scripts/desktop-distribution/macos/thin-macos-fat-binaries.cjs')
 const { generateNodeCompileCache } = require('./scripts/generate-node-compile-cache.cjs')
 
-// Accept both the current SignPath certificate and Azure Artifact Signing so every release is a valid bridge.
-const WINDOWS_RELEASE_PUBLISHER_NAMES = ['SignPath Foundation', 'Lovecast Inc. d/b/a Stably AI']
+// Yard release signing identities only. Unset while releases are unsigned so app-update.yml omits
+// publisherName instead of trusting upstream Orca subjects; set ORCA_WIN_PUBLISHER_NAMES to one
+// name/CN/DN or a JSON array once Yard owns a signing identity.
+function parseWindowsPublisherNames(raw) {
+  const value = raw?.trim()
+  if (!value) {
+    return null
+  }
+  if (!value.startsWith('[')) {
+    return [value]
+  }
+  const invalid = () =>
+    new Error('ORCA_WIN_PUBLISHER_NAMES must be a publisher name or a JSON array of names')
+  let names
+  try {
+    names = JSON.parse(value)
+  } catch {
+    throw invalid()
+  }
+  if (
+    !Array.isArray(names) ||
+    names.length === 0 ||
+    names.some((name) => typeof name !== 'string' || name.trim().length === 0)
+  ) {
+    throw invalid()
+  }
+  return names.map((name) => name.trim())
+}
+
+const WINDOWS_RELEASE_PUBLISHER_NAMES = parseWindowsPublisherNames(
+  process.env.ORCA_WIN_PUBLISHER_NAMES
+)
+const LINUX_MAINTAINER = process.env.ORCA_LINUX_MAINTAINER?.trim() || 'ly1989abc'
 
 // Dev channels need release bundle ID/signature/notarization so Squirrel.Mac accepts updates and macOS retains app identity.
 const isMacHourly = process.env.ORCA_MAC_HOURLY === '1'
@@ -928,12 +959,16 @@ module.exports = {
   },
   win: {
     executableName: 'Yard',
-    // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
-    // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
+    // SignPath signs Windows installers after packaging, so set release publisherName only from
+    // Yard's own ORCA_WIN_PUBLISHER_NAMES; unsigned builds omit it so app-update.yml never trusts
+    // upstream Orca subjects. Release keeps electron-updater's default Authenticode check.
+    // Unsigned dev channels omit it too, or updater signature checks reject dev updates and return to stable.
     // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
     signtoolOptions: {
       sign: signWindowsUninstallerViaSignPath,
-      ...(isWinDevChannel ? {} : { publisherName: WINDOWS_RELEASE_PUBLISHER_NAMES })
+      ...(isWinDevChannel || WINDOWS_RELEASE_PUBLISHER_NAMES == null
+        ? {}
+        : { publisherName: WINDOWS_RELEASE_PUBLISHER_NAMES })
     },
     ...(isWinDevChannel ? { verifyUpdateCodeSignature: false } : {}),
     extraResources: [
@@ -1140,7 +1175,7 @@ module.exports = {
     ],
     // Keep local artifacts aligned with the release pipeline.
     target: ['AppImage', 'deb', 'rpm'],
-    maintainer: 'stablyai',
+    maintainer: LINUX_MAINTAINER,
     category: 'Development;IDE'
   },
   appImage: {

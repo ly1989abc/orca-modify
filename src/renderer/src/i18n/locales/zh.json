@@ -2314,6 +2314,8 @@
         "description": "下载原生运行时以加快启动并降低内存占用。",
         "copy": "下载 Bun AOT（约 88 MB）以加快后台辅助进程启动并降低内存占用。重启后生效。关闭可切回 Electron。",
         "active": "已在当前会话中生效。",
+        "unavailable": "本版本未提供 Bun AOT 运行时，已回退使用标准运行时。",
+        "fallback": "Bun AOT 运行时就绪前，当前使用标准运行时。",
         "toggleLabel": "切换 Bun AOT 运行时",
         "restartBanner": "重启 Orca 以应用运行时更改。",
         "restarting": "正在重启…",

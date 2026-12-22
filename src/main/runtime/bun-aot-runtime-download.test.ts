@@ -8,18 +8,26 @@ import { setMainHttpClient } from '../network/http-client'
 import {
   BunAotDownloadError,
   bunAotCliEnabledMarkerPath,
+  bunAotRuntimeDownloadUrl,
   createBunAotCliMarkerSync,
-  downloadAndVerifyBunAotBinary
+  downloadAndVerifyBunAotBinary,
+  isBunAotRuntimeAssetUnavailable
 } from './bun-aot-runtime-download'
 
 const PAYLOAD = Buffer.from('#!/bin/sh\necho ok\n')
 const PAYLOAD_SHA256 = createHash('sha256').update(PAYLOAD).digest('hex')
+const ORIGINAL_RUNTIME_URL_ENV = process.env.ORCA_BUN_AOT_RUNTIME_URL
 
 async function startFixtureServer(
-  shaHandler: (res: ServerResponse) => void
+  shaHandler: (res: ServerResponse) => void,
+  binaryHandler?: (res: ServerResponse) => void
 ): Promise<{ server: Server; url: string }> {
   const server = createServer((req, res) => {
     if (req.url === '/orca-runtime') {
+      if (binaryHandler) {
+        binaryHandler(res)
+        return
+      }
       res.writeHead(200, { 'content-length': String(PAYLOAD.byteLength) })
       res.end(PAYLOAD)
       return
@@ -53,6 +61,11 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
 
   afterEach(async () => {
     setMainHttpClient(null)
+    if (ORIGINAL_RUNTIME_URL_ENV === undefined) {
+      delete process.env.ORCA_BUN_AOT_RUNTIME_URL
+    } else {
+      process.env.ORCA_BUN_AOT_RUNTIME_URL = ORIGINAL_RUNTIME_URL_ENV
+    }
     while (cleanups.length > 0) {
       await cleanups.pop()?.()
     }
@@ -121,6 +134,73 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
         throw new Error(`Expected BunAotDownloadError for ${testCase.label}`)
       }
       expect(caught.code, testCase.label).toBe(testCase.expectedCode)
+      expect(await exists(installPath), testCase.label).toBe(false)
+      expect(await exists(`${installPath}.download.tmp`), testCase.label).toBe(false)
+    }
+  })
+
+  it('classifies missing release assets (404) apart from real download failures', async () => {
+    const cases: {
+      label: string
+      expectedUnavailable: boolean
+      binaryHandler?: (res: ServerResponse) => void
+      shaHandler: (res: ServerResponse) => void
+    }[] = [
+      {
+        label: 'missing binary',
+        expectedUnavailable: true,
+        binaryHandler: (res) => {
+          res.writeHead(404)
+          res.end('not found')
+        },
+        shaHandler: (res) => {
+          res.writeHead(404)
+          res.end('not found')
+        }
+      },
+      {
+        label: 'missing checksum',
+        expectedUnavailable: true,
+        shaHandler: (res) => {
+          res.writeHead(404)
+          res.end('not found')
+        }
+      },
+      {
+        label: 'server error',
+        expectedUnavailable: false,
+        binaryHandler: (res) => {
+          res.writeHead(500)
+          res.end('boom')
+        },
+        shaHandler: (res) => {
+          res.writeHead(404)
+          res.end('not found')
+        }
+      }
+    ]
+
+    for (const testCase of cases) {
+      const installPath = await makeInstallPath()
+      const { server, url } = await startFixtureServer(testCase.shaHandler, testCase.binaryHandler)
+      cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())))
+      let caught: unknown
+      try {
+        await downloadAndVerifyBunAotBinary({
+          url,
+          installPath,
+          signal: new AbortController().signal,
+          onProgress: () => {},
+          onVerifying: () => {},
+          retryDelayMs: 0
+        })
+      } catch (error) {
+        caught = error
+      }
+      expect(caught instanceof BunAotDownloadError, testCase.label).toBe(true)
+      expect(isBunAotRuntimeAssetUnavailable(caught), testCase.label).toBe(
+        testCase.expectedUnavailable
+      )
       expect(await exists(installPath), testCase.label).toBe(false)
       expect(await exists(`${installPath}.download.tmp`), testCase.label).toBe(false)
     }
@@ -268,6 +348,18 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
     expect(caught.code).toBe('network_error')
     expect(await exists(installPath)).toBe(false)
     expect(await exists(`${installPath}.download.tmp`)).toBe(false)
+  })
+})
+
+describe('bunAotRuntimeDownloadUrl', () => {
+  it('targets the fork release asset for the running app version', () => {
+    delete process.env.ORCA_BUN_AOT_RUNTIME_URL
+    expect(bunAotRuntimeDownloadUrl('1.4.316', 'win32', 'x64')).toBe(
+      'https://github.com/ly1989abc/orca-modify/releases/download/v1.4.316/orca-runtime-win32-x64.exe'
+    )
+    expect(bunAotRuntimeDownloadUrl('1.4.316', 'darwin', 'arm64')).toBe(
+      'https://github.com/ly1989abc/orca-modify/releases/download/v1.4.316/orca-runtime-darwin-arm64'
+    )
   })
 })
 

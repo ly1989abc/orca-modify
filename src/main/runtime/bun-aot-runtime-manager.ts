@@ -153,8 +153,8 @@ export class BunAotRuntimeManager {
       return this.current
     }
     const available = await this.resolveBinary()
-    if (!available && this.current.state === 'error') {
-      // Preserve a failed automatic/manual install error so Settings can display recovery UI.
+    if (!available && (this.current.state === 'error' || this.current.state === 'unavailable')) {
+      // Preserve a failed/unavailable install state so Settings can display recovery or fallback UI.
       const updatedError = this.nextStatus({})
       if (!isSameBunAotRuntimeStatus(this.current, updatedError)) {
         this.current = updatedError
@@ -246,6 +246,10 @@ export class BunAotRuntimeManager {
         isCurrent: isCurrentAttempt,
         getDownloadedBytes: () => this.current.downloadedBytes,
         onState: (next) => {
+          if (next.state === 'unavailable') {
+            this.publish({ ...NOT_INSTALLED_RESET, state: 'unavailable', error: null })
+            return
+          }
           this.publish(next.state === 'downloading' ? { ...NOT_INSTALLED_RESET, ...next } : next)
         },
         onNoExecError: () => {

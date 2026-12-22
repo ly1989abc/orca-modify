@@ -1,7 +1,9 @@
 import { access, chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
+import type { BunAotRuntimeStatus } from '../../shared/runtime/bun-aot-runtime-contract'
 import {
   createBunAotRuntimeLifecycleController,
   pruneBunAotRuntimes
@@ -305,5 +307,64 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
 
     lifecycle.dispose()
     activeLifecycle.dispose()
+  })
+})
+
+describe('BunAotRuntimeLifecycleController automatic downloads', () => {
+  const dirs: string[] = []
+  const originalRuntimeUrlEnv = process.env.ORCA_BUN_AOT_RUNTIME_URL
+
+  afterEach(async () => {
+    vi.useRealTimers()
+    setMainHttpClient(null)
+    if (originalRuntimeUrlEnv === undefined) {
+      delete process.env.ORCA_BUN_AOT_RUNTIME_URL
+    } else {
+      process.env.ORCA_BUN_AOT_RUNTIME_URL = originalRuntimeUrlEnv
+    }
+    while (dirs.length > 0) {
+      const dir = dirs.pop()
+      if (dir) {
+        await rm(dir, { recursive: true, force: true })
+      }
+    }
+  })
+
+  it('never auto-downloads on boot self-heal or update pre-stage for Yard releases', async () => {
+    const userDataPath = await mkdtemp(join(tmpdir(), 'bun-aot-lifecycle-'))
+    dirs.push(userDataPath)
+    const requests: string[] = []
+    setMainHttpClient({
+      fetch: async (url) => {
+        requests.push(String(url))
+        throw new Error('automatic download should not be attempted')
+      },
+      proxySession: () => null
+    })
+    process.env.ORCA_BUN_AOT_RUNTIME_URL = 'https://example.invalid/orca-runtime'
+    vi.useFakeTimers()
+
+    const manager = new BunAotRuntimeManager(userDataPath, '1.4.316')
+    const statuses: BunAotRuntimeStatus['state'][] = []
+    manager.subscribe((status) => statuses.push(status.state))
+    const lifecycle = createBunAotRuntimeLifecycleController({
+      userDataPath,
+      appVersion: '1.4.316',
+      isEnabled: () => true,
+      isRolloutEnabled: () => true,
+      manager
+    })
+
+    lifecycle.onBootInitialized(false)
+    await vi.advanceTimersByTimeAsync(60_000)
+    await lifecycle.waitForPendingPrune()
+    expect(requests).toEqual([])
+    expect(statuses).toEqual([])
+
+    await lifecycle.prestageForUpdate('1.4.317')
+    expect(requests).toEqual([])
+    expect(statuses).toEqual([])
+
+    lifecycle.dispose()
   })
 })
