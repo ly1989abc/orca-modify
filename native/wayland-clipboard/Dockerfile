@@ -17,11 +17,12 @@ RUN set -eux; \
         -e "s#http://(archive|security)\\.ubuntu\\.com/ubuntu#${archive}#g" \
         -e "s#http://ports\\.ubuntu\\.com/ubuntu-ports#${ports}#g" \
         /etc/apt/sources.list; \
-      if apt-get update; then updated=1; break; fi; \
+      if apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        build-essential libwayland-dev python3 libgtk-3-0 xvfb xclip \
+        $(if [ "$TARGETARCH" = arm64 ]; then echo gcc-x86-64-linux-gnu libc6-dev-amd64-cross; else echo gcc-aarch64-linux-gnu libc6-dev-arm64-cross; fi); then \
+        updated=1; \
+        break; \
+      fi; \
     done; \
     test "$updated" = 1; \
-    rm -f /tmp/sources.list.orig; \
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      build-essential libwayland-dev python3 libgtk-3-0 xvfb xclip \
-      $(if [ "$TARGETARCH" = arm64 ]; then echo gcc-x86-64-linux-gnu libc6-dev-amd64-cross; else echo gcc-aarch64-linux-gnu libc6-dev-arm64-cross; fi) \
-    && rm -rf /var/lib/apt/lists/*
+    rm -rf /tmp/sources.list.orig /var/lib/apt/lists/*
