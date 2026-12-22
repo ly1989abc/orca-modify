@@ -33,6 +33,7 @@ import {
   type StructuredAgentSessionLogger
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { claudeTakesFlagSettings, setClaudeStructuredOption } from './claude-structured-options'
+import { claudeSteers } from './claude-structured-steer'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import {
   applyKeptClaudeModeOwed,
@@ -264,9 +265,7 @@ export async function dispatchClaudeMessage(
     try {
       input.signal?.throwIfAborted()
       input.onInputPreparation?.()
-      let steers =
-        session.translator?.openTurnHasInputWork === true &&
-        input.body.from?.orchestration?.message !== 'mail-notice'
+      let steers = claudeSteers(session.translator?.openTurnHasInputWork, input.body.from)
       if (steers) {
         await waitForPromiseWithSignal(
           backgroundClaudeWorkForSteer(session, input, logger),

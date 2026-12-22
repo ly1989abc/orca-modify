@@ -62,6 +62,8 @@ export type JournalSqlQueueWrite =
         steerIntoTurnItemId?: string
         deliveryMode?: 'queue' | 'steer'
         unattended?: boolean
+        /** Owner item comment mail: insert at the front of the queue. */
+        frontOfQueue?: true
       }
     }
   | { kind: 'queue-update'; input: QueuedMessageUpdate }

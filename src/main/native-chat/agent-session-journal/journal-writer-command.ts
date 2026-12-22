@@ -124,6 +124,7 @@ export type JournalWriterInputOperation =
         options?: AgentSessionExecutionOptions
         deliveryMode?: 'queue' | 'steer'
         unattended?: boolean
+        frontOfQueue?: true
       }
     }
   | { kind: 'queue-update'; input: QueuedMessageUpdate }

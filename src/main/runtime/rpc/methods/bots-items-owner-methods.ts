@@ -42,6 +42,7 @@ import {
 } from './bots-items-owner-person'
 import { resolveItem } from './bots-items-write-support'
 import { listOwnerItems } from './bots-items-owner-reads'
+import { ownerCommentDeliveryMap } from '../../../bots/bot-item-comment-delivery'
 import { botItemEventsForClient, botItemsForClient } from './bots-items-waiting-compat'
 
 const LIST = defineMethod({
@@ -72,6 +73,13 @@ const SHOW = defineMethod({
       await botItems.views([record], false, true, itemsViewerOf(context)),
       context
     )
+    const deliveryFacts = await botItems.store().ownerCommentDeliveries(record.uid)
+    const commentDelivery =
+      deliveryFacts.length > 0
+        ? ownerCommentDeliveryMap(deliveryFacts, (messageId) =>
+            context.runtime.getExistingOrchestrationDb()?.getMessageById(messageId)
+          )
+        : undefined
     if (params.newest) {
       // The newest page; `earlierCursor` pages back from its oldest event.
       const events = await botItems.eventsBefore(record.uid, before, limit + 1)
@@ -80,6 +88,7 @@ const SHOW = defineMethod({
       return {
         item: item!,
         events: botItemEventsForClient(page, context),
+        ...(commentDelivery ? { commentDelivery } : {}),
         ...(events.length > limit && first ? { earlierCursor: first.id } : {})
       }
     }
@@ -89,6 +98,7 @@ const SHOW = defineMethod({
     return {
       item: item!,
       events: botItemEventsForClient(page, context),
+      ...(commentDelivery ? { commentDelivery } : {}),
       ...(events.length > limit && last ? { nextCursor: last.id } : {})
     }
   }

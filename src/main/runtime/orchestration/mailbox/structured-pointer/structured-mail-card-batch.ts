@@ -5,6 +5,7 @@ import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-poi
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { parseBotItemMailOwner } from '../../../../../shared/bots/bot-item-owner'
 import { botItemMailImageBlocks } from '../structured-mail/bot-item-mail-images'
+import { isOwnerCommentMail } from '../structured-mail/structured-mail-owner-comment'
 import { foldsWhileWorking, isFyi } from '../structured-mail/structured-mail-coalesce'
 import type { StructuredMailAdmissionCache } from './structured-mail-admission-cache'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
@@ -15,9 +16,21 @@ import {
 } from './structured-mail-card-admission'
 import { startItemReads } from './structured-mail-report-items'
 
-/** Mail with images goes as its own card so its image attachments stay on that card. */
+/** Mail with images goes as its own card so its image attachments stay on that card. An owner comment
+ *  also stands alone so it can steer ahead of ordinary mail. */
 function solo(message: MessageRow): boolean {
-  return botItemMailImageBlocks(message).length > 0
+  return botItemMailImageBlocks(message).length > 0 || isOwnerCommentMail(message)
+}
+
+/** A working chat admits owner comments first, so ordinary mail cannot delay them. */
+function holdModeBatch(batch: readonly MessageRow[]): readonly MessageRow[] {
+  if (!batch.some(isOwnerCommentMail)) {
+    return batch
+  }
+  return [
+    ...batch.filter((message) => isOwnerCommentMail(message)),
+    ...batch.filter((message) => !isOwnerCommentMail(message))
+  ]
 }
 
 /** Mail already offered whole is only pointed at: it folds with its own kind. */
@@ -75,10 +88,11 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
 ): Promise<StructuredMailAdmitStep> {
   const holdMode = idleNow === false
   // A working chat's batch ends with its first card, queued: reads past what it can carry are wasted.
+  const ordered = holdMode ? holdModeBatch(batch) : batch
   const { ctx, ready, settled, stop } = startItemReads(
     base,
     db,
-    holdMode ? firstFoldable(batch) : batch
+    holdMode ? firstFoldable(ordered) : ordered
   )
   const admissionCache: StructuredMailAdmissionCache = { provenance: new Map() }
   const admit = (members: MessageRow[]) => {
@@ -101,8 +115,8 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
     await new Promise<void>((resolve) => setImmediate(resolve))
     // Outside holdMode only the first card can start a turn, so only it folds.
     let first = true
-    for (let at = 0; at < batch.length;) {
-      const head = batch[at]!
+    for (let at = 0; at < ordered.length;) {
+      const head = ordered[at]!
       if (!owned()) {
         return 'next'
       }
@@ -111,40 +125,40 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
       // Into a chat this card would start a turn in, or a working chat.
       let fold =
         !solo(head) &&
-        at + 1 < batch.length &&
+        at + 1 < ordered.length &&
         (holdMode || (first && (idleNow ?? (await idle().catch(() => false)))))
       if (fold && holdMode && head.type !== 'escalation') {
         // Its card waits its turn anyway: it waits for the guidance of what may fold, never past an
         // escalation, so each message is read once however many handovers it waits through.
-        const urgent = batch.findIndex(
+        const urgent = ordered.findIndex(
           (message, index) => index > at && message.type === 'escalation'
         )
-        await settled(batch.slice(at + 1, urgent === -1 ? batch.length : urgent))
+        await settled(ordered.slice(at + 1, urgent === -1 ? ordered.length : urgent))
       } else if (fold && !holdMode && isFyi(head)) {
         // Behind an FYI, wait for the guidance of what may fold: up to the first message that needs
         // action, and never past one that goes in another card.
-        const boundary = batch.findIndex(
+        const boundary = ordered.findIndex(
           (message, index) => index > at && (solo(message) || !sameFoldGroup(message, head))
         )
-        const action = batch.findIndex((message, index) => index > at && !isFyi(message))
+        const action = ordered.findIndex((message, index) => index > at && !isFyi(message))
         const through = Math.min(
-          boundary === -1 ? batch.length : boundary,
-          action === -1 ? batch.length : action + 1
+          boundary === -1 ? ordered.length : boundary,
+          action === -1 ? ordered.length : action + 1
         )
-        await settled(batch.slice(at + 1, through))
+        await settled(ordered.slice(at + 1, through))
         fold = await idle().catch(() => false)
       }
       let end = at + 1
       while (
         fold &&
-        end < batch.length &&
-        !solo(batch[end]!) &&
-        sameFoldGroup(batch[end]!, head) &&
-        ready(batch[end]!.id)
+        end < ordered.length &&
+        !solo(ordered[end]!) &&
+        sameFoldGroup(ordered[end]!, head) &&
+        ready(ordered[end]!.id)
       ) {
         end++
       }
-      const card = batch.slice(at, end)
+      const card = ordered.slice(at, end)
       first = false
       let step = await admit(card)
       at += admissionCache.fitted ?? card.length

@@ -32385,6 +32385,12 @@
         "label": "搜索事项",
         "placeholder": "搜索事项…",
         "noMatches": "没有与“{{query}}”匹配的事项"
+      },
+      "commentDelivery": {
+        "queued": "排队中",
+        "delivered": "已送达/排队中",
+        "processing": "处理中",
+        "replied": "已回复"
       }
     },
     "usageLimit": {

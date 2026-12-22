@@ -58,6 +58,8 @@ export type OrchestrationMailMessage = Readonly<{
   /** Orca-authored item mail whose changes were all made by the owner; clears the outside-source
    *  bot memory tag only when every message on the notice carries it. Host-written. */
   ownerSourced?: true
+  /** Orca-authored item mail that carries an owner's item comment. Host-written. */
+  ownerComment?: true
 }>
 
 /** "You have N orchestration messages": the pointer a terminal agent is typed, for a mailbox's
@@ -138,7 +140,8 @@ const mailNoticeSchema = lazyZodSchema(() =>
         runId: z.string(),
         from: z.string(),
         content: salvagedOptional('content', mailContentSchema),
-        ownerSourced: salvagedOptional('ownerSourced', z.literal(true))
+        ownerSourced: salvagedOptional('ownerSourced', z.literal(true)),
+        ownerComment: salvagedOptional('ownerComment', z.literal(true))
       })
     ),
     itemOwner: salvagedOptional('itemOwner', botItemOwnerSchema)

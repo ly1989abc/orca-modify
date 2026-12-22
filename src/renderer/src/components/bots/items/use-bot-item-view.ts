@@ -14,6 +14,7 @@ import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
+import type { BotItemCommentDelivery } from '../../../../../shared/bots/bot-item-comment-delivery'
 import { mergeBotItemEvents } from '../../../../../shared/bots/bot-item-merge'
 import {
   addBotItemViewReread,
@@ -37,6 +38,8 @@ export type BotItemViewRead = {
   failed: boolean
   /** The host has no such item any more; the last read, if any, stays up. */
   deleted: boolean
+  /** Each owner comment event's delivery state, by event id. */
+  commentDelivery?: Readonly<Record<string, BotItemCommentDelivery>>
   loadEarlier: () => void
   retry: () => void
 }
@@ -46,6 +49,7 @@ type Loaded = {
   events: BotItemEvent[]
   earlierCursor: string | null
   eventsRead: boolean
+  commentDelivery: Readonly<Record<string, BotItemCommentDelivery>>
 }
 
 // The items shown last, so reopening one (Back, then the same row; a step back) paints at once.
@@ -77,7 +81,9 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
   const [loaded, setLoaded] = useState<Loaded | null>(
     () =>
       shown.get(key) ??
-      (listed ? { item: listed, events: [], earlierCursor: null, eventsRead: false } : null)
+      (listed
+        ? { item: listed, events: [], earlierCursor: null, eventsRead: false, commentDelivery: {} }
+        : null)
   )
   const [failed, setFailed] = useState(false)
   const [earlierFailed, setEarlierFailed] = useState(false)
@@ -130,17 +136,22 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
               item: page.item,
               events: page.events,
               earlierCursor: page.earlierCursor ?? null,
-              eventsRead: true
+              eventsRead: true,
+              commentDelivery: page.commentDelivery ?? {}
             })
           }
         } else {
           // Changes since: only the events after the newest one shown.
           let after = known.events.at(-1)?.id
           let item = known.item
+          let commentDelivery = known.commentDelivery
           const added: BotItemEvent[] = []
           for (;;) {
             const page = await showBotItem(ref, uid, after ? { after } : { newest: true })
             item = page.item
+            if (page.commentDelivery) {
+              commentDelivery = { ...commentDelivery, ...page.commentDelivery }
+            }
             added.push(...page.events.filter((event) => event.id !== after))
             if (!page.nextCursor || !after) {
               break
@@ -148,7 +159,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
             after = page.nextCursor
           }
           if (live) {
-            setLoaded((prev) => withChanges(prev, item, added))
+            setLoaded((prev) => withChanges(prev, item, added, commentDelivery))
           }
         }
         if (live) {
@@ -200,6 +211,17 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     retry?.()
   }, [hostId, id, uid])
 
+  const pendingDelivery = Object.values(loaded?.commentDelivery ?? {}).some(
+    (delivery) => delivery.state !== 'replied'
+  )
+  useEffect(() => {
+    if (!pendingDelivery) {
+      return
+    }
+    const timer = setTimeout(() => setAttempt((value) => value + 1), 4_000)
+    return () => clearTimeout(timer)
+  }, [attempt, pendingDelivery])
+
   const loadEarlier = useCallback(() => {
     const before = current.current.loaded?.earlierCursor
     if (!before) {
@@ -223,6 +245,9 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
             ? {
                 ...prev,
                 events: mergeBotItemEvents(page.events, prev.events),
+                commentDelivery: page.commentDelivery
+                  ? { ...prev.commentDelivery, ...page.commentDelivery }
+                  : prev.commentDelivery,
                 earlierCursor: page.earlierCursor ?? null
               }
             : prev
@@ -258,22 +283,34 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     hasEarlier: Boolean(loaded?.earlierCursor),
     failed: (failed || earlierFailed) && !deleted,
     deleted,
+    commentDelivery: loaded?.commentDelivery ?? {},
     loadEarlier,
     retry: earlierFailed ? loadEarlier : () => setAttempt((value) => value + 1)
   }
 }
 
 /** A re-read that changed nothing keeps the shown state, so the open item doesn't redraw. */
-function withChanges(prev: Loaded | null, item: BotItem, added: BotItemEvent[]): Loaded | null {
+function withChanges(
+  prev: Loaded | null,
+  item: BotItem,
+  added: BotItemEvent[],
+  commentDelivery: Readonly<Record<string, BotItemCommentDelivery>>
+): Loaded | null {
   if (!prev) {
     return prev
   }
   const events = added.length > 0 ? mergeBotItemEvents(prev.events, added) : prev.events
   const sameItem = JSON.stringify(item) === JSON.stringify(prev.item)
-  if (sameItem && events.length === prev.events.length) {
+  const sameDelivery = JSON.stringify(commentDelivery) === JSON.stringify(prev.commentDelivery)
+  if (sameItem && events.length === prev.events.length && sameDelivery) {
     return prev
   }
-  return { ...prev, item: sameItem ? prev.item : item, events }
+  return {
+    ...prev,
+    item: sameItem ? prev.item : item,
+    events,
+    commentDelivery: sameDelivery ? prev.commentDelivery : commentDelivery
+  }
 }
 
 function isItemGone(error: unknown): boolean {

@@ -89,6 +89,42 @@ const longPlain = (id: string, text: string, at = 0): BotItemEvent => ({
   at
 })
 
+it('shows the delivery state of owner comments in the activity', () => {
+  const ownerComment = (id: string, at: number): BotItemEvent => ({
+    id,
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'Any update?' },
+    at
+  })
+  render(
+    <TooltipProvider>
+      <BotItemActivityList
+        bot={fixtureCos}
+        item={asking(null)}
+        events={[
+          ownerComment('o0', 0),
+          ownerComment('o1', 1),
+          ownerComment('o2', 2),
+          ownerComment('o3', 3),
+          ownerComment('o4', 4)
+        ]}
+        commentDelivery={{
+          o0: { state: 'owed' },
+          o1: { state: 'queued' },
+          o2: { state: 'delivered' },
+          o3: { state: 'handled' },
+          o4: { state: 'replied', replyEventId: 'b1' }
+        }}
+      />
+    </TooltipProvider>
+  )
+  expect(screen.getAllByText('Queued')).toHaveLength(2)
+  expect(screen.getByText('Delivered / queued')).toBeTruthy()
+  expect(screen.getByText('Processing')).toBeTruthy()
+  expect(screen.getByText('Replied')).toBeTruthy()
+})
+
 it('expands a clamped plain comment on keyboard focus-visible of a hidden link', () => {
   const long = longPlain(
     'c1',

@@ -13,6 +13,7 @@ import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemCommentImages, type BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItemCommentDelivery } from '../../../../../shared/bots/bot-item-comment-delivery'
 import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
 import {
   createBotItemSendingCueHook,
@@ -65,6 +66,7 @@ export function BotItemCommentCard({
   onRetry,
   onDiscard,
   quickReplies,
+  delivery,
   latest = false
 }: {
   bot: Bot
@@ -81,6 +83,8 @@ export function BotItemCommentCard({
   quickReplies?: BotItemQuickReplyActions
   /** The newest bot comment in the Activity: shows in full without clamping. */
   latest?: boolean
+  /** The owner's comment delivery state, when it has a mail to track. */
+  delivery?: BotItemCommentDelivery
 }): React.JSX.Element {
   const t = useTranslate()
   const { event, replyTo } = entry
@@ -296,6 +300,7 @@ export function BotItemCommentCard({
             </button>
           </div>
         ) : null}
+        {delivery ? <BotItemCommentDeliveryNote delivery={delivery} /> : null}
         {notice?.kind === 'sending' ? (
           <SendingNote key={notice.showAt} showAt={notice.showAt} />
         ) : null}
@@ -325,6 +330,27 @@ export function BotItemCommentCard({
         ) : null}
       </div>
     </BotItemActivityCard>
+  )
+}
+
+function BotItemCommentDeliveryNote({
+  delivery
+}: {
+  delivery: BotItemCommentDelivery
+}): React.JSX.Element {
+  const t = useTranslate()
+  const words =
+    delivery.state === 'replied'
+      ? t('bots.items.commentDelivery.replied', 'Replied')
+      : delivery.state === 'handled'
+        ? t('bots.items.commentDelivery.processing', 'Processing')
+        : delivery.state === 'delivered'
+          ? t('bots.items.commentDelivery.delivered', 'Delivered / queued')
+          : t('bots.items.commentDelivery.queued', 'Queued')
+  return (
+    <p role="status" className="mt-1.5 text-xs text-muted-foreground">
+      {words}
+    </p>
   )
 }
 

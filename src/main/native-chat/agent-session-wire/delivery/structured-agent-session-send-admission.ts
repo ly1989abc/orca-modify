@@ -1,4 +1,5 @@
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isOwnerCommentBotItemMail } from '../../../../shared/bots/bot-item-owner'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -201,6 +202,7 @@ export async function admitStructuredAgentSessionSend(
     ))
       ? 'queue'
       : requested
+  const frontOfQueue = isOwnerCommentBotItemMail(params.body.from)
   let refused: { error: unknown } | undefined
   try {
     const commit = await ctx.journal.write(
@@ -223,6 +225,7 @@ export async function admitStructuredAgentSessionSend(
         fromPerson,
         fromAgent: !fromPerson && params.body.from !== undefined,
         deliveryMode,
+        ...(frontOfQueue ? { frontOfQueue: true as const } : {}),
         ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
         ...(switchOwesWork ? { owesWork: true as const } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),

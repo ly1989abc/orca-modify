@@ -414,7 +414,11 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     expect(sent).toBeDefined()
     expect(sent?.from_handle).toBe(BOT_ITEM_MAIL_SENDER)
     expect(sent?.to_handle).toBe(`orca_session_id:${THREAD}`)
-    expect(JSON.parse(sent!.payload!)).toMatchObject({ askedInConversation: THREAD })
+    expect(JSON.parse(sent!.payload!)).toMatchObject({
+      askedInConversation: THREAD,
+      ownerSourced: true,
+      ownerComment: true
+    })
     expect(rig.wakes).toEqual([{ to: `orca_session_id:${THREAD}`, type: 'status' }])
 
     const notes = await rig.readNotes(THREAD)
@@ -460,6 +464,8 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     expect(sent?.subject).toContain('Your owner')
     expect(sent?.body).toContain('Drafted changelog section.')
     expect(sent?.body).toContain('Include the migration callout too.')
+    // A mixed write is not owner-only, so it must not opt into owner-comment steering.
+    expect(JSON.parse(sent!.payload!)).not.toHaveProperty('ownerComment')
     expect(rig.wakes).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
 
     expect(await rig.readNotes(HOME)).toEqual([])

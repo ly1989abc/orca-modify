@@ -7,6 +7,7 @@ import { agentTypeToIconAgent } from '../../../../../shared/agent-status/present
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
+import type { BotItemCommentDelivery } from '../../../../../shared/bots/bot-item-comment-delivery'
 import {
   botItemActivity,
   botItemLiveAskKey,
@@ -153,6 +154,7 @@ export function BotItemActivityList({
   bot,
   item,
   events,
+  commentDelivery,
   pending,
   quickReplies,
   onWindowDrawn
@@ -160,6 +162,8 @@ export function BotItemActivityList({
   bot: Bot
   item: BotItem
   events: readonly BotItemEvent[]
+  /** Each owner comment event's delivery state, by event id. */
+  commentDelivery?: Readonly<Record<string, BotItemCommentDelivery>>
   /** Comments sent from the box the host's read doesn't show yet: last, as they were sent. */
   pending?: BotItemPendingComments
   /** What the waiting question's quick replies do; absent where the item takes no comment (deleted). */
@@ -222,6 +226,7 @@ export function BotItemActivityList({
           onJump={jump}
           liveAskId={liveAskId}
           quickReplies={quickReplies}
+          delivery={commentDelivery?.[entry.event.id]}
           latest={entry.key === latestBotCommentKey}
         />
       )

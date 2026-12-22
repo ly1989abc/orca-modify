@@ -248,6 +248,7 @@ export function applyJournalSqlSendAdmission(
             : {}),
           targetSelection: input.targetSelection,
           deliveryMode: operation.deliveryMode,
+          ...(operation.frontOfQueue ? { frontOfQueue: operation.frontOfQueue } : {}),
           steerIntoTurnItemId: operation.steerIntoTurnItemId,
           unattended: !operation.fromPerson,
           ...(input.origin === 'client' ? { requireAttachments: true as const } : {})

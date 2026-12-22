@@ -52,6 +52,15 @@ export function isOwnerSourcedBotItemMail(from: AgentMessageSource | undefined):
   )
 }
 
+/** True when every entry on an Orca item-mail notice carries the host's owner-comment stamp. */
+export function isOwnerCommentBotItemMail(from: AgentMessageSource | undefined): boolean {
+  return (
+    isOwnerSourcedBotItemMail(from) &&
+    from?.orchestration?.message === 'mail-notice' &&
+    from.orchestration.messages.some((entry) => entry.ownerComment === true)
+  )
+}
+
 /** The single owning bot recorded on an Orca-authored item-mail notice, if known. */
 export function botItemMailOwner(from: AgentMessageSource | undefined): BotItemOwner | null {
   if (!isBotItemMailSource(from) || from?.orchestration?.message !== 'mail-notice') {
@@ -100,6 +109,12 @@ function botItemMailPayload(payload: string | null | undefined, field: string): 
 export function parseBotItemMailOwner(payload: string | null | undefined): BotItemOwner | null {
   const parsed = botItemMailPayload(payload, 'itemOwner')
   return parsed && 'itemOwner' in parsed ? readBotItemOwner(parsed.itemOwner) : null
+}
+
+/** Whether an item-mail JSON payload carries Orca's owner-comment stamp. */
+export function parseBotItemMailOwnerComment(payload: string | null | undefined): boolean {
+  const parsed = botItemMailPayload(payload, 'ownerComment')
+  return parsed !== null && 'ownerComment' in parsed && parsed.ownerComment === true
 }
 
 /** Whether an item-mail JSON payload carries Orca's owner-only stamp. */

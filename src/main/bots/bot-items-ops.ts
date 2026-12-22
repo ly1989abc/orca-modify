@@ -35,6 +35,7 @@ export const BOT_ITEMS_OPS = [
   'markFacts',
   'ownerStatusTargets',
   'viewRows',
+  'ownerCommentDeliveries',
   'showRows',
   'closes',
   'add',

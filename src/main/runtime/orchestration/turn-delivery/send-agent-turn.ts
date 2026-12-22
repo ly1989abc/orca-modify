@@ -10,6 +10,7 @@ import {
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../../shared/orchestration/orchestration-timing-budgets'
+import { isOwnerCommentBotItemMail } from '../../../../shared/bots/bot-item-owner'
 import {
   structuredAgentSessionMessageSendMutation,
   type StructuredAgentSessionTargetSelection
@@ -160,7 +161,10 @@ async function sendStructuredSessionTurn(
     clientOperationId: turn.operationId,
     expectedRuntimeFence: turn.expectedRuntimeFence,
     body: turn.body,
-    delivery: turn.delivery === 'queue' ? 'queue-if-active' : undefined,
+    delivery:
+      turn.delivery === 'queue' && !isOwnerCommentBotItemMail(turn.body.from)
+        ? 'queue-if-active'
+        : undefined,
     ...(turn.targetSelection ? { targetSelection: turn.targetSelection } : {})
   })
   const result = await send.host.send(

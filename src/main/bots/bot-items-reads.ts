@@ -24,6 +24,8 @@ import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-ch
 import { readItemSlackOrigin } from './bot-item-slack-intents'
 
 import { peopleScope, type BotItemListQuery } from './bot-items-list-read'
+import type { BotItemOwnerCommentFact } from './bot-item-comment-delivery'
+import { readOwnerCommentDeliveries } from './bot-item-comment-delivery-read'
 
 export { peopleScope, type BotItemListQuery }
 
@@ -293,6 +295,11 @@ export class BotItemsReads extends BotItemsTables {
       this.canMutateSchema,
       includeLinks
     )
+  }
+
+  /** Owner comments with their own chat's mail event and nearest-later bot reply, oldest first. */
+  ownerCommentDeliveries(uid: string): BotItemOwnerCommentFact[] {
+    return readOwnerCommentDeliveries(this.db, uid)
   }
 
   showRows(

@@ -87,6 +87,98 @@ it('hands a prose-only Needs you back to the agent, as nothing waits on an answe
   expect(view()).toBeNull()
 })
 
+it('reports owner comments with their mail event and first later bot comment as the reply', () => {
+  const { store, uid } = item()
+  const commented = store.ownerComment(uid, 'How is it going?', OWNER, [], NOW)
+  const reply = store.comment(uid, 'On it.', AGENT, [], NOW + 1)
+  expect(store.ownerCommentDeliveries(uid)).toEqual([
+    {
+      eventId: commented.eventId!,
+      mailEventId: commented.eventId!,
+      mail: 'owed',
+      repliedBy: reply.eventId
+    }
+  ])
+  store.markMailSent(
+    store.owedMail(0).mails.flatMap((mail) => mail.changes.map(({ event }) => event.id))
+  )
+  expect(store.ownerCommentDeliveries(uid)[0]?.mail).toBe('sent')
+})
+
+it('maps batched owner comments to the first mailed event for their own chat', () => {
+  const { store, uid } = item()
+  const secondChat = store.add(
+    {
+      ownerBotId: AGENT.botId,
+      chatId: 'chat-2',
+      source: { kind: 'home', title: null },
+      title: 'Second chat item',
+      status: 'working',
+      links: []
+    },
+    AGENT,
+    NOW
+  ).uid
+  const sameChat = store.add(
+    {
+      ownerBotId: AGENT.botId,
+      chatId: AGENT.chatId,
+      source: { kind: 'home', title: null },
+      title: 'Same chat item',
+      status: 'working',
+      links: []
+    },
+    AGENT,
+    NOW
+  ).uid
+  const result = store.ownerStatus(
+    { uids: [uid, secondChat, sameChat], to: 'working', comment: 'Progress?' },
+    OWNER,
+    NOW
+  )
+  const [firstEvent, secondEvent, thirdEvent] = result.items.map((entry) => entry.eventId)
+  const sent = store.owedMail(0).mails
+  const firstMail = sent.find((mail) => mail.chatId === AGENT.chatId)!
+  const secondMail = sent.find((mail) => mail.chatId === 'chat-2')!
+  expect(sent).toHaveLength(2)
+  expect(store.ownerCommentDeliveries(uid)[0]?.mailEventId).toBe(firstMail.id)
+  expect(store.ownerCommentDeliveries(uid)[0]?.mailEventId).toBe(firstEvent)
+  expect(store.ownerCommentDeliveries(secondChat)[0]?.mailEventId).toBe(secondMail.id)
+  expect(store.ownerCommentDeliveries(secondChat)[0]?.mailEventId).toBe(secondEvent)
+  expect(store.ownerCommentDeliveries(sameChat)[0]?.mailEventId).toBe(firstMail.id)
+  expect(thirdEvent).not.toBeNull()
+})
+
+it('pairs each bot comment only with the nearest preceding owner comment', () => {
+  const { store, uid } = item()
+  const first = store.ownerComment(uid, 'First?', OWNER, [], NOW)
+  const firstReply = store.comment(uid, 'First answer.', AGENT, [], NOW + 1)
+  const second = store.ownerComment(uid, 'Second?', OWNER, [], NOW + 2)
+  const secondReply = store.comment(uid, 'Second answer.', AGENT, [], NOW + 3)
+  expect(store.ownerCommentDeliveries(uid)).toEqual([
+    expect.objectContaining({ eventId: first.eventId, repliedBy: firstReply.eventId }),
+    expect.objectContaining({ eventId: second.eventId, repliedBy: secondReply.eventId })
+  ])
+
+  const other = item()
+  const first_ = other.store.ownerComment(other.uid, 'One?', OWNER, [], NOW)
+  const second_ = other.store.ownerComment(other.uid, 'Two?', OWNER, [], NOW)
+  const reply = other.store.comment(other.uid, 'Both.', AGENT, [], NOW + 1)
+  expect(other.store.ownerCommentDeliveries(other.uid)).toEqual([
+    expect.objectContaining({ eventId: first_.eventId, repliedBy: null }),
+    expect.objectContaining({ eventId: second_.eventId, repliedBy: reply.eventId })
+  ])
+})
+
+it('tracks only the owner’s own comments, not teammate comments', () => {
+  const { store, uid } = item()
+  const teammate = { kind: 'owner' as const, person: { accountId: 'acct-a', name: 'Alice' } }
+  store.ownerComment(uid, 'Teammate question', teammate, [], NOW)
+  expect(store.ownerCommentDeliveries(uid)).toEqual([])
+  const owner = store.ownerComment(uid, 'Owner question', OWNER, [], NOW)
+  expect(store.ownerCommentDeliveries(uid).map((fact) => fact.eventId)).toEqual([owner.eventId])
+})
+
 it('hands back an item whose ask a comment with its status already answered', () => {
   const { store, uid, ask, plain } = item()
   const asked = ask([HOSTS])
