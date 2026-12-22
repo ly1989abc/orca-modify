@@ -27,6 +27,9 @@ import {
 import { enforceRemoteServerUpdaterPolicy } from '../../ipc/runtime-environments/connectivity/remote-server-updater-policy-gate'
 import { resolveHostPinnedRemoteTarget } from './updater-pinned-remote-target'
 import { validateRemoteServerReleaseTarget } from './remote-server-release-target'
+import { MAIN_RELEASE_REPO } from '../../../shared/updater/release-channel'
+
+const RELEASES = `https://github.com/${MAIN_RELEASE_REPO}/releases`
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const NOW = Date.UTC(2026, 11, 1)
@@ -319,12 +322,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
           abort: () => {},
           end: () => {
             queueMicrotask(() => {
-              req.emit(
-                'redirect',
-                302,
-                'HEAD',
-                `https://github.com/stablyai/orca/releases/tag/${tag}`
-              )
+              req.emit('redirect', 302, 'HEAD', `${RELEASES}/tag/${tag}`)
             })
           }
         })
@@ -404,7 +402,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
   it('returns unavailable when REST history fails under a floor or unsettled delay instead of not-available', async () => {
     const atomFeed = (tag: string, updatedIso: string) =>
       new Response(
-        `<feed><entry><link href="https://github.com/stablyai/orca/releases/tag/${tag}"/><updated>${updatedIso}</updated></entry></feed>`,
+        `<feed><entry><link href="${RELEASES}/tag/${tag}"/><updated>${updatedIso}</updated></entry></feed>`,
         { status: 200 }
       )
     const stubRest503 = (tag: string, updatedIso: string): void => {
