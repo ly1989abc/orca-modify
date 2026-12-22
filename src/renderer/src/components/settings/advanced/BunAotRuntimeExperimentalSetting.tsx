@@ -29,6 +29,7 @@ export function BunAotRuntimeExperimentalSetting({
   const [dialogOpen, setDialogOpen] = useState(false)
   const [dialogMode, setDialogMode] = useState<'enable' | 'disable'>('enable')
   const [relaunching, setRelaunching] = useState(false)
+  const [downloadRequested, setDownloadRequested] = useState(false)
 
   useEffect(() => {
     if (!runtimeApi) {
@@ -54,6 +55,17 @@ export function BunAotRuntimeExperimentalSetting({
     }
   }, [runtimeApi])
 
+  useEffect(() => {
+    if (
+      downloadRequested &&
+      (status?.state === 'downloading' ||
+        status?.state === 'stalled' ||
+        status?.state === 'verifying')
+    ) {
+      setDialogOpen(true)
+    }
+  }, [downloadRequested, status?.state])
+
   if (!runtimeApi || status?.supported === false) {
     return null
   }
@@ -66,9 +78,11 @@ export function BunAotRuntimeExperimentalSetting({
   const killSwitched = status?.killSwitched === true
   const disabledAfterFailure = status?.disabledAfterFailure === true
   const bundled = status?.bundled === true
+  const unavailable = status?.state === 'unavailable'
   const effectiveEnabled =
     !killSwitched &&
     !disabledAfterFailure &&
+    !unavailable &&
     settings.experimentalBunAotRuntimeOptOut !== true &&
     (settings.experimentalBunAotRuntime === true || status?.enrolledByRollout === true)
   const activeInSession = status?.activeInSession ?? runtimeApi.activeInSession === true
@@ -77,14 +91,28 @@ export function BunAotRuntimeExperimentalSetting({
 
   const startDownload = async (persistOptIn: boolean): Promise<void> => {
     setDialogMode('enable')
-    setDialogOpen(true)
-    const next = await runtimeApi.install()
+    setDownloadRequested(true)
+    const next = await runtimeApi.install().finally(() => {
+      setDownloadRequested(false)
+    })
     setStatus(next)
-    if (persistOptIn && next.state === 'ready' && !next.killSwitched) {
-      await updateSettings({
-        experimentalBunAotRuntime: true,
-        experimentalBunAotRuntimeOptOut: false
-      })
+    if (next.state === 'ready') {
+      setDialogOpen(true)
+      if (persistOptIn && !next.killSwitched) {
+        await updateSettings({
+          experimentalBunAotRuntime: true,
+          experimentalBunAotRuntimeOptOut: false
+        })
+      }
+    } else if (next.state === 'error' || next.state === 'stalled') {
+      setDialogOpen(true)
+    } else if (next.state === 'unavailable') {
+      setDialogOpen(false)
+      if (settings.experimentalBunAotRuntime === true) {
+        await updateSettings({ experimentalBunAotRuntime: false })
+      }
+    } else {
+      setDialogOpen(false)
     }
   }
 
@@ -205,9 +233,23 @@ export function BunAotRuntimeExperimentalSetting({
                       'Automatically paused for this version after a helper startup failure. Toggle on to retry.'
                     )}
               </p>
+            ) : unavailable ? (
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'settings.experimental.bunAotRuntime.unavailable',
+                  'Bun AOT runtime is not available for this release. Using the standard runtime.'
+                )}
+              </p>
             ) : activeInSession ? (
               <p className="text-xs text-status-success">
                 {t('settings.experimental.bunAotRuntime.active', 'Active in this session.')}
+              </p>
+            ) : effectiveEnabled && status?.state !== 'ready' ? (
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'settings.experimental.bunAotRuntime.fallback',
+                  'Using the standard runtime until the Bun AOT runtime is ready.'
+                )}
               </p>
             ) : null}
             {settings.experimentalBunAotRuntimeOptOut !== true &&
@@ -239,8 +281,8 @@ export function BunAotRuntimeExperimentalSetting({
               'settings.experimental.bunAotRuntime.toggleLabel',
               'Toggle Bun AOT runtime'
             )}
-            checked={effectiveEnabled || isBusy}
-            disabled={relaunching || killSwitched}
+            checked={(effectiveEnabled && !unavailable) || isBusy}
+            disabled={relaunching || killSwitched || downloadRequested}
             onCheckedChange={(checked) => void handleToggle(checked)}
           />
         </div>
@@ -289,7 +331,7 @@ export function BunAotRuntimeExperimentalSetting({
       </SearchableSetting>
 
       <BunAotRuntimeDownloadDialog
-        open={dialogOpen}
+        open={dialogOpen && !unavailable}
         mode={dialogMode}
         status={status}
         killSwitched={killSwitched}

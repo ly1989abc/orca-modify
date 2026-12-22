@@ -5,6 +5,7 @@ export type BunAotRuntimeInstallState =
   | 'verifying'
   | 'ready'
   | 'error'
+  | 'unavailable'
   | 'unsupported'
 
 export type BunAotRuntimeStatus = {

@@ -3388,6 +3388,8 @@
         "description": "Download a native runtime for faster startup and lower memory use.",
         "copy": "Download Bun AOT (~88 MB) to start background helpers faster and use less memory. Restart to apply. Turn off to switch back to Electron.",
         "active": "Active in this session.",
+        "unavailable": "Bun AOT runtime is not available for this release. Using the standard runtime.",
+        "fallback": "Using the standard runtime until the Bun AOT runtime is ready.",
         "toggleLabel": "Toggle Bun AOT runtime",
         "restartBanner": "Restart Orca to apply the runtime change.",
         "restarting": "Restarting…",

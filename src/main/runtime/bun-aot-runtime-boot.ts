@@ -10,11 +10,13 @@ import { track } from '../telemetry/client'
 import {
   bunAotDisabledAfterFailureMarkerPath,
   downloadAndVerifyBunAotBinary,
+  isBunAotRuntimeAssetUnavailable,
   resolveAvailableBunAotBinary,
   resolveBunAotTarget,
   sanitizeBunAotTelemetryErrorCode
 } from './bun-aot-runtime-download'
 import { setBunAotHealthEnrollment } from './bun-aot-runtime-health'
+import { createStallTimer } from './bun-aot-runtime-support'
 
 export type BunAotLifecycleAction =
   | 'download_started'
@@ -114,26 +116,6 @@ export async function clearBunAotDisabledAfterFailureMarker(
   })
 }
 
-export function createStallTimer(
-  timeoutMs: number,
-  onStall: () => void
-): { arm: () => void; clear: () => void } {
-  let timer: ReturnType<typeof setTimeout> | null = null
-  const clear = (): void => {
-    if (timer !== null) {
-      clearTimeout(timer)
-      timer = null
-    }
-  }
-  return {
-    arm: () => {
-      clear()
-      timer = setTimeout(onStall, timeoutMs)
-    },
-    clear
-  }
-}
-
 export async function runManagedBunAotDownload(options: {
   url: string
   installPath: string
@@ -143,7 +125,7 @@ export async function runManagedBunAotDownload(options: {
   isCurrent: () => boolean
   getDownloadedBytes: () => number
   onState: (next: {
-    state: 'downloading' | 'stalled' | 'verifying' | 'ready' | 'error'
+    state: 'downloading' | 'stalled' | 'verifying' | 'ready' | 'error' | 'unavailable'
     downloadedBytes?: number
     totalBytes?: number | null
     binaryPath?: string | null
@@ -156,6 +138,14 @@ export async function runManagedBunAotDownload(options: {
   const startedAt = Date.now()
   let lastProgressBroadcastAt = 0
   let stallTracked = false
+  let downloadingPublished = false
+  const publishDownloadingStarted = (): void => {
+    if (downloadingPublished) {
+      return
+    }
+    downloadingPublished = true
+    options.onState({ state: 'downloading', binaryPath: null })
+  }
   const stallTimer = createStallTimer(options.stallTimeoutMs, () => {
     if (!options.isCurrent()) {
       return
@@ -173,7 +163,7 @@ export async function runManagedBunAotDownload(options: {
     })
   })
   trackBunAotLifecycle('download_started')
-  options.onState({ state: 'downloading', binaryPath: null })
+  // Hold the downloading broadcast until the asset responds OK so a missing asset never flashes a download dialog.
   stallTimer.arm()
   try {
     const { downloadedBytes, totalBytes } = await downloadAndVerifyBunAotBinary({
@@ -192,6 +182,7 @@ export async function runManagedBunAotDownload(options: {
           now - lastProgressBroadcastAt >= options.progressIntervalMs
         ) {
           lastProgressBroadcastAt = now
+          publishDownloadingStarted()
           options.onState({
             state: 'downloading',
             downloadedBytes: bytes,
@@ -205,6 +196,7 @@ export async function runManagedBunAotDownload(options: {
           return
         }
         stallTimer.clear()
+        publishDownloadingStarted()
         options.onState({ state: 'verifying', downloadedBytes: bytes, totalBytes: total })
       }
     })
@@ -242,6 +234,17 @@ export async function runManagedBunAotDownload(options: {
       ...elapsed,
       error_code: errorCode
     })
+    if (isBunAotRuntimeAssetUnavailable(error)) {
+      options.onState({
+        state: 'unavailable',
+        downloadedBytes: 0,
+        totalBytes: null,
+        binaryPath: null,
+        error: null,
+        stalledSeconds: 0
+      })
+      return
+    }
     options.onState({ state: 'error', error: message, stalledSeconds: 0 })
   } finally {
     stallTimer.clear()

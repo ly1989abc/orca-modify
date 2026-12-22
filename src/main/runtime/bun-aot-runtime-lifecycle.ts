@@ -1,4 +1,3 @@
-import { access } from 'node:fs/promises'
 import process from 'node:process'
 import { isValidAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { ORCA_DISABLE_BUN_AOT_RUNTIME_ENV } from '../../shared/runtime/desktop-bun-aot-runtime'
@@ -25,18 +24,13 @@ import {
 import { setBunAotFallbackObserver } from './bun-aot-runtime-health'
 import { BUN_AOT_STALL_TIMEOUT_MS, type BunAotRuntimeManager } from './bun-aot-runtime-manager'
 import { findLiveDaemonPinnedBunAotVersions, pruneBunAotRuntimes } from './bun-aot-runtime-prune'
+import { BUN_AOT_RUNTIME_AUTO_DOWNLOAD_ENABLED, pathExists } from './bun-aot-runtime-support'
 
 export { findLiveDaemonPinnedBunAotVersions, pruneBunAotRuntimes }
 
 const BOOT_SELF_HEAL_BASE_DELAY_MS = 15_000
 const BOOT_SELF_HEAL_JITTER_MS = 45_000
 export const FALLBACK_CIRCUIT_BREAKER_THRESHOLD = 2
-
-const pathExists = (path: string): Promise<boolean> =>
-  access(path).then(
-    () => true,
-    () => false
-  )
 
 type PrestageHandler = (nextVersion: string) => Promise<void>
 
@@ -101,6 +95,7 @@ export function createBunAotRuntimeLifecycleController(options: {
 
   const scheduleSelfHealIfNeeded = (): void => {
     if (
+      !BUN_AOT_RUNTIME_AUTO_DOWNLOAD_ENABLED ||
       disposed ||
       circuitBreakerTripped ||
       options.bundled ||
@@ -205,6 +200,9 @@ export function createBunAotRuntimeLifecycleController(options: {
       }
       if (await pathExists(installPath)) {
         await authorizeNextVersionCli()
+        return
+      }
+      if (!BUN_AOT_RUNTIME_AUTO_DOWNLOAD_ENABLED) {
         return
       }
       if (controller.signal.aborted || disposed || !isRolloutEnabled()) {

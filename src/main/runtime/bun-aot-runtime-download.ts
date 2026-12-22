@@ -28,6 +28,16 @@ import {
 
 export { BunAotDownloadError, type BunAotDownloadErrorCode }
 
+export function isBunAotRuntimeAssetUnavailable(error: unknown): boolean {
+  if (!(error instanceof BunAotDownloadError)) {
+    return false
+  }
+  return (
+    (error.code === 'http_error' && error.httpStatus === 404) ||
+    (error.code === 'checksum_missing' && error.httpStatus === 404)
+  )
+}
+
 export function sanitizeBunAotTelemetryErrorCode(error: unknown): string {
   if (error instanceof BunAotDownloadError) {
     if (error.code === 'http_error' && error.httpStatus !== undefined) {

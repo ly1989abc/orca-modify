@@ -5,6 +5,13 @@ export const ORCA_APP_RESOURCES_PATH_ENV = 'ORCA_APP_RESOURCES_PATH'
 export const ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV = 'ORCA_DESKTOP_BUN_AOT_RUNTIME'
 export const ORCA_DISABLE_BUN_AOT_RUNTIME_ENV = 'ORCA_DISABLE_BUN_AOT_RUNTIME'
 
+/**
+ * Yard fork releases are built locally without publishing the optional orca-runtime-* assets.
+ * Keep background auto-download (boot self-heal and updater pre-stage) off; explicit Settings
+ * opt-in still attempts a download and falls back quietly when the asset is absent.
+ */
+export const BUN_AOT_RUNTIME_AUTO_DOWNLOAD_ENABLED = false
+
 const INSTALLED_PATH_SLOT = Symbol.for('orca.runtime.installedBunAotPath')
 
 type InstalledSlot = { [INSTALLED_PATH_SLOT]?: string | null }
