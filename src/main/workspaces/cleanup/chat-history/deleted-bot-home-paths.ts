@@ -104,6 +104,7 @@ export function readDeletedBotHomes(botsRoot?: string | null): DeletedBotHome[] 
       if (typeof entry !== 'object' || entry === null) {
         return []
       }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: persisted entry fields are type-checked on the next line.
       const { folderWorkspaceId, folderPath } = entry as Partial<DeletedBotHome>
       return typeof folderWorkspaceId === 'string' && typeof folderPath === 'string'
         ? [{ folderWorkspaceId, folderPath }]

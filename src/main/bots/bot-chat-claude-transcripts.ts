@@ -239,11 +239,9 @@ export async function mergeMemoryDirectory(
   conflicts: { sourcePath: string; targetPath: string }[]
   failures: { stage: string; path?: string; error: string }[]
 }> {
-  const outcome = {
-    movedFiles: 0,
-    conflicts: [] as { sourcePath: string; targetPath: string }[],
-    failures: [] as { stage: string; path?: string; error: string }[]
-  }
+  const conflicts: { sourcePath: string; targetPath: string }[] = []
+  const failures: { stage: string; path?: string; error: string }[] = []
+  const outcome = { movedFiles: 0, conflicts, failures }
   const walk = async (from: string, to: string): Promise<void> => {
     let entries: Dirent[]
     try {

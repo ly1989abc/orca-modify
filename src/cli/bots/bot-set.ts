@@ -88,13 +88,15 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       if (roleValue === '-' || roleValue === '') {
         // `-` clears the role, so the bot reads as a worker again.
         updates.memoryRole = null
-      } else if ((MEMORY_ROLES as readonly string[]).includes(roleValue)) {
-        updates.memoryRole = roleValue as (typeof MEMORY_ROLES)[number]
       } else {
-        throw new RuntimeClientError(
-          'invalid_argument',
-          '--memory-role takes root, lead, worker or - (clears it).'
-        )
+        const role = MEMORY_ROLES.find((candidate) => candidate === roleValue)
+        if (role === undefined) {
+          throw new RuntimeClientError(
+            'invalid_argument',
+            '--memory-role takes root, lead, worker or - (clears it).'
+          )
+        }
+        updates.memoryRole = role
       }
     }
     if (hostProjectValues.length > 0 || clearHostProjects) {

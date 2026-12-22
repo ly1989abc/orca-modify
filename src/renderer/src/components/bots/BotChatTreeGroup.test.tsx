@@ -7,6 +7,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import { BotChatTreeGroup } from './BotChatTreeGroup'
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
 const BOT = { id: 'bot-1', name: 'Builder' } as unknown as Bot
 const chat = (extra: Partial<BotChatTreeChat>): BotChatTreeChat => ({
   chatId: 'c1',

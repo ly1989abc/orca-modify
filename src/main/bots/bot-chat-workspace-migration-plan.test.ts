@@ -68,6 +68,7 @@ describe('claudeTranscriptSessionIdsFor', () => {
   })
 
   it('reads persisted Claude handle fields when a caller passes stored links', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
     const stored = {
       linkId: 'link-1',
       origin: 'created',

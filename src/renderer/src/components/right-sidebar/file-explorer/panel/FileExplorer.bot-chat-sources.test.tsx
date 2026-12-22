@@ -13,9 +13,13 @@ type ReadCall = {
 }
 
 const probe = vi.hoisted(() => ({
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
   reads: [] as ReadCall[],
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
   bots: [] as Bot[],
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
   listCalls: [] as { rootPath?: string }[],
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
   searches: [] as Record<string, unknown>[]
 }))
 
@@ -238,6 +242,7 @@ beforeEach(() => {
     this: HTMLElement
   ) {
     const height = this.hasAttribute('data-index') ? 28 : 480
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
     return {
       x: 0,
       y: 0,

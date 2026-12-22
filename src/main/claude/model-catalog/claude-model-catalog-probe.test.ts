@@ -121,6 +121,7 @@ it('passes the router gateway in the Claude listing --settings overlay', async (
     })
     const home = agentSessionAccountHome({ accountHomeVariable: 'CLAUDE_CONFIG_DIR' }, root)
     const resolved = await probe.resolve!(home, root, 'snapshot', undefined, root)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
     const identity = resolved.identity as { args: readonly string[] }
     const settingsAt = identity.args.lastIndexOf('--settings')
     expect(settingsAt).toBeGreaterThan(-1)

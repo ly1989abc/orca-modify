@@ -346,6 +346,7 @@ describe('event-loop-delay-probe sleep vs stall diagnostics', () => {
         'host.onBatteryPower': true
       }
     })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
     const attributes = (records[0] as { attributes: Record<string, unknown> }).attributes
     expect(typeof attributes['host.freeMemMB']).toBe('number')
     expect(Number(attributes['host.freeMemMB'])).toBeGreaterThanOrEqual(0)

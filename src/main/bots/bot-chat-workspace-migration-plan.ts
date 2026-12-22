@@ -111,6 +111,7 @@ type LooseProviderHandle = {
 }
 
 function claudeHandleSessionId(link: AgentSessionProviderHandleLink): string | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: persisted handle fields are narrowed by the checks below.
   const handle = link.handle as unknown as LooseProviderHandle
   if (handle.provider !== undefined) {
     return handle.provider === 'claude' && typeof handle.sessionId === 'string'

@@ -116,6 +116,7 @@ describe('new bot chat create intent picks the launch directory', () => {
     }
     const runtime = new CreateIntentProbe(null)
     vi.spyOn(runtime, 'requireStore').mockReturnValue(store as never)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
     vi.spyOn(runtime, 'resolveRuntimeFileTarget').mockResolvedValue({
       worktree: { id: `folder:${HOME_ID}`, path: botHome },
       executionHostId: 'local'

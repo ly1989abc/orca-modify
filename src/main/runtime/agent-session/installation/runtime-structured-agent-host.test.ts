@@ -15,11 +15,13 @@ type CatalogDepsHost = {
 }
 
 function hostReading(settings: { routerGatewayUrl?: string | null }): CatalogDepsHost {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
   const host = Object.create(RuntimeStructuredAgentHost.prototype) as Record<string, unknown>
   host.requireStore = () => ({ getSettings: () => settings })
   host.accounts = { usageRateLimits: () => null }
   host.prepareCodexCatalogProbeHomeFn = undefined
   host.resolveStructuredAgentAccountHome = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
   return host as unknown as CatalogDepsHost
 }
 

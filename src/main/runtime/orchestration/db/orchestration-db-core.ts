@@ -234,6 +234,7 @@ export type OrchestrationDbConnection = Pick<OrchestrationDb, 'db'>
 attachOrchestrationDbMethods(OrchestrationDbCore)
 
 // Prototype installation supplies the methods modeled by this construct type.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attachOrchestrationDbMethods installed the modeled prototype methods.
 export const OrchestrationDb = OrchestrationDbCore as new (
   dbPath: (string & {}) | ':memory:',
   options?: OrchestrationDbOptions

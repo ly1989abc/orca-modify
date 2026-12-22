@@ -16,7 +16,7 @@ export function BotCreatedByLine({
   }
   if ('kind' in by) {
     return (
-      <div className={className} title="owner">
+      <div className={className} title={t('bots.whoCanAsk.owner', 'Owner')}>
         {t('bots.createdBy.ownerLine', 'Created by owner')}
       </div>
     )

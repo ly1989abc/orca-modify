@@ -202,7 +202,7 @@ export function BotProjectBindingGroup({
             <Input
               className="max-w-64"
               value={workspaceDraft}
-              placeholder="D:\\Works\\project"
+              placeholder={t('bots.settingsView.workspacePlaceholder', 'D:\\Works\\project')}
               aria-label={t('bots.settingsView.workspace', '工作区')}
               autoFocus
               onChange={(event) => setWorkspaceDraft(event.currentTarget.value)}

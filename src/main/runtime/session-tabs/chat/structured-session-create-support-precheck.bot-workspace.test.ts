@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import * as appEnvironment from '../../../../shared/app-lifecycle/app-environment'
 import { OrcaRuntimeService } from '../../orca-runtime'
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
 const calls = vi.hoisted(() => [] as { workspacePath: () => Promise<string> }[])
 
 vi.mock('../../agent-session/launch/structured-agent-launch-support', () => ({
@@ -108,6 +109,7 @@ describe('create support precheck uses the bot launch workspace', () => {
       workspaceId: `folder:${HOME_ID}`,
       workspaceKind: 'folder'
     })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
     vi.spyOn(runtime, 'resolveRuntimeFileTarget').mockResolvedValue({
       worktree: { id: `folder:${HOME_ID}`, path: botHome },
       executionHostId: 'local'
@@ -131,6 +133,7 @@ describe('create support precheck uses the bot launch workspace', () => {
       sourceRepoIds: [],
       members: [{ id: 'm1', repoId: 'r1', kind: 'git' as const }]
     }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
     const repos = [{ id: 'r1', path: repoPath, connectionId: null as null }]
     const { workspacePath } = await runSupport({
       bot: { workspace: join(repoPath, 'missing'), projectId: 'p1' },

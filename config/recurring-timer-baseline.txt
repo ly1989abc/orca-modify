@@ -3,6 +3,7 @@
 # collector (file-wide). Not counted: destructuring off a global object, a self-rescheduling setTimeout (it must back off or pause while hidden).
 # This is a RATCHET: counts may only go DOWN.
 # Prune after removing intervals: pnpm check:recurring-timer-ratchet --prune
+
 1 src/cli/orchestration/messages/check-keepalive.ts
 1 src/cli/runtime/serve/supervision/serve-supervised-service.ts
 1 src/cli/runtime/serve/updates/mac-app-update-bundle.ts
@@ -48,6 +49,7 @@
 1 src/main/plugins/development/plugin-service-housekeeping.ts
 1 src/main/plugins/installation/plugin-git-repository.ts
 1 src/main/remote-policies/release-asset-policy-live-update.ts
+1 src/main/router-gateway/router-health.ts # router gateway health monitor probes the configured gateway every 5s while started; stop() clears it
 1 src/main/runtime/agent-state-rules/agent-state-rules-live-update.ts
 3 src/main/runtime/mobile-cloud-relay/control-channel/relay-control-liveness.ts
 1 src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts

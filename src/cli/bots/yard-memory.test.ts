@@ -6,6 +6,7 @@ import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { YARD_MEMORY_HANDLERS } from './yard-memory'
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
 const localClient = { isRemote: false } as unknown as RuntimeClient
 
 describe('yard-memory CLI：执行环境写通道', () => {
@@ -62,6 +63,7 @@ describe('yard-memory CLI：执行环境写通道', () => {
 
   it('add/index 远端（--environment 选了 server）：走 yardMemory.writeFact/writeIndex RPC', async () => {
     const calls: { method: string; params: unknown }[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
     const remoteClient = {
       isRemote: true,
       call: async (method: string, params?: unknown) => {

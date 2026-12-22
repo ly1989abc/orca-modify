@@ -197,7 +197,7 @@ const ACTION_KEY_LIST = [
   'setEditorDraft setEditorFontZoomLevel setEditorViewMode setEnvironmentRemovedSshTargetLabels',
   'setEnvironmentSshConnectionState setEnvironmentSshTargetsMetadata',
   'setEphemeralVmWorkspaceWaking setExplorerDisplayRootForWorktree setExternalMutation',
-  'setFeedbackDraft setFilterRepoIds setFloatingWorkspacePanelOpen setFloatingWorkspacePath',
+  'setFeedbackDraft setFileExplorerSource setFilterRepoIds setFloatingWorkspacePanelOpen setFloatingWorkspacePath',
   'setGeneratedTabTitleFromAgentPrompt setGeneratedTabTitlesFromAgentPrompts',
   'setGitBranchCompareResult setGitStatus setGithubTaskDrawerWorkItem setGroupBy',
   'setHideAutomationGeneratedWorkspaces setHideBotCreatedWorkspaces setHideCliCreatedWorkspaces',

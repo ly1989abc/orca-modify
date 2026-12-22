@@ -239,6 +239,7 @@ it('cancels an in-flight prewarm before a synchronous open and ignores its late 
 
 it('skips prewarm without spawning for in-memory or missing databases', async () => {
   const filename = join(tempDatabase(), 'missing.db')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
   const spawn = vi.fn(async () => new FakeInitWorker() as unknown as OrchestrationDbInitWorker)
   const prewarm = new OrchestrationDbPrewarmClient(spawn)
 

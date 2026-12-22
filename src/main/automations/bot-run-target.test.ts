@@ -45,6 +45,7 @@ describe('resolveBotAutomationRunTarget workspace cwd', () => {
     const botHome = await makeDir('orca-bot-home-')
     const workspace = await makeDir('orca-bot-workspace-')
     const targetResult = resolveBotAutomationRunTarget(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
       storeFor({ folderPath: botHome, bot: { workspace } }) as never,
       target
     )
@@ -62,6 +63,7 @@ describe('resolveBotAutomationRunTarget workspace cwd', () => {
     const repos = [{ id: 'r1', path: repoPath, connectionId: null }]
     for (const workspace of [undefined, join(botHome, 'missing')]) {
       const result = resolveBotAutomationRunTarget(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
         storeFor({
           folderPath: botHome,
           bot: { workspace, projectId: 'p1' },
@@ -80,6 +82,7 @@ describe('resolveBotAutomationRunTarget workspace cwd', () => {
     await mkdir(botHome, { recursive: true })
     await writeFile(join(botHome, 'bot.json'), '{}')
     const result = resolveBotAutomationRunTarget(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
       storeFor({
         folderPath: botHome,
         bot: { workspace: missingWorkspace, projectId: 'p-missing' }

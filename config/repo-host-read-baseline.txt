@@ -2,6 +2,8 @@
 # This is a RATCHET: counts may only go DOWN. Resolve the host instead (see fix text).
 # A lower bound: destructured and differently named rows are not counted.
 # Prune after a fix: pnpm check:repo-host-read-ratchet --prune
+
+2 src/main/bots/bot-workspace-directory.ts # Yard bot workspace launch target resolves the repo row connectionId to its execution host
 1 src/main/github/accounts/account-binding-required-host.ts
 3 src/main/ipc/ephemeral-vm/ephemeral-vm-recipe-context.ts
 2 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts

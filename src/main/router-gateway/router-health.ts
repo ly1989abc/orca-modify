@@ -85,6 +85,7 @@ export function routerBaseUrl(args: {
  */
 export async function readDirectAnthropicBaseUrl(homeDir: string): Promise<string> {
   try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: parsed settings env is read only after typeof checks below.
     const raw = JSON.parse(
       withoutByteOrderMark(await readFile(join(homeDir, '.claude', 'settings.json'), 'utf8'))
     ) as { env?: Record<string, unknown> }

@@ -128,7 +128,9 @@ describe('resolveBotProjectRuntimeEnv', () => {
 describe('resolveBotSessionEnv：模型路由台', () => {
   const bot = () => ({
     id: 'bot-1',
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
     projectSecretGrants: [] as string[],
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
     skillProjects: [] as string[]
   })
 
@@ -167,7 +169,9 @@ describe('resolveBotSessionEnv：共享记忆角色', () => {
     hostProjects?: string[]
   }) => ({
     id: 'bot-1',
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
     projectSecretGrants: [] as string[],
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
     skillProjects: [] as string[],
     ...(overrides.memoryRole ? { memoryRole: overrides.memoryRole } : {}),
     ...(overrides.hostProjects ? { hostProjects: overrides.hostProjects } : {})
@@ -176,9 +180,11 @@ describe('resolveBotSessionEnv：共享记忆角色', () => {
   const roleStore = (repoPath: string, remoteRepoPath?: string): ProjectRuntimeContextStore => ({
     getRepo: (repoId) =>
       repoId === 'repo-api'
-        ? ({ id: 'repo-api', path: repoPath, connectionId: null } as unknown as Repo)
+        ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
+          ({ id: 'repo-api', path: repoPath, connectionId: null } as unknown as Repo)
         : repoId === 'repo-docs' && remoteRepoPath
-          ? ({
+          ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
+            ({
               id: 'repo-docs',
               path: remoteRepoPath,
               connectionId: 'conn-a'

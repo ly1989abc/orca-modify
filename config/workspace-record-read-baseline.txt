@@ -4,11 +4,13 @@
 # `P5b-2 must clear` rows read store state through a loosely typed or optional field: once the
 # fields leave the store they read undefined and silently fall back, so P5b-2 must move them.
 # Prune after a fix: pnpm check:workspace-record-read-ratchet --prune
+
 3 src/renderer/src/attention/notification-subject-owner.ts # P5b-2 must clear: loosely typed state param
 4 src/renderer/src/components/dashboard/popout-bridge/useDashboardPopoutBridge.ts # P5b-2 must clear: change detection on optional fields never fires when absent
 3 src/renderer/src/components/dashboard/snapshot/dashboard-card-terminal-input.ts # P5b-2 must clear: optional state fields default to empty
 1 src/renderer/src/components/dashboard/snapshot/dashboard-snapshot-workspaces.ts # P5b-2 must clear: optional state field defaults to empty
 1 src/renderer/src/components/editor/markdown/documents/markdown-document-worktree-path-selector.ts # P5b-2 must clear: optional state field
+3 src/renderer/src/components/right-sidebar/file-explorer/source/use-file-explorer-source.ts # bot chat Explorer resolves its launch directory against the workspace catalog snapshot
 1 src/renderer/src/components/sidebar/worktree-list/drag/worktree-manual-order-catalog.ts # reads a passed-in copy
 1 src/renderer/src/components/sidebar/worktree-list/listing/imported-worktrees-card-candidates.ts # reads a passed-in copy
 1 src/renderer/src/components/sidebar/worktree-list/listing/new-external-worktrees-inbox-candidates.ts # reads a passed-in copy
@@ -27,6 +29,8 @@
 1 src/renderer/src/lib/browser/navigation/http-link-localhost-route.ts # P5b-2 must clear: optional state field defaults to empty; extracted from http-link-routing.ts
 1 src/renderer/src/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding.ts # P5b-2 must clear: treats an undefined field as a narrow adapter
 1 src/renderer/src/lib/workspace/activation/worktree-activation-pty-inventory.ts # P5b-2 must clear: loosely typed state param
+3 src/renderer/src/lib/workspace/catalog/known-worktree-by-path.ts # bot chat Explorer resolves its pinned launch directory against the workspace catalog snapshot
+3 src/renderer/src/lib/workspace/explorer/file-explorer-source.ts # bot chat Explorer maps the pinned launch directory to its workspace through the catalog snapshot
 1 src/renderer/src/lib/workspace/ownership/connection-owner-resolution.ts # P5b-2 must clear: optional-chain compare of a previous slice
 2 src/renderer/src/lib/workspace/ownership/direct-ssh-target-scope.ts # P5b-2 must clear: optional input fields default to empty
 3 src/renderer/src/lib/workspace/ownership/duplicate-paired-servers.ts # P5b-2 must clear: optional state fields default to empty

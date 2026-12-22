@@ -95,7 +95,8 @@ export async function resolveBotSessionEnv(
   }
   const resolved = bot.projectId
     ? await resolveBotProjectRuntimeEnv({ bot, store, isOwnerTurn: false })
-    : { env: {} as Record<string, string> }
+    : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: empty env literal is a plain string map.
+      { env: {} as Record<string, string> }
   // Shared-memory role: hooks use it to keep each project's index single-writer.
   return {
     ...resolved.env,

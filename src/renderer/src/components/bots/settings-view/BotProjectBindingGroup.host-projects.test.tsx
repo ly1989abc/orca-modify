@@ -7,6 +7,7 @@ import type { Project } from '../../../../../shared/project/project-types'
 import { useAppStore } from '@/store'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
 const projects = [
   {
     id: 'p-alpha',
@@ -36,6 +37,7 @@ type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the group reads only memoryRole, hostProjects, projectId, workspace and their grants.
 function botWith(memoryRole: Bot['memoryRole'], hostProjects?: string[]): Bot {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
   return { id: 'b1', hostId: 'local', name: 'Ada', memoryRole, hostProjects } as Bot
 }
 

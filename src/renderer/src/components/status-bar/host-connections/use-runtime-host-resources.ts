@@ -29,6 +29,7 @@ export function useRuntimeHostResources(
   const [state, setState] = useState<State>({ key: null, result: null })
   const pollRef = useRef<(manual: boolean) => void>(() => {})
 
+  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- cleanup clears the polling interval and resets state.
   useEffect(() => {
     if (sessionKey === null) {
       return

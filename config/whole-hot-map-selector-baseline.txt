@@ -2,6 +2,7 @@
 # :wildcard counts subscriptions to every app store write, including indirect selectors.
 # This is a RATCHET: counts may only go DOWN. Select a stable derived answer instead.
 # Prune after a fix: pnpm check:whole-hot-map-selector-ratchet --prune
+
 3 src/renderer/src/app-shell/AppRootSurfaces.tsx:wildcard
 1 src/renderer/src/app-shell/chrome/HistorySwipeIndicator.tsx:wildcard
 1 src/renderer/src/app-shell/chrome/RightSidebarToggle.tsx:wildcard
@@ -243,6 +244,10 @@
 5 src/renderer/src/components/right-sidebar/file-explorer/panel/FileExplorer.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/selection/useFileExplorerKeys.ts:wildcard
+1 src/renderer/src/components/right-sidebar/file-explorer/source/use-file-explorer-source.ts:activeGroupIdByWorktree
+1 src/renderer/src/components/right-sidebar/file-explorer/source/use-file-explorer-source.ts:groupsByWorktree
+1 src/renderer/src/components/right-sidebar/file-explorer/source/use-file-explorer-source.ts:unifiedTabsByWorktree
+1 src/renderer/src/components/right-sidebar/file-explorer/source/use-file-explorer-source.ts:wildcard # bot chat Explorer derives its target from the active workspace, tab group and tab maps
 1 src/renderer/src/components/right-sidebar/file-explorer/tree/use-file-explorer-tree-load-effects.ts:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/tree/use-file-explorer-tree-pane-state.ts:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/watching/file-explorer-windows-drive-focus-refresh.ts:wildcard

@@ -76,6 +76,7 @@ const workspaceChat = (
   ...(launchDirectory ? { launchDirectory } : {})
 })
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
 const bot = { folderWorkspaceId: HOME_ID } as Bot
 const runtime = {
   listFolderWorkspaces: () => [{ id: HOME_ID, folderPath: HOME }],

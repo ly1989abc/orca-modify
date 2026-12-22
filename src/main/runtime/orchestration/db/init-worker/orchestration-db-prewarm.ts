@@ -178,6 +178,7 @@ export class OrchestrationDbPrewarmClient {
     let timer: ReturnType<typeof setTimeout> | undefined
     const onMessage = (message: unknown): void => {
       const reply =
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker message fields are validated just below.
         typeof message === 'object' && message !== null ? (message as InitWorkerMessage) : {}
       if (
         reply.status === 'initialized' &&

@@ -499,6 +499,7 @@ describe('codex-model-catalog-probe bounds and bundled fallback', () => {
     expect(success.models.map((model) => model.id)).toEqual(['gpt-6-astra'])
     expect(invocations).toHaveLength(1)
     expect(invocations[0]?.timeoutMs).toBeTypeOf('number')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
     expect(invocations[0]?.timeoutMs as number).toBeLessThanOrEqual(
       AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS
     )

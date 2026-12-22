@@ -10,6 +10,7 @@ import {
 import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 function folderRecord(launchDirectory?: string): AgentSessionRecord {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
   return {
     sessionId: 'chat-1',
     location: {

@@ -41,7 +41,7 @@ export function RouterGatewayUrlSetting({
       )}
       control={
         <Input
-          className="w-64 text-xs"
+          className="w-64"
           value={draft ?? saved}
           placeholder={DEFAULT_ROUTER_GATEWAY_URL}
           aria-label={t('settings.agents.routerGatewayUrl', '模型路由地址')}

@@ -9,6 +9,7 @@ const PROJECT_PATH = 'D:\\Works\\proj'
 const PROJECT_WORKTREE_ID = `repo-proj::${PROJECT_PATH}`
 
 function composerState(launchDirectory: string | null): AppState {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
   return {
     unifiedTabsByWorktree: {
       [HOME_WORKTREE_ID]: [

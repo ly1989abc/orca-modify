@@ -7,6 +7,7 @@ import type { Repo } from '../../shared/repository/repo-types'
 import { appendBotProjectInstructions, appendProjectMemoryInstructions } from './bot-project-memory'
 import { projectMemoryFolder } from './bot-project-memory-io'
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
 const remoteReads = vi.hoisted(() => ({ keys: [] as string[], hosts: [] as string[] }))
 
 vi.mock('./bot-project-memory-remote', () => ({

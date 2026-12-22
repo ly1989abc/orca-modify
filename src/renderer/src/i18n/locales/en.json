@@ -3552,12 +3552,12 @@
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
-    "openOrca": "Open Orca",
+    "openOrca": "Open Yard",
     "quit": "Quit",
     "minimizeNotice": {
       "body": "Orca is still running in the system tray"
     },
-    "activityWaiting": "Orca - activity waiting",
+    "activityWaiting": "Yard - activity waiting",
     "activityWaitingSuffix": "activity waiting"
   },
   "worktreeJumpPalette": {
@@ -34042,6 +34042,7 @@
       "noHostProjects": "还没有项目；先在左侧添加一个项目再回来勾选",
       "workspace": "工作区",
       "workspaceDetail": "留空跟随绑定项目的主仓库；未绑定项目的 bot 留空时在自己的主目录运行",
+      "workspacePlaceholder": "D:\\Works\\project",
       "changeWorkspace": "变更工作区"
     },
     "items": {

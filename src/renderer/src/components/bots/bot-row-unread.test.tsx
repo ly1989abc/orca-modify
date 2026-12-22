@@ -10,6 +10,7 @@ import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { BotRow } from './BotRow'
 import { BotGroupRow } from './BotGroupRow'
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
 const hostDown = vi.hoisted(() => ({ value: null as 'away' | 'connecting' | null }))
 vi.mock('@/lib/bot-host-views', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()

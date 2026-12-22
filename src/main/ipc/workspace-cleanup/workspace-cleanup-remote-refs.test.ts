@@ -9,7 +9,9 @@ import type * as GitExecFile from '../../git/command-runner/git-exec-file'
 type GitResponse = { stdout: string; stderr: string }
 
 const gitCalls = vi.hoisted(() => ({
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
   calls: [] as { args: string[]; signal?: AbortSignal }[],
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
   handler: null as
     | null
     | ((

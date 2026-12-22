@@ -13,7 +13,8 @@ type SettingsObject = Record<string, unknown>
 
 function asSettingsObject(value: unknown): SettingsObject | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as SettingsObject)
+    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: value is verified as a non-null non-array object just above.
+      (value as SettingsObject)
     : null
 }
 
@@ -127,6 +128,7 @@ export async function withClaudeRouterSettings(
       env: Object.assign({}, asSettingsObject(settings.env), { [ROUTER_BASE_URL_ENV]: target })
     }
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: merged settings retain the validated Settings shape.
   return { ...options, settings: settings as Settings }
 }
 
