@@ -24,10 +24,8 @@ import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-ch
 import { readItemSlackOrigin } from './bot-item-slack-intents'
 
 import { peopleScope, type BotItemListQuery } from './bot-items-list-read'
-import {
-  readOwnerCommentDeliveries,
-  type BotItemOwnerCommentFact
-} from './bot-item-comment-delivery'
+import type { BotItemOwnerCommentFact } from './bot-item-comment-delivery'
+import { readOwnerCommentDeliveries } from './bot-item-comment-delivery-read'
 
 export { peopleScope, type BotItemListQuery }
 

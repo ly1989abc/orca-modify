@@ -34337,6 +34337,12 @@
         "label": "Search items",
         "placeholder": "Search items…",
         "noMatches": "No items match “{{query}}”."
+      },
+      "commentDelivery": {
+        "queued": "Queued",
+        "delivered": "Delivered / queued",
+        "processing": "Processing",
+        "replied": "Replied"
       }
     },
     "search": {

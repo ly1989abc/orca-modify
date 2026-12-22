@@ -1,4 +1,5 @@
 import type Database from '../../sqlite/sync-database'
+import { optionalInteger, optionalText, text } from '../../bots/bot-items-rows'
 
 export type QueueInsertPlan = {
   position: number
@@ -23,13 +24,20 @@ export function queueInsertPlan(
       .get(target.sessionId, target.epoch)
     return { position: Math.max(0, Number(last?.position ?? 0)) + 1, placements: [] }
   }
-  const rows = db
+  const rows: QueueRow[] = db
     .prepare(
       `SELECT message_id, position, json_extract(payload_json, '$.priority') AS priority
          FROM journal_queue_cards
          WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')`
     )
-    .all(target.sessionId, target.epoch) as QueueRow[]
+    .all(target.sessionId, target.epoch)
+    .flatMap((row) => {
+      const messageId = text(row, 'message_id')
+      const position = optionalInteger(row, 'position')
+      return messageId && position !== null
+        ? [{ message_id: messageId, position, priority: optionalText(row, 'priority') }]
+        : []
+    })
   const owner = rows.filter((row) => row.priority === 'owner-comment')
   const ordinary = rows.filter((row) => row.priority !== 'owner-comment')
   const ownerMax = owner.length ? Math.max(...owner.map((row) => Number(row.position))) : undefined
