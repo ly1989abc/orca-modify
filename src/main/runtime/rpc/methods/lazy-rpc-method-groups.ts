@@ -35,6 +35,7 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   }),
   group(['updater.'], async () => (await import('./updater/updater')).UPDATER_METHODS),
   group(['aiVault.'], async () => (await import('./history/ai-vault')).AI_VAULT_METHODS),
+  group(['yardMemory.'], async () => (await import('./yard-memory')).YARD_MEMORY_METHODS),
   group(['preflight.'], async () => (await import('./preflight/preflight')).PREFLIGHT_METHODS),
   group(
     ['workspacePorts.'],
@@ -270,6 +271,7 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   ),
   group(
     ['ui.', 'settings.'],
-    async () => (await import('./client-state/client-ui')).CLIENT_UI_METHODS
+    async () => (await import('./client-state/client-ui')).CLIENT_UI_METHODS,
+    { exactNames: ['routerGateway.status'] }
   )
 ]
