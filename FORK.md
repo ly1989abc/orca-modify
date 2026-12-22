@@ -69,6 +69,7 @@ pnpm run build:win                            # typecheck + 打包 + electron-bu
   - 开发通道（`ORCA_WIN_HOURLY`/`ORCA_WIN_ADHOC`）仍保持未签名：省略 publisherName，且 `verifyUpdateCodeSignature:false` 仅用于 dev 构建（`verify-dev-channel-packaging.mjs` 会检查），与 release 分支无关。
 - **Linux**：`linux.maintainer` 默认 `ly1989abc`，可用 `ORCA_LINUX_MAINTAINER` 覆盖（同时影响 deb/rpm 的 Maintainer/Vendor），`url` 取 `homepage`。`config/dev-app-update.yml` 同步改为 `ly1989abc/orca-modify` + `yard-updater`（仅开发用）。
 - **上游 v1.4.316 发行元数据核对**：上游新增 `extraMetadata.orcaSigningProvider`（Windows 签名流水线内部标记，取自 `ORCA_WINDOWS_SIGNING_PROVIDER`，未设时为 `unsigned`，不写入 Publisher/URLs/Comments）与 `config/bundled-bun-aot-runtime.cjs` 内置 Bun AOT 打包（仅设 `ORCA_BUNDLED_BUN_AOT_RUNTIME` 时启用）。两处均保持上游语义：本 fork 未配置时走未签名路径与无资产回退。
+- **上游 bridge-ref 测试适配**：`config/scripts/release/publication/freeze-windows-legacy-manifests.test.mjs` 对 `assertBridgeClientRef(process.cwd())` 的自检改用 bridge-like fixture（含上游 Azure publisher CN 与 stable 通道），因为本 fork 按设计从 `electron-builder.config.cjs` 移除了上游 SignPath/Azure publisher 名。
 - **旧 appId 卸载键清理**：旧 fork appId `com.ly1989.yard`（最后发布为 1.4.214）对应 NSIS uninstall GUID `3bf245d3-d3ae-5715-90e6-833cf931d2a1`。`orca-legacy-uninstall-cleanup.nsh` 在 `customInstall` 中仅当该键 `DisplayName == Yard` 且 `UninstallString` 以 `"$INSTDIR\` 开头时删除（all-users 安装同时清 HKCU）；`com.stablyai.orca`（官方 Orca）与其它目录安装不动。本机已手工清理；手动复查/清理：
   ```powershell
   reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\3bf245d3-d3ae-5715-90e6-833cf931d2a1"
