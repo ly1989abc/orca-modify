@@ -94,6 +94,7 @@ function createRepoWithRemoteRefs(): { repoPath: string; first: string; second: 
 }
 
 describe('readWorkspaceCleanupRemoteRefs', () => {
+  // Real git ref scans and temporary checkout cleanup can exceed Vitest's default timeout on Windows CI.
   it('lists remote refs once per freshness window and parses a real repository', async () => {
     const { repoPath, first, second } = createRepoWithRemoteRefs()
     const raw = execFileSync(

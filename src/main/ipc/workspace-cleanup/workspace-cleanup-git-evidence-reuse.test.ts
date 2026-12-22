@@ -41,6 +41,7 @@ afterEach(async () => {
   _resetWorkspaceCleanupRemoteRefsCache()
   vi.useRealTimers()
   // Let an aborted Git child finish terminating before removing its checkout on Windows.
+  // ast-grep-ignore: test-no-real-time-wait -- Windows needs a brief yield for the aborted Git child to release the checkout.
   await new Promise((resolve) => setTimeout(resolve, 150))
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 })

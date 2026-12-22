@@ -507,6 +507,7 @@ describe('codex-model-catalog-probe bounds and bundled fallback', () => {
     expect(requestTimeouts['model/list']).toBeTypeOf('number')
   })
 
+  // Spawning the alternate probe plus the temporary home setup can exceed Vitest's default timeout on CI.
   it('serves bundled models from an isolated home when the authenticated session stalls', async () => {
     const home = await createTempCodexHome()
     await writeFile(join(home, 'config.toml'), 'model = "gpt-6-astra"\n')
@@ -550,9 +551,11 @@ describe('codex-model-catalog-probe bounds and bundled fallback', () => {
       }
     })
 
+    // ast-grep-ignore: test-no-wall-clock -- the test proves the stalled session falls back within the real time budget
     const started = Date.now()
     const result = await probe({ variable: 'CODEX_HOME', path: home }, { cwd: home })
 
+    // ast-grep-ignore: test-no-wall-clock -- the test asserts the measured fallback wall-clock duration
     expect(Date.now() - started).toBeLessThan(1_000)
     expect(result.models.map((model) => model.id)).toEqual(['gpt-bundled', 'gpt-6-astra'])
     expect(result.offlineFallback).toBe(true)
