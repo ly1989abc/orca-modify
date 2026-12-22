@@ -132,7 +132,8 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
           resolveEnvironment: deps.shellEnvironment,
           resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings),
           resolveAgentLaunchEnv: () => deps.claudeLaunchEnv(settings),
-          resolveRouterEnv: () => routerSessionEnv(settings.routerGatewayUrl),
+          resolveRouterEnv: () =>
+            routerSessionEnv(settings.routerGatewayUrl, settings.routerGatewayEnabled),
           ...(deps.processEnvironment ? { processEnvironment: deps.processEnvironment } : {})
         })
         const env = await environment.resolveAgentEnvironment('claude')

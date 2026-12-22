@@ -6,6 +6,8 @@ export const DEFAULT_ROUTER_GATEWAY_URL = 'http://127.0.0.1:19974'
 export type RouterGatewayGlobalSettings = {
   /** Router gateway new Claude sessions point at while up, direct upstream while down; ''/null opts out. */
   routerGatewayUrl?: string | null
+  /** Explicit model-router switch; false opts out like an empty URL. Absent reads as true. */
+  routerGatewayEnabled?: boolean
 }
 
 /** The router-gateway state the UI shows; shared so the renderer can type the RPC answer. */

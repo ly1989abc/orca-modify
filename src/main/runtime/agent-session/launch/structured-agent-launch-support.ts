@@ -46,6 +46,7 @@ export type LaunchEnvironmentSettings = Pick<
   | 'httpProxyUrl'
   | 'httpProxyBypassRules'
   | 'routerGatewayUrl'
+  | 'routerGatewayEnabled'
 > &
   Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'antigravityChatAuth'>> &
   AgentLaunchProfileSettings
@@ -160,7 +161,7 @@ export async function resolveHostStructuredAgentLaunchEnvironment(
     ? structuredAgentBaseEnvironment({
         shellEnv: await hostShellEnvironment(true),
         policy: nativeChatShellEnvironmentPolicy(settings),
-        routerEnv: await routerSessionEnv(settings.routerGatewayUrl)
+        routerEnv: await routerSessionEnv(settings.routerGatewayUrl, settings.routerGatewayEnabled)
       })
     : await resolveHostAgentBaseEnvironment(settings)
   const overlaid = overlayEnvironmentVariables(
@@ -193,7 +194,10 @@ export async function structuredAgentHostLaunchSources(
     processEnvironment: { ...process.env },
     resolveShellEnvironmentPolicy: () => policy,
     resolveAgentLaunchEnv: () => overlay,
-    resolveRouterEnv: () => routerSessionEnv(runtime.requireStore().getSettings().routerGatewayUrl)
+    resolveRouterEnv: () => {
+      const settings = runtime.requireStore().getSettings()
+      return routerSessionEnv(settings.routerGatewayUrl, settings.routerGatewayEnabled)
+    }
   })
   const release = environment.bindCatalogSources([agent])
   signal.addEventListener('abort', release, { once: true })

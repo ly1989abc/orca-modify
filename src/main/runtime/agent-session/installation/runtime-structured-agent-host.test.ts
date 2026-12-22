@@ -14,7 +14,10 @@ type CatalogDepsHost = {
   structuredAgentCatalogDependencies(): StructuredAgentModelCatalogDeps
 }
 
-function hostReading(settings: { routerGatewayUrl?: string | null }): CatalogDepsHost {
+function hostReading(settings: {
+  routerGatewayUrl?: string | null
+  routerGatewayEnabled?: boolean
+}): CatalogDepsHost {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
   const host = Object.create(RuntimeStructuredAgentHost.prototype) as Record<string, unknown>
   host.requireStore = () => ({ getSettings: () => settings })
@@ -27,8 +30,9 @@ function hostReading(settings: { routerGatewayUrl?: string | null }): CatalogDep
 
 describe('RuntimeStructuredAgentHost.structuredAgentCatalogDependencies', () => {
   it('resolves the router gateway env from current settings for structured sessions', async () => {
-    const settings: { routerGatewayUrl?: string | null } = {
-      routerGatewayUrl: 'http://127.0.0.1:19974'
+    const settings: { routerGatewayUrl?: string | null; routerGatewayEnabled?: boolean } = {
+      routerGatewayUrl: 'http://127.0.0.1:19974',
+      routerGatewayEnabled: true
     }
     const deps = hostReading(settings).structuredAgentCatalogDependencies()
 
@@ -41,6 +45,6 @@ describe('RuntimeStructuredAgentHost.structuredAgentCatalogDependencies', () => 
     await expect(deps.resolveRouterEnv?.()).resolves.toEqual({
       ANTHROPIC_BASE_URL: 'http://127.0.0.1:20000'
     })
-    expect(routerSessionEnv).toHaveBeenLastCalledWith('http://127.0.0.1:20000')
+    expect(routerSessionEnv).toHaveBeenLastCalledWith('http://127.0.0.1:20000', true)
   })
 })

@@ -421,7 +421,10 @@ describe('usageLimitAccountSources router gateway env', () => {
         usageReading: () => null,
         requestUsageReading: () => true
       }),
-      settings: () => ({ routerGatewayUrl: 'http://127.0.0.1:19974' }),
+      settings: () => ({
+        routerGatewayUrl: 'http://127.0.0.1:19974',
+        routerGatewayEnabled: true
+      }),
       shellEnvironment: async () => ({}),
       shellEnvironmentRevision: () => 1,
       claudeLaunchEnv: () => ({}),
@@ -433,7 +436,7 @@ describe('usageLimitAccountSources router gateway env', () => {
       path: join(tmpdir(), 'router-gateway-usage-home')
     })
 
-    expect(routerSessionEnv).toHaveBeenCalledWith('http://127.0.0.1:19974')
+    expect(routerSessionEnv).toHaveBeenCalledWith('http://127.0.0.1:19974', true)
     expect(usage?.scope).toContain('non-subscription')
   })
 })

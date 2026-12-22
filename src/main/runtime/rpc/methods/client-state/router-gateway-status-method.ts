@@ -7,7 +7,9 @@ export const ROUTER_GATEWAY_STATUS_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: null,
-    handler: async (_params, { runtime }) =>
-      routerGatewayStatus(runtime.getClientSettings().routerGatewayUrl)
+    handler: async (_params, { runtime }) => {
+      const settings = runtime.getClientSettings()
+      return routerGatewayStatus(settings.routerGatewayUrl, settings.routerGatewayEnabled)
+    }
   })
 ]

@@ -133,6 +133,7 @@ export class RuntimeClientSettingsController {
       ),
       // The router gateway new sessions route through; undefined reads as the default, null opts out.
       routerGatewayUrl: settings.routerGatewayUrl,
+      routerGatewayEnabled: settings.routerGatewayEnabled !== false,
       ...(this.sharingServices?.artifacts() === false
         ? {}
         : {
