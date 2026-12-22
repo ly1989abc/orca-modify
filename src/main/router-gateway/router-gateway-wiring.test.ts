@@ -20,6 +20,26 @@ type HarnessOptions = {
   directUrl?: string
 }
 
+type DeferredProbeCall = {
+  url: string
+  timeoutMs: number
+  resolve: (online: boolean) => void
+}
+
+function createDeferredProbe(): {
+  calls: DeferredProbeCall[]
+  probe: (url: string, timeoutMs: number) => Promise<boolean>
+} {
+  const calls: DeferredProbeCall[] = []
+  return {
+    calls,
+    probe: (url, timeoutMs) =>
+      new Promise<boolean>((resolve) => {
+        calls.push({ url, timeoutMs, resolve })
+      })
+  }
+}
+
 function createHarness(options: HarnessOptions = {}) {
   let clock = 0
   let online = options.online ?? (() => true)
@@ -193,6 +213,40 @@ describe('routerSessionEnv：启动期健康判定', () => {
     await expect(offline.wiring.routerSessionEnv(undefined)).resolves.toEqual({
       ANTHROPIC_BASE_URL: 'http://127.0.0.1:15721'
     })
+  })
+
+  it('并发不同 URL 请求各自按自己的探活结果判定', async () => {
+    vi.useFakeTimers()
+    try {
+      const deferred = createDeferredProbe()
+      const wiring = createRouterGatewayWiring({
+        probe: deferred.probe,
+        now: () => 1_000,
+        intervalMs: 5_000,
+        freshProbeTimeoutMs: ROUTER_FRESH_PROBE_TIMEOUT_MS,
+        readDirectUrl: async () => 'http://127.0.0.1:15721'
+      })
+      cleanups.push(() => wiring.stopRouterGatewayHealthPolling())
+
+      const first = wiring.routerSessionEnv('http://127.0.0.1:19974')
+      const second = wiring.routerSessionEnv('http://127.0.0.1:15572')
+      expect(deferred.calls.map((call) => call.url)).toEqual([
+        'http://127.0.0.1:19974',
+        'http://127.0.0.1:19974',
+        'http://127.0.0.1:15572'
+      ])
+
+      deferred.calls[2].resolve(true)
+      await vi.advanceTimersByTimeAsync(0)
+      deferred.calls[0].resolve(false)
+      deferred.calls[1].resolve(true)
+      await vi.advanceTimersByTimeAsync(0)
+
+      await expect(first).resolves.toEqual({ ANTHROPIC_BASE_URL: 'http://127.0.0.1:19974' })
+      await expect(second).resolves.toEqual({ ANTHROPIC_BASE_URL: 'http://127.0.0.1:15572' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

@@ -10,6 +10,7 @@ import {
   isRouterHealthSnapshotFresh,
   ROUTER_FRESH_PROBE_TIMEOUT_MS,
   ROUTER_HEALTH_INTERVAL_MS,
+  routerBaseUrl,
   type DirectAnthropicBaseUrlReader,
   type RouterHealthMonitor,
   type RouterHealthSnapshot
@@ -52,6 +53,7 @@ export function createRouterGatewayWiring(deps: RouterGatewayWiringDeps = {}): R
     })
 
   let monitor: RouterHealthMonitor | null = null
+  // Shared monitor state drives periodic ticks; concurrent readers probe their own URL below.
   let latestGatewayUrl: string | null | undefined
   let latestGatewayEnabled: boolean | undefined
 
@@ -88,11 +90,16 @@ export function createRouterGatewayWiring(deps: RouterGatewayWiringDeps = {}): R
         maxAgeMs: intervalMs * 2
       })
     ) {
-      snapshot = await healthMonitor.refresh(freshProbeTimeoutMs)
+      snapshot = await healthMonitor.refreshFor(url, freshProbeTimeoutMs)
     }
     const current = snapshot !== null && snapshot.url === url ? snapshot : null
     const online = current?.online === true
-    const baseUrl = online ? url : await readDirectUrl(url)
+    const baseUrl = routerBaseUrl({
+      gatewayUrl,
+      online,
+      fallbackDirectUrl: online ? '' : await readDirectUrl(url),
+      enabled: routerGatewayEnabled
+    })
     return {
       configured: true,
       url,
@@ -124,7 +131,7 @@ export function routerHealthSnapshot(): RouterHealthSnapshot | null {
   return defaultWiring.routerHealthSnapshot()
 }
 
-/** Stops polling (tests, shutdown); the next session-env read starts it again. */
+/** Stops background polling (tests, shutdown); readers still short-probe on demand per call. */
 export function stopRouterGatewayHealthPolling(): void {
   defaultWiring.stopRouterGatewayHealthPolling()
 }

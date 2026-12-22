@@ -2,47 +2,29 @@
 // started session gets. Online → the gateway; offline → the direct upstream;
 // unconfigured → nothing (the inherited environment is left alone).
 
-import { readFile as readFileAsync, stat as statAsync } from 'node:fs/promises'
 import * as net from 'node:net'
-import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { DEFAULT_ROUTER_GATEWAY_URL } from '../../shared/settings/router-gateway-settings'
-import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
+import { routerGatewayHostPort } from './router-endpoint-matching'
 
 export { DEFAULT_ROUTER_GATEWAY_URL }
-export const DIRECT_ANTHROPIC_BASE_URL = 'https://api.anthropic.com'
+export {
+  createDirectAnthropicBaseUrlReader,
+  DIRECT_ANTHROPIC_BASE_URL,
+  DIRECT_ANTHROPIC_URL_CACHE_TTL_MS,
+  sanitizeDirectAnthropicBaseUrl,
+  type DirectAnthropicBaseUrlReader,
+  type DirectAnthropicBaseUrlReaderDeps
+} from './router-direct-upstream'
+export { routerGatewayHostPort }
 export const ROUTER_HEALTH_INTERVAL_MS = 5_000
 export const ROUTER_HEALTH_TIMEOUT_MS = 1_000
 export const ROUTER_FRESH_PROBE_TIMEOUT_MS = 400
-export const DIRECT_ANTHROPIC_URL_CACHE_TTL_MS = 5_000
 
 /** One probe's answer, as the app and its UI read it. */
 export type RouterHealthSnapshot = {
   url: string
   online: boolean
   checkedAt: number
-}
-
-/** http/https host:port; null when the URL is not one we can probe. */
-export function routerGatewayHostPort(url: string): { host: string; port: number } | null {
-  let parsed: URL
-  try {
-    parsed = new URL(url)
-  } catch {
-    return null
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return null
-  }
-  const host = parsed.hostname
-  if (!host) {
-    return null
-  }
-  return { host, port: parsed.port ? Number(parsed.port) : defaultPort(parsed.protocol) }
-}
-
-function defaultPort(protocol: string): number {
-  return protocol === 'https:' ? 443 : 80
 }
 
 /** A short TCP connect to the gateway's host:port; false on error or timeout. */
@@ -81,136 +63,13 @@ export function routerBaseUrl(args: {
   return args.online ? gatewayUrl : args.fallbackDirectUrl
 }
 
-const DIRECT_SETTINGS_PATH = ['.claude', 'settings.json'] as const
-
-function parseDirectCandidate(text: string): string {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: parsed settings env is read only after typeof checks below.
-  const raw = JSON.parse(withoutByteOrderMark(text)) as { env?: Record<string, unknown> }
-  const value = raw.env?.ANTHROPIC_BASE_URL
-  if (typeof value === 'string' && value.trim()) {
-    return value.trim()
-  }
-  return DIRECT_ANTHROPIC_BASE_URL
-}
-
-/**
- * The direct upstream the offline fallback points at: the ANTHROPIC_BASE_URL
- * the user's own ~/.claude/settings.json carries, else Anthropic's official URL.
- * Unreadable or malformed settings fall back the same way.
- */
-export async function readDirectAnthropicBaseUrl(homeDir: string): Promise<string> {
-  try {
-    return parseDirectCandidate(
-      await readFileAsync(join(homeDir, '.claude', 'settings.json'), 'utf8')
-    )
-  } catch (error) {
-    if (!isDefinitiveAbsence(error)) {
-      console.warn('[router-gateway] reading ~/.claude/settings.json failed', error)
-    }
-    return DIRECT_ANTHROPIC_BASE_URL
-  }
-}
-
-function isLoopbackHost(host: string): boolean {
-  const lower = host.toLowerCase()
-  return lower === 'localhost' || lower === '127.0.0.1' || lower === '::1' || lower === '[::1]'
-}
-
-function sameRouterEndpoint(
-  a: { host: string; port: number },
-  b: { host: string; port: number }
-): boolean {
-  if (a.port !== b.port) {
-    return false
-  }
-  const hostA = isLoopbackHost(a.host) ? '127.0.0.1' : a.host.toLowerCase()
-  const hostB = isLoopbackHost(b.host) ? '127.0.0.1' : b.host.toLowerCase()
-  return hostA === hostB
-}
-
-/** A direct upstream must be probeable and never loop back to the gateway itself. */
-export function sanitizeDirectAnthropicBaseUrl(
-  candidate: string,
-  gatewayUrl: string | null
-): string {
-  const direct = candidate.trim()
-  const directTarget = routerGatewayHostPort(direct)
-  if (!directTarget) {
-    return DIRECT_ANTHROPIC_BASE_URL
-  }
-  const gatewayTarget = gatewayUrl === null ? null : routerGatewayHostPort(gatewayUrl)
-  if (gatewayTarget && sameRouterEndpoint(gatewayTarget, directTarget)) {
-    return DIRECT_ANTHROPIC_BASE_URL
-  }
-  return direct
-}
-
-export type DirectAnthropicBaseUrlReader = {
-  read(gatewayUrl: string | null): Promise<string>
-}
-
-export type DirectAnthropicBaseUrlReaderDeps = {
-  homeDir: string
-  now?: () => number
-  ttlMs?: number
-  stat?: (path: string) => Promise<{ mtimeMs: number }>
-  readFile?: (path: string) => Promise<string>
-}
-
-type DirectAnthropicUrlCache = {
-  candidate: string
-  mtimeMs: number | null
-  readAt: number
-}
-
-/** Cached direct upstream: re-read when the file's mtime changes or a short TTL elapses. */
-export function createDirectAnthropicBaseUrlReader(
-  args: DirectAnthropicBaseUrlReaderDeps
-): DirectAnthropicBaseUrlReader {
-  const settingsPath = join(args.homeDir, ...DIRECT_SETTINGS_PATH)
-  const now = args.now ?? Date.now
-  const ttlMs = args.ttlMs ?? DIRECT_ANTHROPIC_URL_CACHE_TTL_MS
-  const statFile =
-    args.stat ?? (async (path: string) => ({ mtimeMs: (await statAsync(path)).mtimeMs }))
-  const readSettingsFile = args.readFile ?? ((path: string) => readFileAsync(path, 'utf8'))
-  let cache: DirectAnthropicUrlCache | null = null
-
-  const readSettingsMtime = async (): Promise<number | null> => {
-    try {
-      return (await statFile(settingsPath)).mtimeMs
-    } catch {
-      return null
-    }
-  }
-
-  const loadCandidate = async (): Promise<string> => {
-    try {
-      return parseDirectCandidate(await readSettingsFile(settingsPath))
-    } catch (error) {
-      if (!isDefinitiveAbsence(error)) {
-        console.warn('[router-gateway] reading ~/.claude/settings.json failed', error)
-      }
-      return DIRECT_ANTHROPIC_BASE_URL
-    }
-  }
-
-  return {
-    async read(gatewayUrl) {
-      const readAt = now()
-      const mtimeMs = await readSettingsMtime()
-      if (cache === null || cache.mtimeMs !== mtimeMs || readAt - cache.readAt >= ttlMs) {
-        cache = { candidate: await loadCandidate(), mtimeMs, readAt }
-      }
-      return sanitizeDirectAnthropicBaseUrl(cache.candidate, gatewayUrl)
-    }
-  }
-}
-
 /** Probe on an interval; the snapshot answers "is the gateway up right now". */
 export type RouterHealthMonitor = {
   snapshot(): RouterHealthSnapshot | null
   /** Short fresh probe of the current URL; updates the snapshot and returns it. */
   refresh(timeoutMs?: number): Promise<RouterHealthSnapshot | null>
+  /** Short fresh probe of one URL; returns its answer even if another URL became current, updating shared state only while current. */
+  refreshFor(gatewayUrl: string, timeoutMs?: number): Promise<RouterHealthSnapshot>
   start(): void
   stop(): void
 }
@@ -251,18 +110,19 @@ export function createRouterHealthMonitor(args: {
   const probeOnce = async (
     gatewayUrl: string,
     timeoutMs: number
-  ): Promise<RouterHealthSnapshot | null> => {
+  ): Promise<{ current: boolean; snapshot: RouterHealthSnapshot }> => {
     const seq = ++nextProbeSeq
     const online = await probeWithTimeout(probe, gatewayUrl, timeoutMs)
+    const answer = { url: gatewayUrl, online, checkedAt: now() }
     if (currentGatewayUrl() !== gatewayUrl) {
-      return null
+      return { current: false, snapshot: answer }
     }
     if (seq > appliedProbeSeq) {
       appliedProbeSeq = seq
-      snapshot = { url: gatewayUrl, online, checkedAt: now() }
-      return snapshot
+      snapshot = answer
+      return { current: true, snapshot }
     }
-    return snapshot?.url === gatewayUrl ? snapshot : null
+    return { current: true, snapshot: snapshot?.url === gatewayUrl ? snapshot : answer }
   }
 
   const tick = (): void => {
@@ -282,7 +142,13 @@ export function createRouterHealthMonitor(args: {
       if (gatewayUrl === null) {
         return Promise.resolve(null)
       }
-      return probeOnce(gatewayUrl, timeoutMs)
+      return probeOnce(gatewayUrl, timeoutMs).then((outcome) =>
+        outcome.current ? outcome.snapshot : null
+      )
+    },
+    async refreshFor(gatewayUrl, timeoutMs = ROUTER_FRESH_PROBE_TIMEOUT_MS) {
+      const outcome = await probeOnce(gatewayUrl, timeoutMs)
+      return outcome.snapshot
     },
     start() {
       if (timer !== null) {
