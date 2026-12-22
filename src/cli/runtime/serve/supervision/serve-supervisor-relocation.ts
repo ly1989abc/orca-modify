@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto'
 import { constants, readFileSync, rmSync, statSync } from 'node:fs'
 import { cp, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import { cloneMacTree } from '../../../../main/filesystem/macos-tree-clone'
 import { isProcessAlive } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 
 /** Relocated supervisors can no longer derive the app root from __dirname. */
@@ -61,6 +60,8 @@ const usersDir = (root: string, id: string): string => join(root, USERS_DIR, id)
 async function copyTree(source: string, destination: string): Promise<void> {
   // macOS cp -c clones a tree faster than fs.cp’s per-file cloning.
   if (process.platform === 'darwin') {
+    // Why lazy: keeps the main-process filesystem graph off every CLI that imports this module.
+    const { cloneMacTree } = await import('../../../../main/filesystem/macos-tree-clone.js')
     return cloneMacTree(source, destination)
   }
   // Share app blocks on reflink filesystems.

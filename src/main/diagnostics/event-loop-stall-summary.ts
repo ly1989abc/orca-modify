@@ -24,6 +24,10 @@ export type EventLoopStallWindow = {
   uncountedMaxGapMs: number
   /** Most main-thread CPU within one idle tick: a stall there shows up only here unless it overlapped the tick. */
   idleTickMaxCpuMs: number
+  /** Lowest process RSS seen on any tick in the window; tiny against committed memory points at trimmed, paged-out pages. */
+  minRssBytes?: number
+  /** Process RSS on the tick whose gap was worst. */
+  rssBytesAtMaxGap?: number
   /** For a worst gap of LONG_GAP_MS or more: when it began, on the tick clock. */
   longGapStartedAtMs?: number
   /** The longest synchronous disk call main entered during that gap, when one was recorded. */
@@ -61,6 +65,8 @@ export type EventLoopStallSummaryOptions = {
   syncCalls?: { longest: () => SyncCallRecord | null; reset: (nextTickDueAtMs: number) => void }
   /** System power counters and event timestamps used to tag sleep-overlapping gaps. */
   power?: EventLoopPowerSource
+  /** Called at every window boundary (including quiet windows) so per-window deltas stay scoped. */
+  onWindowReset?: () => void
 }
 
 function overlapsPowerPeriod(
@@ -89,7 +95,7 @@ export function createEventLoopStallSummary(
   report: (window: EventLoopStallWindow, now: number) => void,
   startedWallAt?: number
 ): {
-  tick: (now: number, cpuMs?: number, wallNow?: number) => number
+  tick: (now: number, cpuMs?: number, wallNow?: number, rssBytes?: number) => number
   pause: () => void
   resume: (now: number, cpuMs?: number, wallNow?: number) => void
 } {
@@ -108,6 +114,8 @@ export function createEventLoopStallSummary(
   let stalledMsSeen = 0
   let uncountedMaxGapMs = 0
   let idleTickMaxCpuMs = 0
+  let minRssBytes: number | undefined
+  let rssBytesAtMaxGap: number | undefined
   let longGapStartedAtMs: number | undefined
   let longGapSyncCall: SyncCallRecord | undefined
   let maxGapWallDriftMs: number | undefined
@@ -125,6 +133,8 @@ export function createEventLoopStallSummary(
     stalledMsSeen = 0
     uncountedMaxGapMs = 0
     idleTickMaxCpuMs = 0
+    minRssBytes = undefined
+    rssBytesAtMaxGap = undefined
     longGapStartedAtMs = undefined
     longGapSyncCall = undefined
     maxGapWallDriftMs = undefined
@@ -132,6 +142,7 @@ export function createEventLoopStallSummary(
     maxGapSuspendsSinceLastTick = undefined
     pendingRecheck = null
     deferredFlushAtMs = null
+    options.onWindowReset?.()
   }
   const emitWindow = (endMs: number): void => {
     report(
@@ -144,6 +155,8 @@ export function createEventLoopStallSummary(
         cpuMs: Math.round(windowCpuMs),
         uncountedMaxGapMs: Math.round(uncountedMaxGapMs),
         idleTickMaxCpuMs: Math.round(idleTickMaxCpuMs),
+        ...(minRssBytes === undefined ? {} : { minRssBytes }),
+        ...(rssBytesAtMaxGap === undefined ? {} : { rssBytesAtMaxGap }),
         ...(longGapStartedAtMs === undefined ? {} : { longGapStartedAtMs }),
         ...(longGapSyncCall ? { longGapSyncCall } : {}),
         ...(maxGapWallDriftMs === undefined
@@ -160,10 +173,13 @@ export function createEventLoopStallSummary(
   // The first tick measures a gap too: only calls running past its due time count.
   options.syncCalls?.reset(startedAt + intervalMs)
   return {
-    tick: (now, cpuMs = 0, wallNow) => {
+    tick: (now, cpuMs = 0, wallNow, rssBytes) => {
       const tickStartMs = lastTick
       const elapsedMs = now - tickStartMs
       const gap = elapsedMs - intervalMs
+      if (rssBytes !== undefined && (minRssBytes === undefined || rssBytes < minRssBytes)) {
+        minRssBytes = rssBytes
+      }
       const wallDriftMs =
         wallNow !== undefined && lastWallMs !== null ? wallNow - lastWallMs - elapsedMs : undefined
       const currentSuspendCount = options.power?.suspendCount() ?? 0
@@ -235,6 +251,7 @@ export function createEventLoopStallSummary(
       if (counted && gap > maxGapMs) {
         maxGapMs = gap
         maxGapCpuMs = tickCpuMs
+        rssBytesAtMaxGap = rssBytes
         recordGapDiagnostics()
         if (gap >= LONG_GAP_MS) {
           // The previous tick reset the record to calls running past this tick's due time.

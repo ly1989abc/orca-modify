@@ -29,7 +29,7 @@ import { BotProposalSchema, BotProposalSeedSchema } from '../bots/bot-proposal'
 import { BotLookAroundSchema } from '../bots/bot-look-around'
 import { BotLaunchSchema } from '../bots/bot-launch'
 import { BOT_OFFER_ALREADY_ANSWERED, BotOfferAnswerUpdateSchema } from '../bots/bot-offer-answers'
-import { OptionalBoolean, requiredString } from './rpc-param-primitives'
+import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import { ACCESS_REQUEST_TOKEN_PATTERN } from '../connector-bot-access-contract'
 
 /** Why a bots.* call refused. */
@@ -64,6 +64,12 @@ export const BotCreate = lazyZodSchema(() =>
     avatarOutfit: BotStoredOutfitSchema.optional(),
     /** Optional bound Project id; absent keeps the bot as a standalone folder bot. */
     projectId: z.string().min(1).max(256).optional(),
+    /** Optional working directory for its chats (absolute path); absent keeps its home folder. */
+    workspace: z.string().trim().min(1).max(4096).optional(),
+    /** Shared-memory role: root leads every project, a lead its hostProjects, a worker none. */
+    memoryRole: z.enum(['root', 'lead', 'worker']).optional(),
+    /** Projects (ids) this bot leads the shared memory of; absent is none. */
+    hostProjects: z.array(z.string().min(1)).max(50).optional(),
     /** Workspaces the owner made it for: its first turn offers to take them over. */
     handOff: HandedWorkspaces.optional(),
     /** Made in Hand to bot: its first turn is the hand-over (`bots.takeOver`), sent once the workspace moved. */
@@ -143,13 +149,74 @@ const BotMemberKeySchema = lazyZodSchema(() =>
   })
 )
 
+/** `orca bot create --direct`: root/lead bots (with the owner's switch on) or the owner's own terminal
+ *  create a bot now. Strict: no offer, share, import, takeover or role-escalation fields. */
+export const BotCreateByTlRequest = lazyZodSchema(() =>
+  z
+    .object({
+      /** The calling bot's run token. */
+      botToken: OptionalString,
+      /** The chat session the command ran in; a bot-owned session without a token is refused. */
+      callerSessionId: OptionalString,
+      name: NewBotNameSchema,
+      agent: z.enum(BOT_AGENTS).optional(),
+      launch: BotLaunchSchema.optional(),
+      /** What the new bot is for, seeded into its SOUL.md before its first turn. */
+      seed: BotProposalSeedSchema.optional(),
+      /** Flat seed fields are accepted as well as `seed`: purpose and what it watches/does/reports. */
+      purpose: BotProposalSeedSchema.shape.purpose.optional(),
+      watches: BotProposalSeedSchema.shape.watches,
+      does: BotProposalSeedSchema.shape.does,
+      reports: BotProposalSeedSchema.shape.reports,
+      templateId: BotProposalSeedSchema.shape.templateId,
+      /** Bound Project id; optional for root/owner, required and owned by the lead for a lead caller. */
+      projectId: z.string().min(1).max(256).optional(),
+      /** Only root/owner may make a lead; never root. Absent reads as worker. */
+      memoryRole: z.enum(['lead', 'worker']).optional(),
+      /** Projects a new lead hosts; only with memoryRole lead and only root/owner. */
+      hostProjects: z.array(z.string().min(1)).max(50).optional()
+    })
+    .strict()
+)
+export type BotCreateByTlParams = z.infer<typeof BotCreateByTlRequest>
+
+const BotSetupEditChoice = lazyZodSchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(512)
+    .refine((v) => v.trim().length > 0 && !v.includes('\0'), 'Invalid launch choice')
+)
+
+/** Transient partial agent/launch edit resolved atomically on the host; never persisted. */
+export const BotSetupEditSchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent: z.enum(BOT_AGENTS).optional(),
+      model: BotSetupEditChoice.nullable().optional(),
+      effort: BotSetupEditChoice.nullable().optional()
+    })
+    .strict()
+    .refine(
+      (e) => e.agent !== undefined || e.model !== undefined || e.effort !== undefined,
+      'Pass --agent, --model, --effort, or a combination.'
+    )
+)
+export type BotSetupEdit = z.infer<typeof BotSetupEditSchema>
+
 export const BotUpdate = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),
+    /** The calling bot's run token; lets the host refuse sensitive fields to a bot's own CLI. */
+    botToken: OptionalString,
+    /** The chat session the command ran in; a bot-owned session also marks a bot caller. */
+    callerSessionId: OptionalString,
     updates: z
       .object({
         name: BotNameSchema.optional(),
         agent: z.enum(BOT_AGENTS).optional(),
+        /** Transient partial agent/launch edit resolved atomically on the host; never persisted. */
+        setupEdit: BotSetupEditSchema.optional(),
         avatar: SettableBotAvatar.optional(),
         /** The mascot revision visible when its color or outfit was picked. */
         lookAtEpoch: z.uuid().optional(),
@@ -184,6 +251,12 @@ export const BotUpdate = lazyZodSchema(() =>
         larkApps: z.array(BotLarkAppSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
         projectId: z.string().min(1).max(256).nullable().optional(),
+        /** null clears it; new chats then run in the bot's home folder again. */
+        workspace: z.string().trim().min(1).max(4096).nullable().optional(),
+        /** null clears it; the bot then reads as a worker. */
+        memoryRole: z.enum(['root', 'lead', 'worker']).nullable().optional(),
+        /** null clears it; the bot then leads no project. */
+        hostProjects: z.array(z.string().min(1)).max(50).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
         // Only the changed fields; the host merges them into the saved setting.
         lookAround: BotLookAroundSchema.omit({ since: true }).partial().optional(),
@@ -199,11 +272,16 @@ export const BotUpdate = lazyZodSchema(() =>
          *  Applied inside the host's update queue, so a claim is a compare-and-set. */
         offerAnswer: BotOfferAnswerUpdateSchema.optional(),
         itemsStale: BotItemsStaleSchema.optional(),
-        slackMirror: z.boolean().optional(),
-        telegramMirror: z.boolean().optional()
+        slackMirror: z.boolean().optional()
       })
       // Strict so a phone's unknown key fails the phone gate instead of being dropped.
       .strict()
+      .refine(
+        (updates) =>
+          updates.setupEdit === undefined ||
+          (updates.agent === undefined && updates.launch === undefined),
+        'Cannot combine setupEdit with agent or launch.'
+      )
   })
 )
 

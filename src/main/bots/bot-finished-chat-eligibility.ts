@@ -14,6 +14,7 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
+import { journalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   closeStructuredAgentSessionChild,
@@ -27,7 +28,8 @@ import {
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   isLocalBotHomeDirectory,
-  lookupFolderWorkspace
+  lookupFolderWorkspace,
+  readDeletedBotHomes
 } from '../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import type { LookAroundRun } from './bot-background-run-history'
 import { isBotBackgroundRun, type BotBackgroundRuns } from './bot-background-run-records'
@@ -45,6 +47,8 @@ export type BotChatCloseGuards = {
   owesNothing: (fromIds: readonly OrcaSessionId[], matchIds: ReadonlySet<string>) => boolean
 }
 
+/** Reads an unloaded chat through the reader pool so it stays unloaded: loaded after a restart, it
+ *  carries the replaced runtime's fence, and the close's admission never calls it idle. */
 export async function hasQueuedRecoverableSubmission(
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   sessionId: OrcaSessionId
@@ -53,8 +57,10 @@ export async function hasQueuedRecoverableSubmission(
     return false
   }
   try {
-    const reads = await host.journalReads(sessionId)
-    const { submissions } = await reads.input({ kind: 'recoverable-submissions' })
+    const { submissions } = await journalSqlReads(
+      host.deps.journalDatabase.readers,
+      sessionId
+    ).input({ kind: 'recoverable-submissions' })
     return submissions.some(isQueuedAgentJournalSubmission)
   } catch {
     return true
@@ -131,7 +137,8 @@ function isDeletedBotOrphanChat(
   liveBotWorkspaceIds: ReadonlySet<string>,
   record: OrphanCandidateRecord,
   botsRoot?: string | null,
-  liveFolderIds?: ReadonlySet<string> | null
+  liveFolderIds?: ReadonlySet<string> | null,
+  deletedBotWorkspaceIds: ReadonlySet<string> = new Set()
 ): boolean {
   const { location } = record
   const parsed = parseWorkspaceKey(location.workspaceId)
@@ -160,6 +167,7 @@ function isDeletedBotOrphanChat(
   }
   return (
     isLocalBotHomeDirectory(record.launchDirectory, botsRoot) ||
+    deletedBotWorkspaceIds.has(folderWorkspaceKey(parsed.folderWorkspaceId)) ||
     Boolean(runtime.lookAround && isBotBackgroundRun(runtime.lookAround, record))
   )
 }
@@ -172,6 +180,9 @@ export function createDeletedBotOrphanSweeper(
   botsRoot?: string | null
 ) {
   const liveBotWorkspaceIds = new Set(bots.map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
+  const deletedBotWorkspaceIds = new Set(
+    readDeletedBotHomes(botsRoot).map((entry) => folderWorkspaceKey(entry.folderWorkspaceId))
+  )
   let liveFolderIds: ReadonlySet<string> | null | undefined
   const getLiveFolderIds = () => {
     if (liveFolderIds === undefined) {
@@ -185,7 +196,14 @@ export function createDeletedBotOrphanSweeper(
   }
   return {
     isCandidate: (record: OrphanCandidateRecord) =>
-      isDeletedBotOrphanChat(runtime, liveBotWorkspaceIds, record, botsRoot, getLiveFolderIds()),
+      isDeletedBotOrphanChat(
+        runtime,
+        liveBotWorkspaceIds,
+        record,
+        botsRoot,
+        getLiveFolderIds(),
+        deletedBotWorkspaceIds
+      ),
     close: async (chatId: string): Promise<boolean> => {
       const host = getStructuredAgentSessionHost()
       const store = readAgentSessionRecordStore()
@@ -214,7 +232,9 @@ export function createDeletedBotOrphanSweeper(
           runtime,
           new Set(runtime.bots.list().map((bot) => folderWorkspaceKey(bot.folderWorkspaceId))),
           liveRecord,
-          botsRoot
+          botsRoot,
+          null,
+          deletedBotWorkspaceIds
         ) &&
         host.reads.subscriberCount(sessionId) === 0 &&
         !guards.isThreadLinked(chatIds) &&

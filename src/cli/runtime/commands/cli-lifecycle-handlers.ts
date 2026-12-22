@@ -5,14 +5,9 @@ import type { CommandHandler } from '../../dispatch/dispatch'
 import { formatCliStatus, formatCliStatus as formatStatus } from '../status/cli-status-format'
 import { printResult } from '../../output/command-result-output'
 import { RuntimeClientError } from '../connection/types'
-import { serveOrcaApp } from '../launch'
-import { getOptionalServeBind } from './serve-bind-flag'
-import { stripElectronRunAsNode } from '../orca-app-executable'
+import { stripElectronRunAsNode } from '../app-launch/run-as-node-env'
 import { resolveCliStatusCaller } from '../status/status-caller'
-import { getServeSuperviseValidationError } from '../serve/supervision/serve-supervised-service'
-import { getOptionalServePort } from './serve-port-flag'
-import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
-import { getServeOptionValidationError } from '../../../shared/remote-runtime/serve-supervisor/serve-option-validation'
+import type { ClaimResult } from '../../../shared/window-ownership/window-ownership-contracts'
 import { resolveInvokedCliCommand } from '../../orchestration/recovery/runtime-compatibility'
 
 function envRecord(): Record<string, string> {
@@ -84,11 +79,74 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       rawArgs ?? []
     )
   },
-  open: async ({ client, json }) => {
-    const result = await client.openOrca()
-    printResult(result, json, formatCliStatus)
+  open: async ({ flags, client, cwd, json }) => {
+    const newWindow = flags.get('new-window') === true
+    const hasTarget =
+      flags.has('target') ||
+      flags.has('project') ||
+      flags.has('worktree') ||
+      flags.has('bot') ||
+      flags.has('host')
+    if (!newWindow) {
+      if (hasTarget) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          'Pass --new-window to open a project, workspace, or bot in a new window. Usage: orca open --new-window [<project|workspace> | --bot <bot>]'
+        )
+      }
+      const result = await client.openOrca()
+      printResult(result, json, formatCliStatus)
+      return
+    }
+    const status = await client.getCliStatus()
+    if (!status.result.runtime.reachable) {
+      await client.openOrca()
+    }
+    const { resolveOpenNewWindowClaim } = await import('../../windows/open-new-window-target.js')
+    const { claim, label } = await resolveOpenNewWindowClaim({ flags, client, cwd })
+    const claimed = await client.call<ClaimResult>('window.claim', {
+      item: claim,
+      target: 'new-window',
+      select: true
+    })
+    if (!claimed.result.ok) {
+      throw new RuntimeClientError(
+        claimed.result.code,
+        claimed.result.message ??
+          `Could not open ${claim.kind} "${label}" in a new window (${claimed.result.code}).`
+      )
+    }
+    const windowKey = claimed.result.windowKey
+    printResult(
+      {
+        ...claimed,
+        result: {
+          ok: true as const,
+          windowKey,
+          kind: claim.kind,
+          label,
+          claim
+        }
+      },
+      json,
+      (result) => `Opened ${result.kind} "${result.label}" in window ${result.windowKey}`
+    )
   },
   serve: async ({ flags, json }) => {
+    // Why lazy: serve setup graphs stay off status, open and other commands sharing this handler group.
+    const [
+      { getOptionalServeBind },
+      { getOptionalServePort },
+      { getServeSuperviseValidationError },
+      { getServeOptionValidationError },
+      { resolveLaunchUserDataPath }
+    ] = await Promise.all([
+      import('./serve-bind-flag.js'),
+      import('./serve-port-flag.js'),
+      import('../serve/supervision/serve-supervised-service.js'),
+      import('../../../shared/remote-runtime/serve-supervisor/serve-option-validation.js'),
+      import('../profile/launch-user-data-path.js')
+    ])
     if (flags.get('reclaim-stale-lock') === true) {
       const dataRoot = flags.get('data-root')
       // Why refuse rather than default: a missing value would point a destructive command elsewhere.
@@ -140,6 +198,8 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     }
     const port = getOptionalServePort(flags)
     const pairingAddressValue = flags.get('pairing-address')
+    // Why lazy: only `serve` needs the launch graph; `status` and `open` skip loading it.
+    const { serveOrcaApp } = await import('../launch.js')
     reenterPackagedElectron()
     const exitCode = await serveOrcaApp({
       json,

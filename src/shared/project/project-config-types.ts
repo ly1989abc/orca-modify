@@ -90,6 +90,8 @@ export type ProjectConfig = {
   envVars?: Record<string, string>
   /** Portable secret names required by this project (values live in host-scoped secret bindings). */
   secretDeclarations?: ProjectSecretDeclaration[]
+  /** Manual shared-memory key: `[A-Za-z0-9._-]` only; wins over the git remote identity. */
+  memoryKey?: string
   /** OIDC / vault connector metadata for resolving project secrets without static keys. */
   secretConnectors?: ProjectSecretConnectorsConfig
 }

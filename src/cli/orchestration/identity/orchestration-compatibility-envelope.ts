@@ -5,7 +5,7 @@ import {
   BOT_ITEM_READ_METHOD_NAMES,
   BOT_ITEM_WRITE_METHOD_NAMES
 } from '../../../shared/bots/bot-items'
-import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connector-action-contract'
+import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connector-post-methods'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export function createOrchestrationCompatibilityEnvelope(
@@ -40,6 +40,7 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   'agent.launchReplay',
   'automation.create',
   'automation.update',
+  'bots.update',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
   ...CONNECTOR_POST_METHOD_NAMES
 ])

@@ -2,45 +2,16 @@ import {
   CONNECTOR_REPLY_CHOICE_MAX_CHARS,
   CONNECTOR_REPLY_MAX_CHOICES,
   CONNECTOR_REPLY_MAX_FILES
-} from '../../shared/connector-action-contract'
+} from '../../shared/connector-reply-limits'
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
+import { BOT_CREATE_SETUP_SPECS } from './bot-create-setup'
 
-const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.']
+const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.yard/bots/<name>.']
 
 export const BOT_COMMAND_SPECS: CommandSpec[] = [
-  {
-    path: ['bot', 'create'],
-    summary:
-      'Propose a new bot to your owner as a card in your chat; it is created only when they accept',
-    usage:
-      'orca bot create --offer --name <name> --purpose <one sentence> [--on <saved Orca server>] [--template <id>] [--agent <agent>] [--model <id>] [--effort <level>] [--watches <text>] [--does <text>] [--reports <text>] [--worktree <selector>]... [--json]',
-    allowedFlags: [
-      ...GLOBAL_FLAGS,
-      'name',
-      'offer',
-      'on',
-      'purpose',
-      'template',
-      'agent',
-      'model',
-      'effort',
-      'watches',
-      'does',
-      'reports',
-      'worktree'
-    ],
-    repeatableFlags: ['worktree'],
-    notes: [
-      "Run it from a bot's chat when your owner asks for a new bot, or work fits no bot `orca bot list` shows. Nothing is created until they press Create bot (or Edit it first).",
-      '--on names the saved Orca server where the bot would live. Omit it to propose a bot on this chat’s computer. --environment still selects the runtime receiving the command. A remote offer requires remote creation support to accept and cannot include --worktree.',
-      '--purpose becomes the first line of its SOUL.md, written before its first turn; it starts by reading and reporting only. --template takes a built-in template id (pr-review, release, support…; a wrong id lists them all) and fills --name, --purpose, --watches, --does and --reports when you leave them out.',
-      "--worktree takes id:<id> or name:<workspace name>, as `orca worktree ps` shows them; the new bot's first turn takes each over. Repeat it for several.",
-      '--agent: the agent the new bot runs on (claude, codex…; a wrong id lists them all). Your owner sees it on the card and can change it. Default: the agent you run on.',
-      '--model and --effort propose a model id and reasoning effort for that agent.'
-    ]
-  },
+  ...BOT_CREATE_SETUP_SPECS,
   {
     path: ['bot', 'list'],
     summary: 'List the bots you can reach, what each is for, and the address that reaches it',
@@ -50,16 +21,6 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       ...BOT_NOTES,
       "What each is for is the first paragraph of its SOUL.md. `orca orchestration send --to bot:<name>` mails that bot's Chat.",
       "It also lists paired servers' bots (`--on <server>`) and, on a paired server, its connected paired computers with the bots each lets this Orca ask (`--on-client <computer>`)."
-    ]
-  },
-  {
-    path: ['bot', 'set'],
-    summary: 'Set the model or reasoning effort an existing bot uses',
-    usage: 'orca bot set --bot <name> [--model <id>] [--effort <level>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort'],
-    notes: [
-      'Pass --model, --effort or both. A choice you leave out keeps its current value.',
-      'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
     ]
   },
   {
@@ -148,7 +109,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'For a progress note, a question or line notes before your final message, which Orca posts there for you. Anywhere else, use `gh`, `orca linear` or `orca slack`.',
       'On a pull request, each --note posts as an inline review note (up to 30) with --text as the review, and your final message is then not posted; elsewhere notes follow the text as path:line lines.',
-      `--file attaches a file (up to ${CONNECTOR_REPLY_MAX_FILES} files, each up to what Slack takes) in the Slack thread that woke you. Repeat it to send several, and put their words in the same call's --text: they post together as one message. GitHub and Linear take no files: link to it instead.`,
+      `--file attaches a file (up to ${CONNECTOR_REPLY_MAX_FILES} files, within the service's limit) in the Slack or Feishu / Lark chat that woke you. Repeat it to send several, with optional --text in the same call. Services that take no files refuse --file without posting.`,
       `--choice puts a button under your --text in the Slack thread that woke you (up to ${CONNECTOR_REPLY_MAX_CHOICES}, each up to ${CONNECTOR_REPLY_CHOICE_MAX_CHARS} characters). Repeat it for each option. When someone who can ask you presses one, it comes back to you as their next message in the thread, with the label as its text; the first press is the answer and the buttons close. GitHub and Linear take no buttons.`,
       '--card-file <path|-> posts a JSON card (fields, table, charts, image, links) alone in the Slack thread that woke you; - reads stdin. GitHub and Linear take no cards: reply with --text.',
       'In a Slack thread, Orca manages the reactions on the message that woke you, so never add 👀 or ✅ yourself. Use `--react` only when a reaction such as 👍 is your whole response, and then make your final message only NO_REPLY.',
@@ -162,12 +123,12 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     summary:
       'Show, per service, which tool to use, who it acts as, whether it is signed in, and where this bot is',
     usage:
-      'orca bot connectors [--offer <slack|linear|github|google|webhook> [--workspace <name>]] [--json]',
+      'orca bot connectors [--offer <slack|linear|github|google|webhook> [--workspace <org>]] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'offer', 'workspace'],
     notes: [
       "Run it from a bot's chat. GitHub and Linear act as the bot's owner (gh, orca linear); Slack is the bot itself (orca slack). A service that isn't signed in prints the one line to tell its owner.",
       "Lists each workspace the bot is in (and each Linear workspace's teams) as refs for automations.",
-      '--offer shows the owner a Connect card in this chat; when the turn answers a Slack, Linear or GitHub thread, the answer says what to tell the owner there (on Slack, a line that gets an Open in Orca link). --workspace names a workspace or org they asked for that is not listed. Already connected: it says so and shows no card. Signed out of Orca: a connector the bot has, or webhook, shows a Sign in line instead.'
+      '--offer shows the owner a Connect card in this chat; when the turn answers a Slack, Linear or GitHub thread, the answer says what to tell the owner there (on Slack, a line that gets an Open in Orca link). --workspace is for GitHub orgs only (ignored for Slack and Linear). Signed out of Orca: a connector the bot has, or webhook, shows a Sign in line instead.'
     ]
   },
   {

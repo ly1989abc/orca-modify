@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
@@ -7,6 +8,7 @@ import type {
 } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../shared/worktree/removal/removal'
 import { botHomeFolder } from '../../bots/bot-home'
+import { rememberDeletedBotHomeOnDelete } from '../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import { hasEffectiveArchiveScriptAsync } from '../../workspace-hooks/archive-hook-config-lookup'
 import { gateFolderWorkspaceRemovalOnArchiveHook } from '../../workspaces/removal/folder-workspace-archive-hook'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
@@ -14,6 +16,7 @@ import {
   assertWslMoveProjectWritable,
   isLocalWslMoveRow
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { keepsWslMovedFolderSessions } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import {
   assertUniqueIdWhenRequired,
   type FolderWorkspaceMutationOptions
@@ -74,15 +77,16 @@ export async function deleteFolderWorkspaceRow(
     return { deleted: false }
   }
   const local = workspace && isLocalWslMoveRow(workspace)
-  if (workspace && !options.allowBotHome) {
-    const bots = store.getBotsIncludingPending?.() ?? store.getBots?.()
-    if (
-      bots?.some(
+  const bots = store.getBotsIncludingPending?.() ?? store.getBots?.() ?? []
+  const botOwner = workspace
+    ? bots.find(
         (bot) =>
           bot.folderWorkspaceId === folderWorkspaceId ||
           (local && bot.folderWorkspaceId === bot.id && botHomeFolder(bot) === workspace.folderPath)
       )
-    ) {
+    : undefined
+  if (workspace && !options.allowBotHome) {
+    if (botOwner) {
       throw new Error('Cannot delete a bot home folder workspace directly. Delete the bot instead.')
     }
     if (await deps.isBotGroupHome?.(folderWorkspaceId)) {
@@ -169,9 +173,19 @@ export async function deleteFolderWorkspaceRow(
       // only resolve after the purge has landed. `folder:<uuid>` ids parse to
       // no filesystem path, so the pretrust drop inside the purge skips here —
       // safe: the folder itself stays and sibling workspaces may share its path.
-      cleanupState = deps.cleanupRemovedFolderWorkspaceState(worktreeId)
+      // A kept moved folder's tabs still need its history and metadata.
+      if (!keepsWslMovedFolderSessions(workspace)) {
+        cleanupState = deps.cleanupRemovedFolderWorkspaceState(worktreeId)
+      }
     }
     const deleted = store.removeFolderWorkspace(folderWorkspaceId)
+    if (deleted && botOwner && workspace) {
+      rememberDeletedBotHomeOnDelete(
+        dirname(workspace.folderPath),
+        botOwner.folderWorkspaceId,
+        workspace.folderPath
+      )
+    }
     if (deleted) {
       deps.notifyReposChanged()
       // The same removal a worktree announces, so its consumers end work held there too.

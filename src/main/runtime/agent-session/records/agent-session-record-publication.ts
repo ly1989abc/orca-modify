@@ -1,6 +1,7 @@
 import type { AgentSessionStoreCommand } from './agent-session-store-command'
 import type { AgentSessionStoreTransactions } from './agent-session-store-transactions'
 import type { AgentSessionRecordCommand } from './agent-session-record-command'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 
 export abstract class AgentSessionRecordPublication {
   constructor(protected readonly transactions: AgentSessionStoreTransactions) {}
@@ -50,4 +51,17 @@ export abstract class AgentSessionRecordPublication {
   protected commitStoreCommand<C extends AgentSessionStoreCommand>(command: C, check?: () => void) {
     return this.transactions.command(command, check)
   }
+
+  /** Migration-only repoint; first-pin-wins stays on the store's pinLaunchDirectory. */
+  repointLaunchDirectory = (
+    sessionId: string,
+    from: string | null,
+    launchDirectory: string
+  ): Promise<AgentSessionRecord> =>
+    this.commitRecordCommand(sessionId, {
+      kind: 'launch-directory',
+      launchDirectory,
+      from,
+      now: Date.now()
+    })
 }

@@ -7,7 +7,12 @@ import {
   AGENT_MODEL_CATALOG_MAX_FAILURE_TTL_MS
 } from '../../../native-chat/agent-model-catalog/agent-model-catalog-failures'
 import { AgentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
+import { AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS } from '../../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { createCodexModelCatalogProbe } from './codex-model-catalog-probe'
+import {
+  harness,
+  ids
+} from '../../../native-chat/agent-model-catalog/agent-model-catalog-account-list-test-support'
 
 const MINUTE = 60_000
 const tempDirs: string[] = []
@@ -71,6 +76,49 @@ function createProbeHarness(options: {
 }
 
 describe('codex-model-catalog-probe input stamp', () => {
+  it('answers a new workspace from the warm listing after trust changes but relists for model changes', async () => {
+    const home = await createTempCodexHome()
+    const config = join(home, 'config.toml')
+    const { probe } = createProbeHarness({ home, now: Date.now, onSession: () => ({}) })
+    const { service, resolve, resolveScope, runs } = harness('codex', {
+      resolveAccountHome: async () => ({ variable: 'CODEX_HOME', path: home })
+    })
+    resolve.mockImplementation(async (...args) => ({
+      ...(await probe.resolve!(...args)),
+      run: (await resolveScope(...args)).run
+    }))
+    const first = { agent: 'codex', workspacePath: join(home, 'first') }
+    const next = { agent: 'codex', workspacePath: join(home, 'next') }
+    await writeFile(config, 'model = "gpt-a"\n')
+    await service.demand(first)
+    const trust = `\n[projects.${JSON.stringify(next.workspacePath)}]\ntrust_level = "trusted"\n`
+    await writeFile(config, `model = "gpt-a"\n${trust}`)
+    const reopened = await service.demandAndRead(next)
+    expect(ids(reopened)).toEqual(['gpt-a', 'gpt-b', 'gpt-c'])
+    await service.demand(next)
+    expect(runs).toHaveLength(1)
+
+    await writeFile(config, `model = "gpt-b"\n${trust}`)
+    await service.demand(next)
+    expect(runs).toHaveLength(2)
+  })
+
+  it('keeps other project fields and malformed config in the stamp', async () => {
+    const home = await createTempCodexHome()
+    const { probe } = createProbeHarness({ home, now: Date.now, onSession: () => ({}) })
+    const stamp = async (body: string) => {
+      await writeFile(join(home, 'config.toml'), `[projects."/next"]\n${body}`)
+      return (await probe.resolve!({ variable: 'CODEX_HOME', path: home }, home, 'snapshot'))
+        .inputStamp
+    }
+    const trusted = 'trust_level = "trusted"\n'
+    const untrusted = 'trust_level = "untrusted"\n'
+    const before = await stamp(`${trusted}provider = "a"`)
+    expect(await stamp(`${untrusted}provider = "a"`)).toBe(before)
+    expect(await stamp(`${trusted}provider = "b"`)).not.toBe(before)
+    expect(await stamp(`${trusted}bad = [`)).not.toBe(await stamp(`${untrusted}bad = [`))
+  })
+
   it('restamps when the model_catalog_json file changes and keeps the stamp for identical bytes', async () => {
     const home = await createTempCodexHome()
     const catalog = join(home, 'models.json')
@@ -414,4 +462,106 @@ describe('codex-model-catalog-probe offline bundled fallback handling', () => {
       expect(store.probeDue('codex-fp')).toBe(false)
     }
   )
+})
+
+describe('codex-model-catalog-probe bounds and bundled fallback', () => {
+  it('bounds the session and RPC waits instead of requesting no timeout', async () => {
+    const home = await createTempCodexHome()
+    const invocations: { timeoutMs?: number | null }[] = []
+    const requestTimeouts: Record<string, number | null | undefined> = {}
+    const probe = createCodexModelCatalogProbe({
+      resolveCommand: () => ({ command: 'codex', prefixArgs: [] }),
+      resolveEnvironment: async () => ({}),
+      runSession: async (invocation, body) => {
+        invocations.push(invocation)
+        return body({
+          request: async (method, _params, options) => {
+            requestTimeouts[method] = options?.timeoutMs
+            if (method === 'account/read') {
+              return { account: { type: 'chatgpt' }, requiresOpenaiAuth: true }
+            }
+            if (method === 'config/read') {
+              return { config: {} }
+            }
+            if (method === 'model/list') {
+              return { data: [modelRow('gpt-6-astra', true)], nextCursor: null }
+            }
+            return {}
+          },
+          notify: () => {}
+        })
+      }
+    })
+
+    const resolved = await probe.resolve!({ variable: 'CODEX_HOME', path: home }, home, 'recover')
+    const success = await resolved.run()
+
+    expect(success.models.map((model) => model.id)).toEqual(['gpt-6-astra'])
+    expect(invocations).toHaveLength(1)
+    expect(invocations[0]?.timeoutMs).toBeTypeOf('number')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
+    expect(invocations[0]?.timeoutMs as number).toBeLessThanOrEqual(
+      AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS
+    )
+    expect(requestTimeouts['account/read']).toBeTypeOf('number')
+    expect(requestTimeouts['model/list']).toBeTypeOf('number')
+  })
+
+  // Spawning the alternate probe plus the temporary home setup can exceed Vitest's default timeout on CI.
+  it('serves bundled models from an isolated home when the authenticated session stalls', async () => {
+    const home = await createTempCodexHome()
+    await writeFile(join(home, 'config.toml'), 'model = "gpt-6-astra"\n')
+    const seenHomes: string[] = []
+    let primaryAborted = false
+    const probe = createCodexModelCatalogProbe({
+      bundledFallbackAfterMs: 10,
+      resolveCommand: () => ({ command: 'codex', prefixArgs: [] }),
+      resolveEnvironment: async () => ({}),
+      runSession: async (invocation, body) => {
+        const codexHome = invocation.env?.CODEX_HOME ?? ''
+        seenHomes.push(codexHome)
+        if (codexHome === home) {
+          return new Promise((_resolve, reject) => {
+            const stop = (): void => {
+              primaryAborted = true
+              reject(new Error('stopped'))
+            }
+            if (invocation.signal?.aborted) {
+              stop()
+            } else {
+              invocation.signal?.addEventListener('abort', stop, { once: true })
+            }
+          })
+        }
+        return body({
+          request: async (method) => {
+            if (method === 'config/read') {
+              return { config: { model: 'gpt-6-astra' } }
+            }
+            if (method === 'model/list') {
+              return {
+                data: [modelRow('gpt-bundled', true), modelRow('gpt-6-astra')],
+                nextCursor: null
+              }
+            }
+            return {}
+          },
+          notify: () => {}
+        })
+      }
+    })
+
+    // ast-grep-ignore: test-no-wall-clock -- the test proves the stalled session falls back within the real time budget
+    const started = Date.now()
+    const result = await probe({ variable: 'CODEX_HOME', path: home }, { cwd: home })
+
+    // ast-grep-ignore: test-no-wall-clock -- the test asserts the measured fallback wall-clock duration
+    expect(Date.now() - started).toBeLessThan(1_000)
+    expect(result.models.map((model) => model.id)).toEqual(['gpt-bundled', 'gpt-6-astra'])
+    expect(result.offlineFallback).toBe(true)
+    expect(result.accountKnown).toBe(false)
+    expect(primaryAborted).toBe(true)
+    expect(seenHomes).toHaveLength(2)
+    expect(seenHomes[1]).not.toBe(home)
+  }, 5_000)
 })

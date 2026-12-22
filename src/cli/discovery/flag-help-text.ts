@@ -20,7 +20,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--direction <dir>      Direction: up|down|left|right for scroll, horizontal|vertical for split',
   'display-name': '--display-name <name>  Override the Orca display name',
   environment:
-    "--environment <selector> Run against a saved paired Orca server (id or name), a WSL host it relays (the `relayed-wsl:` selector `orca host list` prints), or `local` for this machine's own Orca over ORCA_ENVIRONMENT/ORCA_PAIRING_CODE; terminal handles belong to the server that issued them",
+    "--environment <selector> Run against a saved paired Orca server (id or name), a WSL host it relays (the `relayed-wsl:` selector `orca host list --include-wsl` prints), or `local` for this machine's own Orca over ORCA_ENVIRONMENT/ORCA_PAIRING_CODE; terminal handles belong to the server that issued them",
   'pairing-code':
     '--pairing-code <code>  Run against a remote Orca server using an orca://pair?... code',
   'element-index': '--element-index <n>   Element index from get-app-state',
@@ -30,6 +30,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--wait-submit <seconds> Wait up to this long to see the prompt start a turn; never resends',
   'retry-request':
     '--retry-request <id>  Reissue an earlier request by its ID; replays its result instead of repeating it',
+  'retry-launch':
+    '--retry-launch <operationId> Re-issue a lost agent launch with the operation ID from its error',
   focus: '--focus                Reveal the created terminal session in Orca',
   headless:
     '--headless             On a server or SSH host, open the tab in its own headless browser',
@@ -37,6 +39,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'from-x': '--from-x <x>           Source window-local x coordinate',
   'from-y': '--from-y <y>           Source window-local y coordinate',
   help: '--help                 Show this help message',
+  'include-wsl': '--include-wsl         Ask paired desktops for their WSL hosts',
   'include-visual-layouts': '--include-visual-layouts Include tab and pane topology in JSON output',
   interrupt: '--interrupt            Send as an interrupt-style input when supported',
   'keep-open': '--keep-open            Stay open after the worker finishes',
@@ -55,6 +58,11 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   local: '--local                Target the current project instead of the global install',
   skill: '--skill <name>         Bundled skill to act on; repeat for several',
   'max-elements': '--max-elements <n>    Show at most n elements of the accessibility tree',
+  'memory-role':
+    '--memory-role <role>  Shared-memory role: root (every project index), lead (its --host-project indexes) or worker',
+  'host-project':
+    '--host-project <id>   Project id the lead keeps the shared-memory index of; repeat for several',
+  'host-project-clear': '--host-project-clear   Empty the bot’s list of hosted projects',
   mode: '--mode <mode>          Mode such as edit, diff, or both',
   model: '--model <id>          Provider model id for a new agent launch',
   effort: '--effort <level>      Reasoning effort for the selected model',
@@ -100,7 +108,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'to-y': '--to-y <y>             Destination window-local y coordinate',
   worktree:
     '--worktree <selector>  Worktree selector such as identity:<identity>, id:<repo-id>::<path>, folder:<id> (where the command takes folder workspaces), name:<displayName>, branch:<branch>, issue:<number>, path:<path>, or active/current',
-  workspace: '--workspace <selector> Existing worktree selector for automation runs',
+  workspace:
+    "--workspace <path>     Folder a bot's chats run in; automation runs also take a worktree selector",
   'workspace-status':
     '--workspace-status <id> Board status id (defaults: todo, in-progress, in-review, completed)',
   staged: '--staged               Open staged source-control changes',

@@ -34,7 +34,7 @@ const IS_WINDOWS = navigator.userAgent.includes('Windows')
 
 /** A bot's home, shown from the user's home rather than as a full path. */
 export function botFolderDisplay(folder: string, windows = IS_WINDOWS): string {
-  return windows ? `%USERPROFILE%\\.orca\\bots\\${folder}` : `~/.orca/bots/${folder}`
+  return windows ? `%USERPROFILE%\\.yard\\bots\\${folder}` : `~/.yard/bots/${folder}`
 }
 
 /** A bot chat its agent refused, as native chat words it. Its host calls itself this computer, so
@@ -68,7 +68,8 @@ export function botFailureMessage(error: unknown): string | null {
 
 /** The host's own words for a refusal, translated when it sent a code. */
 export function botErrorText(error: unknown): string {
-  return botFailureMessage(error) ?? (error instanceof Error ? error.message : String(error))
+  const text = botFailureMessage(error) ?? (error instanceof Error ? error.message : String(error))
+  return text.trim() || translate('bots.errors.generic', 'Something went wrong. Try again.')
 }
 
 // A sentence for people: capital first, end punctuation, and no snake_case code inside.

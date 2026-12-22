@@ -16,7 +16,10 @@ const REVIEWED_ROOT_ENTRIES = new Set([
   '.coderabbit.yaml',
   '.mcp.json',
   'cloud',
-  'opencode.json'
+  'opencode.json',
+  // Fork handover/template docs stay at the repository root.
+  'HANDOVER.md',
+  'YARD-TEMPLATES.md'
 ])
 
 function checkRootDirectoryEntries(argv) {

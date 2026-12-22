@@ -50,9 +50,14 @@ export function profileStateRoot(paths: ProfileStatePaths = resolveProfileStateP
     join(paths.home, '.orca'),
     ...(paths.xdgDataHome ? [join(paths.xdgDataHome, 'Orca')] : [])
   ].map(comparable)
+  // Yard's own standard profile maps to ~/.yard, mirroring how the Orca profile maps to ~/.orca.
+  const yardProfiles = [join(paths.appData, 'yard'), join(paths.home, '.yard')].map(comparable)
   const machineDataRoot =
     comparable(dirname(paths.userData)) === comparable(paths.home) &&
     MACHINE_DATA_ROOT.test(basename(userData))
+  if (yardProfiles.includes(userData)) {
+    return join(paths.home, '.yard')
+  }
   return standardProfiles.includes(userData) || machineDataRoot
     ? join(paths.home, '.orca')
     : paths.userData

@@ -45,6 +45,7 @@ import { isTaskViewPresetId } from '../../../../shared/work-items/task-preset-qu
 import { normalizeAllowedUncHosts } from '../../../../shared/file-access/unc-host'
 import { normalizePausedAccounts } from '../../../../shared/settings/paused-accounts'
 import { normalizeWorkspaceDirHistory } from '../../../../shared/worktree/paths/orca-workspace-layout'
+import { normalizeLoadedBotsTlCreateSettings } from '../../../../shared/settings/bots-tl-create-settings'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
@@ -249,7 +250,8 @@ export function normalizeLoadedGlobalSettings(
       parsed.settings?.commitMessageAi ?? defaults.settings.commitMessageAi
     ),
     voice: { ...voice, sttModel: replaceRetiredSpeechModelId(voice.sttModel) },
-    voiceDictationModeDefaultedToAuto: true
+    voiceDictationModeDefaultedToAuto: true,
+    ...normalizeLoadedBotsTlCreateSettings(parsed.settings)
   }
 }
 

@@ -25,6 +25,7 @@ import {
   ContextMenuShortcut
 } from '@/components/ui/context-menu'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { openFileInBrowserTab } from '@/lib/browser/documents/file-preview'
@@ -56,6 +57,7 @@ const isMac = navigator.userAgent.includes('Mac')
 type FileExplorerRowContextMenuProps = Pick<
   FileExplorerRowProps,
   | 'node'
+  | 'workspaceId'
   | 'isExpanded'
   | 'deleteShortcutLabel'
   | 'connectionId'
@@ -80,6 +82,7 @@ type FileExplorerRowContextMenuProps = Pick<
 
 export function FileExplorerRowContextMenu({
   node,
+  workspaceId = null,
   isExpanded,
   deleteShortcutLabel,
   connectionId,
@@ -103,7 +106,9 @@ export function FileExplorerRowContextMenu({
 }: FileExplorerRowContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const openMarkdownPreview = appStoreActions.openMarkdownPreview
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const storeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeWorktreeId = workspaceId ?? storeWorktreeId
+  const placementWorkspaceId = storeWorktreeId ?? activeWorktreeId
   const copyPathShortcutLabel = useShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useShortcutLabel('fileExplorer.copyRelativePath')
   const findInFolderShortcutLabel = useShortcutLabel('sidebar.search.toggle')
@@ -114,9 +119,9 @@ export function FileExplorerRowContextMenu({
   )
   const showCopyFileAction = shouldShowCopyFileAction(node, connectionId, selectionSize)
   const revealOwner = useAppStore((s) =>
-    getWorkspaceFileRevealOwner(s, s.activeWorktreeId, {
+    getWorkspaceFileRevealOwner(s, activeWorktreeId, {
       connectionId,
-      runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(s, s.activeWorktreeId)
+      runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId)
     })
   )
   const revealBlocked = isRevealOrEditorOpenBlocked(revealOwner)
@@ -127,11 +132,15 @@ export function FileExplorerRowContextMenu({
     if (!activeWorktreeId) {
       return
     }
-    const result = openFileInBrowserTab({ filePath: node.path, worktreeId: activeWorktreeId })
+    const result = openFileInBrowserTab({
+      filePath: node.path,
+      worktreeId: activeWorktreeId,
+      ...(placementWorkspaceId ? { placementWorkspaceId } : {})
+    })
     if (result.status === 'unsupported') {
       toast.error(result.message)
     }
-  }, [activeWorktreeId, node.path])
+  }, [activeWorktreeId, node.path, placementWorkspaceId])
   const handleDownload = useCallback(() => {
     // The runtime serves the bytes; a bare SSH connection id no longer has a route.
     const downloadTarget = runtimeDownloadContext ?? connectionId
@@ -222,12 +231,15 @@ export function FileExplorerRowContextMenu({
       {!node.isDirectory && activeWorktreeId && detectLanguage(node.path) === 'markdown' && (
         <ContextMenuItem
           onSelect={() =>
-            openMarkdownPreview({
-              filePath: node.path,
-              relativePath: fileExplorerNodeTabRelativePath(node),
-              worktreeId: activeWorktreeId,
-              language: 'markdown'
-            })
+            openMarkdownPreview(
+              {
+                filePath: node.path,
+                relativePath: fileExplorerNodeTabRelativePath(node),
+                worktreeId: activeWorktreeId,
+                language: 'markdown'
+              },
+              placementWorkspaceId ? { placementWorkspaceId } : undefined
+            )
           }
         >
           <Eye />

@@ -1,8 +1,9 @@
 import { appendFile } from 'node:fs/promises'
-import { loadavg } from 'node:os'
+import { freemem, loadavg } from 'node:os'
 import { join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { hasActiveTraceSink, startSpan } from '../observability/tracer'
+import { createLayoutFallbackWindowTracker } from '../../shared/workspace-layout/layout-fallback-counters'
 import {
   getSystemPowerTimestamps,
   subscribeSystemPowerLifecycle,
@@ -50,6 +51,7 @@ const MAIN_STALL_SUMMARY: EventLoopStallSummaryOptions = {
 }
 /** Long enough to fit a SQL statement's leading clause, short enough to keep the span small. */
 const SYNC_CALL_LABEL_CHARS = 160
+const MB = 1024 * 1024
 
 export type EventLoopDelayWindow = {
   process: 'main' | 'orcad'
@@ -80,7 +82,8 @@ function mainThreadCpuMs(): number {
 
 export function traceStallWindow(
   processKind: EventLoopDelayWindow['process'],
-  readPowerContext?: () => EventLoopPowerContext | null
+  readPowerContext?: () => EventLoopPowerContext | null,
+  readExtra?: () => object | undefined
 ): (window: EventLoopStallWindow) => void {
   return (window: EventLoopStallWindow): void => {
     const powerContext = readPowerContext?.() ?? null
@@ -95,6 +98,12 @@ export function traceStallWindow(
         'eventLoop.cpuMs': window.cpuMs,
         'eventLoop.uncountedMaxGapMs': window.uncountedMaxGapMs,
         'eventLoop.idleTickMaxCpuMs': window.idleTickMaxCpuMs,
+        ...(window.minRssBytes === undefined
+          ? {}
+          : { 'eventLoop.minRssMB': Math.round(window.minRssBytes / MB) }),
+        ...(window.rssBytesAtMaxGap === undefined
+          ? {}
+          : { 'eventLoop.rssMBAtMaxGap': Math.round(window.rssBytesAtMaxGap / MB) }),
         ...(window.maxGapWallDriftMs === undefined
           ? {}
           : { 'eventLoop.maxGapWallDriftMs': window.maxGapWallDriftMs }),
@@ -124,12 +133,15 @@ export function traceStallWindow(
                 : { 'eventLoop.longGapSyncCallCpuMs': Math.round(window.longGapSyncCall.cpuMs) })
             }
           : {}),
+        ...readExtra?.(),
         ...(powerContext?.systemIdleState === undefined
           ? {}
           : { 'host.systemIdleState': powerContext.systemIdleState }),
         ...(powerContext?.onBatteryPower === undefined
           ? {}
           : { 'host.onBatteryPower': powerContext.onBatteryPower }),
+        // Free physical memory stays cheap to read on Windows, where loadAvg1m is unavailable.
+        'host.freeMemMB': Math.round(freemem() / MB),
         // A busy machine starves main without main doing anything; Windows reports no load average.
         ...(process.platform === 'win32' ? {} : { 'host.loadAvg1m': loadavg()[0] })
       }
@@ -189,6 +201,7 @@ export function startEventLoopDelayProbe(
   const delayReport = isEventLoopDelayProbeEnabled(env)
     ? createDelayReport(processKind, userDataPath, startedAt)
     : null
+  const fallbacks = processKind === 'main' ? createLayoutFallbackWindowTracker() : null
   const stallSummary =
     processKind === 'main'
       ? createEventLoopStallSummary(
@@ -197,12 +210,13 @@ export function startEventLoopDelayProbe(
             ...MAIN_STALL_SUMMARY,
             ...(delayReport ? {} : { idle: MAIN_IDLE_TICKS }),
             syncCalls: { longest: longestSyncCall, reset: resetSyncCalls },
+            onWindowReset: fallbacks?.reset,
             power: {
               suspendCount: systemSuspendCount,
               timestamps: getSystemPowerTimestamps
             }
           },
-          traceStallWindow(processKind, readPowerContext),
+          traceStallWindow(processKind, readPowerContext, fallbacks?.readSpanAttributes),
           startedWallAt
         )
       : null
@@ -219,7 +233,8 @@ export function startEventLoopDelayProbe(
   const schedule = (delayMs: number): void => {
     setTimeout(() => {
       const now = performance.now()
-      const nextDelayMs = stallSummary?.tick(now, mainThreadCpuMs(), Date.now()) ?? TICK_MS
+      const nextDelayMs =
+        stallSummary?.tick(now, mainThreadCpuMs(), Date.now(), process.memoryUsage.rss()) ?? TICK_MS
       delayReport?.(now)
       schedule(nextDelayMs)
     }, delayMs).unref?.()

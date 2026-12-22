@@ -60,8 +60,8 @@ export const BotMemberSchema = lazyZodSchema(() =>
     workspaceId: z.string().min(1).optional(),
     /** The service's picture of them, as it gave it when they were added; Slack's only. */
     avatarUrl: optionalConnectorAvatarUrl,
-    /** `app`: another Slack app's bot user; `role`: a Discord role. Absent for a person; an unknown kind reads as absent, so a newer one never voids the bot. */
-    kind: z.enum(['app', 'role']).optional().catch(undefined)
+    /** `app`: another Slack app's bot user; `role`: a Discord role; `group`: a Feishu/Lark group. Absent for a person; an unknown kind reads as absent, so a newer one never voids the bot. */
+    kind: z.enum(['app', 'role', 'group']).optional().catch(undefined)
   })
 )
 
@@ -150,13 +150,34 @@ export const BotItemsStaleSchema = lazyZodSchema(() =>
 )
 export type BotItemsStale = z.infer<typeof BotItemsStaleSchema>
 
+/** A TL that created a bot directly (`orca bot create --direct`), and its role then. */
+export const BotCreatedByTlSchema = lazyZodSchema(() =>
+  z.object({
+    botId: z.string().min(1),
+    role: z.enum(['root', 'lead']),
+    name: z.string(),
+    at: z.number()
+  })
+)
+/** The owner's own terminal created a bot directly. */
+export const BotCreatedByOwnerSchema = lazyZodSchema(() =>
+  z.object({
+    kind: z.literal('owner'),
+    at: z.number()
+  })
+)
+export const BotCreatedBySchema = lazyZodSchema(() =>
+  z.union([BotCreatedByTlSchema, BotCreatedByOwnerSchema])
+)
+export type BotCreatedBy = z.infer<typeof BotCreatedBySchema>
+
 export const BotSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
     name: BotNameSchema,
     /** v1 bots live on this computer; SSH and WSL hosts come later. */
     hostId: z.literal(LOCAL_EXECUTION_HOST_ID),
-    /** The home's name in ~/.orca/bots, reserved at create; never a path, so it cannot point outside. */
+    /** The home's name in ~/.yard/bots, reserved at create; never a path, so it cannot point outside. */
     folder: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
     /** The bot's home folder workspace, in the hidden Bots project group. */
     folderWorkspaceId: z.string().min(1),
@@ -177,9 +198,10 @@ export const BotSchema = lazyZodSchema(() =>
     paused: z.boolean(),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
-    /** On Default, by Home chat: the mode Orca last gave it, at creation or from the Settings default,
-     *  or `picked` once it was found on another mode, picked in that chat, which it keeps until a reset
-     *  to Default. A Home with no entry takes the default once. Older hosts drop it. */
+    /** On Default, by Home chat or group seat: the mode Orca last gave it, at creation or from the
+     *  Settings default, or `picked` once it was found on another mode, picked in that chat, which it
+     *  keeps until a reset to Default. A Home with no entry takes the default once; a seat with no
+     *  entry follows only if already on the default, else it is `picked`. Older hosts drop it. */
     homePermissionFollowed: z
       .record(z.string().min(1), z.enum(['picked', 'own', ...AGENT_CHAT_PERMISSION_MODES]))
       .optional()
@@ -210,8 +232,6 @@ export const BotSchema = lazyZodSchema(() =>
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
       .optional()
       .catch(undefined),
-    /** Whether Orca Home-chat turns mirror to the owner's Telegram DM; absent is off. */
-    telegramMirror: z.boolean().optional().catch(undefined),
     /** Connected local Feishu/Lark apps; absent on older records, dropped cleanly if malformed. */
     larkApps: z
       .array(BotLarkLinkSchema)
@@ -233,6 +253,16 @@ export const BotSchema = lazyZodSchema(() =>
     skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
     /** Optional bound Project id; absent keeps the bot as a standalone folder bot. Older hosts drop it. */
     projectId: z.string().min(1).max(256).optional().catch(undefined),
+    /** Optional working directory for the bot's chats (absolute path on the host). Absent keeps the
+     *  bot's home folder as the chat cwd. Older hosts drop it. */
+    workspace: z.string().trim().min(1).max(4096).optional().catch(undefined),
+    /** Shared-memory role: root keeps every project's index (and its own MEMORY.md), a lead the
+     *  projects in `hostProjects`, workers only add fact files. Absent reads as worker. Older
+     *  hosts drop it. */
+    memoryRole: z.enum(['root', 'lead', 'worker']).optional().catch(undefined),
+    /** Projects (ids) this bot leads the shared memory of; root needs none, it leads them all.
+     *  Older hosts drop it. */
+    hostProjects: z.array(z.string().min(1)).max(50).optional().catch(undefined),
     /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.
      *  Absent or malformed reads as none — never ambient inheritance. */
     projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),
@@ -295,6 +325,8 @@ export const BotSchema = lazyZodSchema(() =>
     sharedFrom: BotSharedFromSchema.optional().catch(undefined),
     /** The built-in template it was made from. */
     templateId: z.string().max(64).optional().catch(undefined),
+    /** The TL or owner terminal that created this bot directly; absent when the owner created it in Orca. Older hosts drop it. */
+    createdBy: BotCreatedBySchema.optional().catch(undefined),
     createdAt: z.number(),
     updatedAt: z.number()
   })

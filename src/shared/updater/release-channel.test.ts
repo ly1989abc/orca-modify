@@ -35,6 +35,15 @@ describe('retired daily release channel', () => {
   })
 })
 
+// Fork: every update feed URL derives from this repo; an upstream merge must not silently restore stablyai/orca.
+describe('fork update channel', () => {
+  it('serves main-repo channels from the fork repository', () => {
+    expect(MAIN_RELEASE_REPO).toBe('ly1989abc/orca-modify')
+    expect(getReleaseRepoForChannel('stable')).toBe('ly1989abc/orca-modify')
+    expect(getReleaseRepoForChannel('rc')).toBe('ly1989abc/orca-modify')
+  })
+})
+
 describe('Windows bridge update manifests', () => {
   it('routes Windows main-repo channels to stable*.yml while preserving dev channels, macOS, and Linux', () => {
     expect(WINDOWS_X64_UPDATE_CHANNEL).toBe('stable')

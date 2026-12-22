@@ -17,6 +17,12 @@ import { WorkspaceCleanupRulesParam } from '../workspace-cleanup/workspace-clean
 import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agent-chat-permission-mode'
 import { PR_AUTO_REFRESH_CADENCES } from '../../source-control/hosted-review/review-refresh-policy'
 import { HOST_OWNED_SETTING_UPDATE_SHAPE } from '../../settings/host-owned-settings'
+import { HostChatNamingUpdateSchema } from '../../settings/host-chat-naming-settings'
+import { BOTS_TL_CREATE_LIMIT_MAX } from '../../settings/bots-tl-create-settings'
+
+export const BotsTlCreateLimitParam = lazyZodSchema(() =>
+  z.number().int().min(1).max(BOTS_TL_CREATE_LIMIT_MAX)
+)
 
 export const TaskProviderParam = lazyZodSchema(() =>
   z.custom<TaskProvider>(isTaskProvider, {
@@ -163,15 +169,30 @@ export const SettingsUpdate = lazyZodSchema(() =>
         .optional(),
       nativeChatResumeWorkOnRestart: z.boolean().optional(),
       nativeChatPermissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
+      botFollowUps: z.enum(['queue', 'steer']).optional(),
       nativeChatQueueFollowUps: z.boolean().optional(),
       nativeChatCiResultLines: z.boolean().optional(),
-      antigravityChatNaming: z.boolean().optional(),
+      chatNaming: HostChatNamingUpdateSchema.optional(),
       /** This host's own notification switches; see HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY. */
       hostNotifications: HostNotificationSettingsUpdate.optional(),
       workspaceCleanupPolicy: WorkspaceCleanupRulesParam.optional(),
       prAutoRefresh: z.enum(PR_AUTO_REFRESH_CADENCES).optional(),
       newTabMenuLayout: z.unknown().transform(normalizeNewTabMenuLayout).optional(),
-      floatingTerminalNewTabMenuLayout: z.unknown().transform(normalizeNewTabMenuLayout).optional()
+      floatingTerminalNewTabMenuLayout: z.unknown().transform(normalizeNewTabMenuLayout).optional(),
+      /** The router gateway new sessions route through; null keeps routing off. */
+      routerGatewayUrl: z.string().trim().max(2_048).nullable().optional(),
+      /** The saved Orca server holding the master copy of project shared memory; null = this host. */
+      memoryHost: z.string().trim().max(512).nullable().optional(),
+      /** Owner switch: allow root/lead bots to create bots directly. */
+      botsTlCreateEnabled: z.boolean().optional(),
+      /** Per-TL live-created bot cap; deleting a bot frees its place. */
+      botsTlCreateMaxLivePerTl: BotsTlCreateLimitParam.optional(),
+      /** Per-TL rolling 24h creation cap; deleting a bot keeps its place. */
+      botsTlCreateMaxPerTlPerDay: BotsTlCreateLimitParam.optional(),
+      /** Host-wide bot cap. */
+      botsTlCreateMaxTotalBots: BotsTlCreateLimitParam.optional(),
+      /** Allow TL direct creation past the quotas above; still recorded. */
+      botsTlCreateAllowOverQuota: z.boolean().optional()
     })
     .strict()
     .default({})

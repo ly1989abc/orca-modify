@@ -172,7 +172,7 @@ function writeAgentModelCatalogSuccess(
     (unchanged ? previous : undefined) ??
     entryFromSuccess(fingerprint, agent, success, source, accountKnown)
   if (!observed) {
-    if (settled && source === 'discovery' && independentAgentModelCatalog(agent)) {
+    if (settled && source === 'discovery') {
       state.failures.probeFailed(fingerprint, agent, new Error('agent listed no models'))
     }
     return null

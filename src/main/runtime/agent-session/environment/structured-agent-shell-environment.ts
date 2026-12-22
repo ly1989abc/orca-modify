@@ -1,5 +1,10 @@
 import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import {
+  createWindowsAppPathSnapshot,
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../../pty/environment/windows-app-path'
+import {
   loginShellEnvironmentRevision,
   resolveLoginShellEnvironment
 } from '../../../startup/shell-environment/login-shell-environment'
@@ -15,6 +20,7 @@ import {
 } from '../../../pty/environment/windows-path-segment-merge'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
+import { routerSessionEnv } from '../../../router-gateway/router-gateway-wiring'
 import { stripInheritedAgentSessionEnv } from '../../../../shared/agent-launch/startup/parent-agent-session-env'
 import {
   nativeChatShellEnvironmentPolicy,
@@ -53,13 +59,15 @@ function pickShellVariables(
 /**
  * The env every structured chat child starts from, before its provider pins an account.
  * Inheriting everything is the login-shell snapshot as-is; otherwise Orca's own env plus
- * the baseline and listed shell variables.
+ * the baseline and listed shell variables. `routerEnv` (the model-router gateway's pick)
+ * overrides the inherited values; the user's per-agent overlay still wins over both.
  */
 export function structuredAgentBaseEnvironment(input: {
   shellEnv: NodeJS.ProcessEnv
   policy: NativeChatShellEnvironmentPolicy
   processEnv?: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
+  routerEnv?: Record<string, string>
 }): Record<string, string> {
   const platform = input.platform ?? process.platform
   const base = input.policy.inheritAll
@@ -77,7 +85,14 @@ export function structuredAgentBaseEnvironment(input: {
   }
   // The user's per-agent overlay, applied later, owns any deliberate session values.
   stripInheritedAgentSessionEnv(base, { platform })
-  return base
+  inheritWindowsDiscoveryPath(input.shellEnv, base, platform)
+  if (
+    !input.policy.inheritAll &&
+    readWindowsDiscoveryPath(base, platform) === base[resolvePathEnvKey(base, platform, {})]
+  ) {
+    inheritWindowsDiscoveryPath(input.processEnv ?? process.env, base, platform)
+  }
+  return { ...base, ...input.routerEnv }
 }
 
 // Share one capture across launch bursts while discovering newly installed CLIs without restart.
@@ -94,7 +109,7 @@ export async function hostShellEnvironment(cachedOnly = false): Promise<NodeJS.P
   if (!windows) {
     return env
   }
-  const withSavedPath = { ...env }
+  const withSavedPath = createWindowsAppPathSnapshot(env)
   if (cachedOnly) {
     mergeWindowsPathSegments(
       withSavedPath,
@@ -146,7 +161,7 @@ export async function captureHostShellEnvironment<T>(
     capture,
     project: capture()
   }))
-  const before = { ...(await cachedShell) }
+  const before = createWindowsAppPathSnapshot(await cachedShell)
   if (process.platform === 'win32') {
     mergeWindowsPathSegments(before, cachedPath, process.platform, process.env)
   }
@@ -159,7 +174,9 @@ export async function captureHostShellEnvironment<T>(
       resolveLoginShellEnvironment({ startedAfter: freshAfter }),
       readPersistedWindowsPathSegmentsAsync({ forceRefresh: true, startedAfter: freshAfter })
     ]).catch(() => {})
-    const after = { ...(await resolveLoginShellEnvironment({ cachedOnly: true })) }
+    const after = createWindowsAppPathSnapshot(
+      await resolveLoginShellEnvironment({ cachedOnly: true })
+    )
     if (process.platform === 'win32') {
       mergeWindowsPathSegments(
         after,
@@ -184,12 +201,13 @@ export async function captureHostShellEnvironment<T>(
 export async function resolveHostAgentBaseEnvironment(
   settings: Pick<
     GlobalSettings,
-    'nativeChatInheritShellEnvironment' | 'nativeChatShellEnvironmentVariables'
+    'nativeChatInheritShellEnvironment' | 'nativeChatShellEnvironmentVariables' | 'routerGatewayUrl'
   >
 ): Promise<Record<string, string>> {
   return structuredAgentBaseEnvironment({
     shellEnv: await hostShellEnvironment(),
-    policy: nativeChatShellEnvironmentPolicy(settings)
+    policy: nativeChatShellEnvironmentPolicy(settings),
+    routerEnv: await routerSessionEnv(settings.routerGatewayUrl)
   })
 }
 
@@ -201,6 +219,8 @@ export type StructuredAgentEnvironmentSources = {
   resolveShellEnvironmentPolicy?: () => NativeChatShellEnvironmentPolicy
   /** The user's per-agent environment overlay from settings. */
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
+  /** The model-router gateway's env, read per acquisition so settings and health changes reach new chats. */
+  resolveRouterEnv?: () => Promise<Record<string, string>>
 }
 
 /** Reread policy and agent overlays on each acquisition so settings changes reach new chats without restart. */
@@ -224,7 +244,8 @@ export function createStructuredAgentEnvironmentResolvers(
     structuredAgentBaseEnvironment({
       shellEnv: await shellEnvironment(cachedOnly),
       policy: sources.resolveShellEnvironmentPolicy?.() ?? nativeChatShellEnvironmentPolicy(null),
-      processEnv: sources.processEnvironment
+      processEnv: sources.processEnvironment,
+      routerEnv: await sources.resolveRouterEnv?.()
     })
   return {
     refreshAfterMissingProgram: injected
@@ -271,12 +292,17 @@ export function createStructuredAgentEnvironmentResolvers(
       }
     },
     resolveBaseEnvironment: resolveBase,
-    resolveAgentEnvironment: async (agent, cachedOnly) =>
-      overlayEnvironmentVariables(
-        await resolveBase(cachedOnly),
-        sources.resolveAgentLaunchEnv?.(agent),
-        process.platform
-      )
+    resolveAgentEnvironment: async (agent, cachedOnly) => {
+      const base = await resolveBase(cachedOnly)
+      const overlay = sources.resolveAgentLaunchEnv?.(agent)
+      const overlaid = overlayEnvironmentVariables(base, overlay, process.platform)
+      const overridesPath =
+        overlay !== undefined && Object.keys(overlay).some((key) => key.toLowerCase() === 'path')
+      if (!overridesPath) {
+        inheritWindowsDiscoveryPath(base, overlaid)
+      }
+      return overlaid
+    }
   }
 }
 

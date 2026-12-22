@@ -1,4 +1,8 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { readDeletedBotHomes } from '../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import { deleteFolderWorkspaceRow } from './folder-workspace-deletion'
 import type { RuntimeProjectGroupDependencies } from './runtime-project-group-contract'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -7,6 +11,7 @@ function createDeps(args: {
   folderWorkspaceId: string
   botFolderWorkspaceId?: string
   botGroupFolderWorkspaceId?: string
+  folderPath?: string
 }) {
   const removeFolderWorkspace = vi.fn(() => true)
   const rawStore = {
@@ -15,7 +20,7 @@ function createDeps(args: {
         id: args.folderWorkspaceId,
         projectGroupId: 'group-1',
         name: 'Home',
-        folderPath: '/tmp/home'
+        folderPath: args.folderPath ?? '/tmp/home'
       }
     ],
     getProjectGroups: () => [],
@@ -75,5 +80,26 @@ describe('deleteFolderWorkspaceRow bot home guard', () => {
       deleteFolderWorkspaceRow(deps, 'fw-bot', { allowBotHome: true, discardUnsavedDrafts: true })
     ).resolves.toEqual({ deleted: true })
     expect(removeFolderWorkspace).toHaveBeenCalledWith('fw-bot')
+  })
+
+  it('remembers a deleted bot home workspace so its chats still read as bot chats', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-bot-home-delete-'))
+    try {
+      const folderPath = join(root, 'reviewer')
+      const { deps } = createDeps({
+        folderWorkspaceId: 'fw-bot',
+        botFolderWorkspaceId: 'fw-bot',
+        folderPath
+      })
+      await expect(
+        deleteFolderWorkspaceRow(deps, 'fw-bot', {
+          allowBotHome: true,
+          discardUnsavedDrafts: true
+        })
+      ).resolves.toEqual({ deleted: true })
+      expect(readDeletedBotHomes(root)).toEqual([{ folderWorkspaceId: 'fw-bot', folderPath }])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })

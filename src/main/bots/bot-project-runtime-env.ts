@@ -1,9 +1,12 @@
 import type { Bot } from '../../shared/bot-types'
+import type { Project } from '../../shared/project/project-types'
+import type { Repo } from '../../shared/repository/repo-types'
 import {
   resolveProjectRuntimeContext,
   type ProjectRuntimeContextStore,
   type ResolveProjectRuntimeContextArgs
 } from '../runtime/project-context/project-runtime-context-resolver'
+import { projectOfLaunchDirectory } from './bot-workspace-directory'
 
 export type BotProjectRuntimeEnvStore = Partial<ProjectRuntimeContextStore>
 
@@ -75,18 +78,97 @@ export function getBotProjectDisabledSkills(
 
 /** Resolves a bot session's project envVars. Never seals owner secrets into long-lived bot processes. */
 export async function resolveBotSessionEnv(
-  bot: Pick<Bot, 'id' | 'projectId' | 'projectSecretGrants' | 'skillProjects'> | null,
-  store: BotProjectRuntimeEnvStore | undefined
+  bot: Pick<
+    Bot,
+    'id' | 'projectId' | 'projectSecretGrants' | 'skillProjects' | 'memoryRole' | 'hostProjects'
+  > | null,
+  store: BotProjectRuntimeEnvStore | undefined,
+  /** The chat's folder, for its lead role: a bot leads the projects in its hostProjects. */
+  launchDirectory?: string,
+  /** The model-router gateway's env for this session; absent adds nothing. */
+  routerEnv?: Record<string, string>,
+  /** The chat's execution host, so its folder matches the project's repos on that host. */
+  executionHostId?: string
 ): Promise<Record<string, string>> {
-  if (!bot?.projectId) {
+  if (!bot) {
     return {}
   }
-  const resolved = await resolveBotProjectRuntimeEnv({
-    bot,
-    store,
-    isOwnerTurn: false
-  })
-  return resolved.env
+  const resolved = bot.projectId
+    ? await resolveBotProjectRuntimeEnv({ bot, store, isOwnerTurn: false })
+    : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: empty env literal is a plain string map.
+      { env: {} as Record<string, string> }
+  // Shared-memory role: hooks use it to keep each project's index single-writer.
+  return {
+    ...resolved.env,
+    ...routerEnv,
+    YARD_BOT_ROLE: botSessionMemoryRole(bot, store, launchDirectory, executionHostId)
+  }
+}
+
+/** The chat's shared-memory role, given the project its folder belongs to: root everywhere, a lead
+ *  in the projects it hosts, a worker otherwise. */
+export function botMemoryRoleForProject(
+  bot: Pick<Bot, 'memoryRole' | 'hostProjects'>,
+  projectOfChat: string | undefined
+): 'root' | 'lead' | 'worker' {
+  if (bot.memoryRole === 'root') {
+    return 'root'
+  }
+  return projectOfChat !== undefined && (bot.hostProjects ?? []).includes(projectOfChat)
+    ? 'lead'
+    : 'worker'
+}
+
+/** The chat's shared-memory role: root always; a lead when the chat runs inside one of the projects
+ *  the bot hosts (one of the project's repos on the chat's execution host); a worker otherwise. */
+export function botSessionMemoryRole(
+  bot: Pick<Bot, 'memoryRole' | 'hostProjects'>,
+  store: BotProjectRuntimeEnvStore | undefined,
+  launchDirectory?: string,
+  /** The chat's execution host, so its folder matches the project's repos on that host. */
+  executionHostId?: string
+): 'root' | 'lead' | 'worker' {
+  if (bot.memoryRole === 'root') {
+    return 'root'
+  }
+  if (!launchDirectory || !bot.hostProjects?.length || !store?.getProjects) {
+    return 'worker'
+  }
+  const projects = store
+    .getProjects()
+    .filter((entry) => (bot.hostProjects ?? []).includes(entry.id))
+  const project = projectOfLaunchDirectory(
+    projects,
+    hostedProjectRepos(store, projects),
+    launchDirectory,
+    executionHostId
+  )
+  return botMemoryRoleForProject(bot, project)
+}
+
+/** The repos of `projects` as the store knows them, for matching a chat's folder to a project. */
+function hostedProjectRepos(
+  store: BotProjectRuntimeEnvStore,
+  projects: readonly Pick<Project, 'sourceRepoIds' | 'members'>[]
+): Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[] {
+  const repos = new Map<string, Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>>()
+  for (const project of projects) {
+    const repoIds = [
+      ...(project.sourceRepoIds ?? []),
+      ...(project.members ?? [])
+        .map((member) => member?.repoId)
+        .filter((repoId): repoId is string => typeof repoId === 'string')
+    ]
+    for (const repoId of repoIds) {
+      if (!repos.has(repoId)) {
+        const repo = store.getRepo?.(repoId)
+        if (repo) {
+          repos.set(repoId, repo)
+        }
+      }
+    }
+  }
+  return [...repos.values()]
 }
 
 /** Resolves a Bot's Project envVars and granted secrets. Fails closed if an owner-turn granted secret is unbound or fails resolution. */

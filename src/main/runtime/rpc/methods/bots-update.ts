@@ -1,6 +1,7 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
-import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
+import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
 import { ownerOnly } from './bots-caller-gates'
+import { prepareBotAgentSetupUpdate } from '../../../bots/bot-agent-setup-validation'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
@@ -13,18 +14,43 @@ import {
   mergeBotEffectiveSkillRepoIds
 } from '../../../bots/bot-project-runtime-env'
 import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
-import { botHomeFolder } from '../../../bots/bot-home'
+import { botHomeFolder, demotedMemoryRoles } from '../../../bots/bot-home'
 import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
+import { botUpdateChangeOriginOf } from '../callers/rpc-change-origin'
 import { syncBotLaunchOptions } from '../../../bots/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 import { sameBotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
 import type { Bot } from '../../../../shared/bot-types'
+import { BOT_TOKEN_ENDED } from '../../../bots/bot-of-caller'
+import { resolveDirectBotCaller } from './bots-direct-caller'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
+  const sensitiveUpdate =
+    u.memoryRole !== undefined ||
+    u.hostProjects !== undefined ||
+    u.projectId !== undefined ||
+    u.workspace !== undefined ||
+    u.skillProjects !== undefined ||
+    u.projectSecretGrants !== undefined
+  if (sensitiveUpdate && (params.botToken !== undefined || params.callerSessionId !== undefined)) {
+    const caller = resolveDirectBotCaller(context.runtime, {
+      botToken: params.botToken,
+      callerSessionId: params.callerSessionId,
+      pairedDeviceId: context.pairedDeviceId
+    })
+    if (caller.kind === 'ended') {
+      throw new InvalidArgumentError(BOT_TOKEN_ENDED)
+    }
+    if (caller.kind !== 'owner') {
+      throw new InvalidArgumentError(
+        'A bot can’t change its memory role, host projects, project, workspace, skills or secret grants. Ask your owner to change them in Orca.'
+      )
+    }
+  }
   const isTeammate = Boolean(botShareScopeOf(context))
   if (u.slackMirror !== undefined) {
     const refusal = 'Only the owner can change what posts to Slack'
@@ -33,14 +59,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       throw new InvalidArgumentError(refusal)
     }
   }
-  if (u.telegramMirror !== undefined) {
-    const refusal = 'Only the owner can change what posts to Telegram'
-    ownerOnly(context, refusal)
-    if (isTeammate) {
-      throw new InvalidArgumentError(refusal)
-    }
-  }
-  if ((u.telegramBots !== undefined || u.telegramMirror !== undefined) && !telegramConnectorOn()) {
+  if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
   if (
@@ -74,26 +93,46 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       'Only the owner can change connector bindings through bots.update.'
     )
   }
+  const hasSetupMutation =
+    u.setupEdit !== undefined || u.agent !== undefined || u.launch !== undefined
+  const preparedSetup = hasSetupMutation
+    ? await prepareBotAgentSetupUpdate(context.runtime, params.botId, u, context.caller)
+    : null
+  const { setupEdit: _setupEdit, ...persistedUpdates } = params.updates
+  const hasNonSetupFields = Object.keys(persistedUpdates).some(
+    (key) => key !== 'agent' && key !== 'launch'
+  )
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
   const bot = await context.runtime.bots.update(params.botId, (current) => {
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
-    const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
+    const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
+    if (preparedSetup && setupFields === null && !hasNonSetupFields) {
+      return null
+    }
+    const nextUpdates: BotHostUpdates = {
+      ...persistedUpdates,
+      ...setupFields
+    }
+    const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)
     projectChanged =
-      params.updates.projectId !== undefined && current.projectId !== normalized.projectId
+      nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId
     return normalized
   })
+  // One root across all bots, and one lead per project: a promotion takes both from any other holder.
+  for (const demotion of demotedMemoryRoles(context.runtime.bots.list(), bot)) {
+    await context.runtime.bots.update(demotion.botId, demotion.updates)
+  }
   const launchChanged =
-    params.updates.launch !== undefined &&
     prior.setup !== null &&
-    (prior.setup.agent === bot.agent
-      ? !sameBotAgentSetup(prior.setup, {
-          agent: bot.agent,
-          ...(bot.launch ? { launch: bot.launch } : {})
-        })
-      : bot.launch !== undefined)
+    (prior.setup.agent !== bot.agent ||
+      !sameBotAgentSetup(prior.setup, {
+        agent: bot.agent,
+        ...(bot.launch ? { launch: bot.launch } : {})
+      }))
   if (launchChanged && prior.setup) {
-    await syncBotLaunchOptions(context.runtime, bot.id, bot.agent, prior.setup)
+    const changedBy = botUpdateChangeOriginOf(context, params)
+    await syncBotLaunchOptions(context.runtime, bot.id, bot, prior.setup, changedBy)
   }
   if (params.updates.permissionMode !== undefined) {
     await syncBotHomePermission(context.runtime, bot.id)
@@ -117,7 +156,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     await botToolRelay.revokeHostMcp(bot.id, home)
     context.runtime.notifyMcpServersChanged()
   }
-  if (params.updates.agent !== undefined) {
+  if (
+    params.updates.agent !== undefined ||
+    (prior.setup !== null && prior.setup.agent !== bot.agent)
+  ) {
     void linkBotOwnSkills(botHomeFolder(bot), { agent: bot.agent }).catch(() => {})
   }
   if (params.updates.paused === true) {

@@ -1,4 +1,5 @@
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { resolveBotWorktreeLaunchDirectory } from '../../../bots/bot-workspace-directory'
 import { resolveStructuredAgentSessionForkIntent } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-fork-intent'
 import {
   captureStructuredAgentCliSource,
@@ -25,12 +26,6 @@ import { hasPersistedStructuredAgentSessionStore as hasPersistedStructuredAgentS
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
 import { ensureStructuredAgentSessionHostAfterStartupOpen } from '../../agent-session/installation/structured-agent-session-runtime'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
-import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identity/floating-workspace-worktree'
-import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
-import {
-  isLocalBotHomeDirectory,
-  lookupFolderWorkspace
-} from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
@@ -43,6 +38,11 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     RestoreStructuredAgentSessionTabsOnceMethods['restoreStructuredAgentSessionTabsOnce']
   >
 
+  /** The bot workspace a new chat or its precheck runs in, for a bot-home workspace selector. */
+  private resolveBotHostLaunchDirectory(worktree: string): Promise<string | undefined> {
+    return resolveBotWorktreeLaunchDirectory(this, worktree)
+  }
+
   /** A workspace, or a repo a workspace is about to be created in, which runs where the repo does. */
   async getStructuredAgentSessionCreateSupport(
     place: string | { repo: string },
@@ -52,12 +52,13 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     const accountHome = () => this.resolveStructuredAgentAccountHome(agent, 'read')
     const at = { ...options, agent, runtime: this, accountHome }
     if (typeof place === 'string') {
-      const target = () => this.resolveRuntimeFileTarget(place)
       const location = await this.resolveStructuredAgentSessionLocation(place)
       return structuredAgentCreateSupportAt({
         ...at,
         location,
-        workspacePath: async () => (await target()).worktree.path
+        workspacePath: async () =>
+          (await this.resolveBotHostLaunchDirectory(place)) ??
+          (await this.resolveRuntimeFileTarget(place)).worktree.path
       })
     }
     const repo = await this.resolveRepoSelector(place.repo)
@@ -78,9 +79,10 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
 
   /** Share new-chat selection between create and createSupport so client pickers show what create will run. */
   structuredAgentSessionLaunchSeedOptions(
-    agent: StructuredAgentId
+    agent: StructuredAgentId,
+    source: 'chat' | 'configured' = 'configured'
   ): Record<string, string> | undefined {
-    return structuredLaunchSeedOptions(this.requireStore().getSettings(), agent)
+    return structuredLaunchSeedOptions(this.requireStore().getSettings(), agent, source)
   }
 
   async resolveStructuredAgentSessionCreateIntent(
@@ -97,7 +99,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
         })
       } catch (ownerConflict) {
         // Refuse transfer from a live terminal or the chat's first send starts a second writer.
-        await this.assertStructuredAdoptionTerminalWritersExited(input.agent, providerSessionId)
+        await this.assertStructuredResumeTerminalWritersExited(input.agent, input.resumeFrom)
         throw ownerConflict
       }
     }
@@ -110,16 +112,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             (source) => this.getStructuredAgentCliSourceRoute(source)
           )
         : undefined)
-    const botFolderId = folderIdOfSelector(input.worktree)
-    const botFolder = botFolderId
-      ? lookupFolderWorkspace(this.requireStore(), botFolderId)
-      : undefined
-    const botHomeFolder = botFolder && !botFolder.connectionId ? botFolder.folderPath : undefined
-    const hostLaunchDirectory = isFloatingWorkspaceSelector(input.worktree)
-      ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
-      : isLocalBotHomeDirectory(botHomeFolder)
-        ? botHomeFolder
-        : undefined
+    const hostLaunchDirectory = await this.resolveBotHostLaunchDirectory(input.worktree)
     // A fork runs where its source runs, and an adopted conversation where it was saved.
     const resolved = input.forkFrom
       ? await resolveStructuredAgentSessionForkIntent({
@@ -137,7 +130,10 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             hostLaunchDirectory
           )
         )
-    return !resolved.hostLaunchDirectory && hostLaunchDirectory
+    return !resolved.hostLaunchDirectory &&
+      !input.resumeFrom &&
+      !input.forkFrom &&
+      hostLaunchDirectory
       ? { ...resolved, hostLaunchDirectory }
       : resolved
   }
@@ -175,11 +171,9 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     const settings = this.requireStore().getSettings()
     const launchEnv = this.structuredAgentLaunchEnv(input.agent, settings)
     const options = structuredLaunchSeedOptions(
-      {
-        ...settings,
-        agentLaunchChoices: input.resumeFrom ? undefined : settings.agentLaunchChoices
-      },
-      input.agent
+      input.resumeFrom ? { ...settings, agentLaunchChoices: undefined } : settings,
+      input.agent,
+      input.seedSource ?? 'configured'
     )
     const location = await this.resolveStructuredAgentSessionLocation(input.worktree)
     const definition = this.requireRegisteredStructuredAgent(input.agent)
@@ -195,10 +189,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     }
     const resumeFrom = input.resumeFrom
     if (resumeFrom) {
-      await this.assertStructuredAdoptionTerminalWritersExited(
-        input.agent,
-        resumeFrom.providerSessionId
-      )
+      await this.assertStructuredResumeTerminalWritersExited(input.agent, resumeFrom)
     }
     const workspaceCwd = resumeFrom
       ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
@@ -297,20 +288,23 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
   }
 
   protected async prepareStructuredAgentSessionStartupRestorationOnce(): Promise<void> {
+    await this.orchestrationDbPrewarm?.awaitReady()
     const startup = this.structuredAgentSessionStartupOpen
     this.structuredAgentSessionStartupOpen = undefined
-    if (!(startup ? startup.persisted : this.hasPersistedStructuredAgentSessionStore())) {
+    if (!startup && !this.hasPersistedStructuredAgentSessionStore()) {
       return
     }
     // Load durable agent records before reconciling daemon inventory; refused hosts block only structured requests, not app startup.
     // This startup's refused open is its answer; a later chat request retries the install.
-    await ensureStructuredAgentSessionHostUnlessRefused(() =>
+    const restored = await ensureStructuredAgentSessionHostUnlessRefused(() =>
       ensureStructuredAgentSessionHostAfterStartupOpen(startup?.opened, (request) =>
         this.ensureStructuredAgentSessionHost(request)
       )
     )
-    await this.refreshMobileSessionPtyRecords()
-    await getStructuredAgentSessionHost()?.reconcileRestartLeases()
+    if (restored !== false) {
+      await this.refreshMobileSessionPtyRecords()
+      await getStructuredAgentSessionHost()?.reconcileRestartLeases()
+    }
   }
 
   protected hasPersistedStructuredAgentSessionStore(): boolean {

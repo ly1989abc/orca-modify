@@ -1,4 +1,4 @@
-import { cliErrorCode } from './cli-error'
+import { cliErrorCode } from './cli-error-code'
 
 const PLUGIN_EXIT_CODES: Readonly<Record<string, number>> = {
   plugin_invalid: 2,

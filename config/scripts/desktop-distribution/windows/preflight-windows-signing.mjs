@@ -16,13 +16,13 @@ const DEFAULT_ARCH_LAYOUTS = [
     arch: 'x64',
     unpackedDir: 'dist/win-unpacked',
     updateManifest: 'dist/latest.yml',
-    installerName: 'orca-windows-setup.exe'
+    installerName: 'yard-windows-setup.exe'
   },
   {
     arch: 'arm64',
     unpackedDir: 'dist/win-arm64-unpacked',
     updateManifest: 'dist/latest-arm64.yml',
-    installerName: 'orca-windows-setup-arm64.exe'
+    installerName: 'yard-windows-setup-arm64.exe'
   }
 ]
 

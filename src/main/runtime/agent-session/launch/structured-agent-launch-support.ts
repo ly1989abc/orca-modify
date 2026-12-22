@@ -28,6 +28,7 @@ import {
   hostShellEnvironment,
   structuredAgentBaseEnvironment
 } from '../environment/structured-agent-shell-environment'
+import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
@@ -35,6 +36,7 @@ import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-se
 import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { agentSessionInstallCommand } from '../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { routerSessionEnv } from '../../../router-gateway/router-gateway-wiring'
 
 export type LaunchEnvironmentSettings = Pick<
   GlobalSettings,
@@ -43,6 +45,7 @@ export type LaunchEnvironmentSettings = Pick<
   | 'nativeChatShellEnvironmentVariables'
   | 'httpProxyUrl'
   | 'httpProxyBypassRules'
+  | 'routerGatewayUrl'
 > &
   Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'antigravityChatAuth'>> &
   AgentLaunchProfileSettings
@@ -153,16 +156,20 @@ export async function resolveHostStructuredAgentLaunchEnvironment(
   settings: LaunchEnvironmentSettings,
   cachedOnly = false
 ): Promise<Record<string, string>> {
-  return overlayEnvironmentVariables(
-    cachedOnly
-      ? structuredAgentBaseEnvironment({
-          shellEnv: await hostShellEnvironment(true),
-          policy: nativeChatShellEnvironmentPolicy(settings)
-        })
-      : await resolveHostAgentBaseEnvironment(settings),
+  const base = cachedOnly
+    ? structuredAgentBaseEnvironment({
+        shellEnv: await hostShellEnvironment(true),
+        policy: nativeChatShellEnvironmentPolicy(settings),
+        routerEnv: await routerSessionEnv(settings.routerGatewayUrl)
+      })
+    : await resolveHostAgentBaseEnvironment(settings)
+  const overlaid = overlayEnvironmentVariables(
+    base,
     structuredAgentSettingsEnv(agent, settings),
     process.platform
   )
+  inheritWindowsDiscoveryPath(base, overlaid)
+  return overlaid
 }
 
 /** What a chat start of `agent` on this host launches from, for a child that serves no chat. */
@@ -185,7 +192,8 @@ export async function structuredAgentHostLaunchSources(
     prewarm: false,
     processEnvironment: { ...process.env },
     resolveShellEnvironmentPolicy: () => policy,
-    resolveAgentLaunchEnv: () => overlay
+    resolveAgentLaunchEnv: () => overlay,
+    resolveRouterEnv: () => routerSessionEnv(runtime.requireStore().getSettings().routerGatewayUrl)
   })
   const release = environment.bindCatalogSources([agent])
   signal.addEventListener('abort', release, { once: true })

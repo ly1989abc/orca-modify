@@ -14,6 +14,7 @@ import {
   sweepDeletedWorkspaceChatHistory
 } from './deleted-workspace-chat-history'
 import { forgetHostNativeChats } from './deleted-workspace-native-chats'
+import { rememberDeletedBotHome } from './deleted-bot-home-paths'
 import { OldOrcaChats } from './old-orca-chats'
 
 const host = vi.hoisted(() => ({
@@ -286,4 +287,62 @@ it('sweeps deleted-bot native chats and transcripts while keeping live bots, kep
   ]).toEqual([true, 1, 1])
   expect(forgotten).toEqual(['deleted-bot-old'])
   expect(deletedTranscripts).toEqual([claudeTranscript])
+})
+
+it('sweeps a deleted bot chat that ran in a workspace cwd, keeping a live bot chat in the same workspace', async () => {
+  root = mkdtempSync(join(tmpdir(), 'orca-deleted-bot-workspace-'))
+  const botsRoot = join(root, 'bots')
+  const deletedBotHome = join(botsRoot, 'deleted-ws-bot')
+  const liveBotHome = join(botsRoot, 'live-ws-bot')
+  const workspace = join(root, 'projects', 'work')
+  mkdirSync(liveBotHome, { recursive: true })
+  mkdirSync(workspace, { recursive: true })
+  rememberDeletedBotHome(botsRoot, {
+    folderWorkspaceId: 'fw-deleted-ws',
+    folderPath: deletedBotHome
+  })
+
+  const now = Date.parse('2026-06-01T12:00:00.000Z')
+  const oldAt = now - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
+  const liveBot = {
+    id: 'bot-live-ws',
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    folder: 'live-ws-bot',
+    folderWorkspaceId: 'fw-live-ws'
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double with the catalog methods the sweep reads.
+  const store = {
+    getSettings: () => ({ workspaceDir: join(root, 'workspaces'), nestWorkspaces: true }),
+    getRepos: () => [],
+    getFolderWorkspaces: () => [{ id: 'fw-live-ws', folderPath: liveBotHome }],
+    getBots: () => [liveBot],
+    getBotsIncludingPending: () => [liveBot],
+    getAllWorktreeMeta: () => ({}),
+    getAllWorktreeMetaForHost: () => ({})
+  } as unknown as RuntimeStore
+
+  const forgotten: string[] = []
+  await sweepDeletedWorkspaceChatHistory({
+    store,
+    now,
+    botsRoot,
+    listNativeChats: () => [
+      folderChat('deleted-bot-ws-old', 'folder:fw-deleted-ws', workspace, oldAt),
+      folderChat('live-bot-ws-old', 'folder:fw-live-ws', workspace, oldAt)
+    ],
+    forgetNativeChats: async (chats, allow) => {
+      for (const chat of chats) {
+        if (await allow(chat)) {
+          forgotten.push(chat.sessionId)
+        }
+      }
+      return { deleted: forgotten.length, failed: 0, freedBytes: 0 }
+    },
+    listSessions: async () => [],
+    deleteSessions: async () => ({ deleted: 0, failed: 0, freedBytes: 0 }),
+    isEnabled: () => true,
+    isOrcaChatsEnabled: () => true
+  })
+
+  expect(forgotten).toEqual(['deleted-bot-ws-old'])
 })

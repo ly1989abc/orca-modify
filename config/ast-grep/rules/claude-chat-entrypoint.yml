@@ -48,6 +48,7 @@ ignores:
   - 'src/main/claude/child-process/claude-agent-sdk-process-spawn.ts'
   - 'src/main/claude/structured/launch/claude-structured-child-env.ts'
   - 'src/main/claude/model-catalog/claude-model-catalog-probe.ts'
+  - 'src/main/claude/model-catalog/claude-model-catalog-listing.ts'
 rule:
   all:
     - any:
@@ -70,6 +71,7 @@ ignores:
   - 'src/main/claude/child-process/claude-agent-sdk-process-spawn.ts'
   - 'src/main/claude/structured/launch/claude-structured-child-env.ts'
   - 'src/main/claude/model-catalog/claude-model-catalog-probe.ts'
+  - 'src/main/claude/model-catalog/claude-model-catalog-listing.ts'
 rule:
   all:
     - any:

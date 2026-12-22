@@ -1,0 +1,24 @@
+import type { Store } from '../../persistence/loading-store/store'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+
+export type StoreExtrasMethods = {
+  applyForkOriginProjectIdentityMigration?: Store['applyForkOriginProjectIdentityMigration']
+  getForkOriginProjectIdentityMigrationState?: Store['getForkOriginProjectIdentityMigrationState']
+}
+
+export type StoreExtrasSettings = {
+  // Read by the bot session env wiring: which router gateway new sessions route through.
+  routerGatewayUrl?: GlobalSettings['routerGatewayUrl']
+  // Read by the bot memory wiring: which server holds the projects' shared memory master copy.
+  memoryHost?: GlobalSettings['memoryHost']
+  forkOriginProjectIdentityMigrated?: GlobalSettings['forkOriginProjectIdentityMigrated']
+  forkOriginProjectIdentityBotMirrorSyncPending?: GlobalSettings['forkOriginProjectIdentityBotMirrorSyncPending']
+  // Read by `bots.createByTl`: the owner's direct bot-create switch and TL quotas.
+  botsTlCreateEnabled?: GlobalSettings['botsTlCreateEnabled']
+  botsTlCreateMaxLivePerTl?: GlobalSettings['botsTlCreateMaxLivePerTl']
+  botsTlCreateMaxPerTlPerDay?: GlobalSettings['botsTlCreateMaxPerTlPerDay']
+  botsTlCreateMaxTotalBots?: GlobalSettings['botsTlCreateMaxTotalBots']
+  botsTlCreateAllowOverQuota?: GlobalSettings['botsTlCreateAllowOverQuota']
+  wslDriveLegacyGitRepoIds?: GlobalSettings['wslDriveLegacyGitRepoIds']
+  managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']
+}

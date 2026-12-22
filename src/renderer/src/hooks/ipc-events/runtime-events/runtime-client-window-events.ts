@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
 import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
 import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
@@ -6,6 +8,7 @@ import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-wind
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { noteRemoteAgentOrchestrationChanged } from '@/runtime/agent-orchestration/remote-agent-orchestration'
 import { noteRemoteActivityMarksChanged } from '@/runtime/activity-marks/activity-mark-host-reads'
+import { wakeSessionMirrorsForAgentAttention } from '@/runtime/web-session-tabs-sync/subscriptions/session-mirror-attention-wake'
 import { relistOnRelayHostsChanged } from './relayed-wsl-host-client-events'
 
 /** Routes a server's events that renderer pages and catalogs follow: window events, change notes,
@@ -39,8 +42,21 @@ export function emitRuntimeClientWindowEvent(
     noteRemoteActivityMarksChanged(environmentId)
     return true
   }
+  if (event.type === 'terminalAgentAttention') {
+    wakeSessionMirrorsForAgentAttention(environmentId)
+    return true
+  }
   if (event.type === 'workspaceCleanupRunFinished') {
     emitWorkspaceCleanupRunFinishedWindowEvent({ environmentId, run: event.run })
+    return true
+  }
+  if (event.type === 'botCreatedByTl') {
+    toast.info(
+      translate('bots.createdByTlNotice', '{{name}} created a new bot: {{bot}}', {
+        name: event.createdBy.name,
+        bot: event.botName
+      })
+    )
     return true
   }
   return relistOnRelayHostsChanged(environmentId, event)

@@ -111,7 +111,7 @@ export const BotGroupSchema = lazyZodSchema(() =>
     name: BotNameSchema,
     hostId: z.literal('local'),
     revision: z.number().int().positive(),
-    /** Its hidden home, `~/.orca/bots/<folder>`, which holds the room tab as a bot's home holds its chat. */
+    /** Its hidden home, `~/.yard/bots/<folder>`, which holds the room tab as a bot's home holds its chat. */
     folder: z.string().min(1),
     folderWorkspaceId: z.string().min(1),
     createdAt: z.number(),
@@ -148,7 +148,10 @@ export const LegacyBotGroupSchema = lazyZodSchema(() =>
     folderWorkspaceId: true,
     sidebarOrder: true,
     latest: true
-  }).extend({ anchorSessionId: z.string().min(1) })
+  }).extend({
+    anchorSessionId: z.string().min(1),
+    reservedHome: BotGroupSchema.pick({ folder: true, folderWorkspaceId: true }).optional()
+  })
 )
 
 export type BotGroupReplyMode = z.infer<typeof BotGroupReplyMode>

@@ -8,6 +8,7 @@ import { templateBotFolderName } from '../../shared/bots/bot-template-view'
 import {
   assertBotOwnsHome,
   botsRootFolder,
+  demotedMemoryRoles,
   isBotsProjectGroup,
   localBotHomeFilesystem as fs,
   writeBotHome
@@ -69,6 +70,30 @@ describe('bot home', () => {
       avatar: null,
       members: []
     })
+  })
+
+  it('writes the configured workspace into bot.json, and leaves it out when unset', async () => {
+    const folder = join(root, 'reviewer')
+    await writeBotHome(fs, folder, { ...makeBot(), workspace: join(root, 'project') })
+    expect(JSON.parse(await readFile(join(folder, 'bot.json'), 'utf8')).workspace).toBe(
+      join(root, 'project')
+    )
+  })
+
+  it('writes memoryRole and hostProjects into bot.json when set, and leaves them out when unset', async () => {
+    const folder = join(root, 'reviewer')
+    await writeBotHome(fs, folder, makeBot({ memoryRole: 'lead', hostProjects: ['p1', 'p2'] }))
+    expect(JSON.parse(await readFile(join(folder, 'bot.json'), 'utf8'))).toMatchObject({
+      memoryRole: 'lead',
+      hostProjects: ['p1', 'p2']
+    })
+
+    await writeBotHome(fs, folder, makeBot())
+    const mirrored: Record<string, unknown> = JSON.parse(
+      await readFile(join(folder, 'bot.json'), 'utf8')
+    )
+    expect(mirrored).not.toHaveProperty('memoryRole')
+    expect(mirrored).not.toHaveProperty('hostProjects')
   })
 
   it('keeps the user’s soul and memory and rewrites only what Orca owns', async () => {
@@ -143,6 +168,22 @@ describe('bot folder names', () => {
     )
   })
 
+  it.each(['yard', 'Yard'])('moves the %s profile to ~/.yard/bots', (profile) => {
+    const appData = join('home', 'me', 'AppData', 'Roaming')
+    const home = join('home', 'me')
+    expect(botsRootFolder({ userData: join(appData, profile), appData, home })).toBe(
+      join('home', 'me', '.yard', 'bots')
+    )
+  })
+
+  it('keeps the yard profile out of ~/.orca', () => {
+    const appData = join('home', 'me', 'AppData', 'Roaming')
+    const home = join('home', 'me')
+    expect(botsRootFolder({ userData: join(appData, 'yard'), appData, home })).not.toBe(
+      join('home', 'me', '.orca', 'bots')
+    )
+  })
+
   it.each([
     ['orcad under XDG_DATA_HOME', join('home', 'me', '.local', 'share', 'Orca')],
     ['a shared-home server', join('home', 'me', '.orca-0a1b2c3d')]
@@ -202,5 +243,44 @@ describe('bot folder names', () => {
     expect(isBotsProjectGroup({ parentPath: join('home', 'me'), connectionId: null }, root)).toBe(
       false
     )
+  })
+})
+
+describe('demotedMemoryRoles：角色升级的降级', () => {
+  it('root 唯一：提为 root 时其他 root 降为 lead，保留其 hostProjects', () => {
+    const promoted = makeBot({ memoryRole: 'root' })
+    const otherRoot = makeBot({ id: 'bot-2', memoryRole: 'root', hostProjects: ['p1'] })
+    const lead = makeBot({ id: 'bot-3', memoryRole: 'lead', hostProjects: ['p1'] })
+    expect(demotedMemoryRoles([promoted, otherRoot, lead], promoted)).toEqual([
+      { botId: 'bot-2', updates: { memoryRole: 'lead' } }
+    ])
+  })
+
+  it('单项目单 lead：认领的项目从其他 lead 摘除，未认领的项目保留', () => {
+    const promoted = makeBot({ memoryRole: 'lead', hostProjects: ['p1'] })
+    const otherLead = makeBot({ id: 'bot-2', memoryRole: 'lead', hostProjects: ['p1', 'p2'] })
+    expect(demotedMemoryRoles([promoted, otherLead], promoted)).toEqual([
+      { botId: 'bot-2', updates: { hostProjects: ['p2'] } }
+    ])
+  })
+
+  it('失去全部项目的 lead 整体降为 worker 并清空 hostProjects', () => {
+    const promoted = makeBot({ memoryRole: 'lead', hostProjects: ['p1'] })
+    const otherLead = makeBot({ id: 'bot-2', memoryRole: 'lead', hostProjects: ['p1'] })
+    expect(demotedMemoryRoles([promoted, otherLead], promoted)).toEqual([
+      { botId: 'bot-2', updates: { memoryRole: 'worker', hostProjects: null } }
+    ])
+  })
+
+  it('worker 升级、无认领项目的 lead、认领无关项目的 lead 都不触发降级', () => {
+    const bots = [
+      makeBot({ id: 'worker', memoryRole: 'worker' }),
+      makeBot({ id: 'bare-lead', memoryRole: 'lead' }),
+      makeBot({ id: 'other-lead', memoryRole: 'lead', hostProjects: ['p2'] }),
+      makeBot({ id: 'root', memoryRole: 'root' })
+    ]
+    const promotedLead = makeBot({ memoryRole: 'lead', hostProjects: ['p1'] })
+    expect(demotedMemoryRoles(bots, promotedLead)).toEqual([])
+    expect(demotedMemoryRoles(bots, makeBot({ id: 'worker', memoryRole: 'worker' }))).toEqual([])
   })
 })

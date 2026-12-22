@@ -5,12 +5,8 @@ import { BoundedMap } from '../../shared/collections/bounded-map'
 import { mcpServerWorkspaceKeyOf } from '../../shared/mcp-servers/mcp-servers'
 import type { Bot } from '../../shared/bot-types'
 import { currentBotToolsRevision, readBotLaunchServers } from '../bots/bot-tools-file'
-import {
-  advanceBotToolsEpoch,
-  botToolsEpoch,
-  type BotLaunchedTools
-} from '../bots/bot-tools-revision'
-import { onMcpHostListSignInChanged } from './mcp-host-list-sign-in'
+import { botToolsEpoch, type BotLaunchedTools } from '../bots/bot-tools-revision'
+import './mcp-host-list-epoch-sync'
 import { botToolRelay, type BotToolRelay } from '../bots/tool-relay/bot-tool-relay'
 import {
   isHostMcpConfigDirAbsent,
@@ -21,14 +17,6 @@ import {
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { botHostMcpAccess } from './bot-host-mcp-access'
 import { SessionMcpTools, type SessionHostMcpServers } from './session-mcp-tools'
-
-// An Orca sign-in to a host-list server is a list change its chats compare: only one whose server
-// it is restarts (its digest names the grant, never a token refresh or a lost-login probe).
-onMcpHostListSignInChanged((meta) => {
-  if (!meta?.displayOnly) {
-    advanceBotToolsEpoch(mcpHostListFolder())
-  }
-})
 
 /** `sessionId`: a chat's, whose agent may keep its tools across a restart (absent: a check's). */
 type LaunchRecord = { sessionId?: string; provider: string; location: { workspaceId: string } }
@@ -99,6 +87,8 @@ export async function sessionMcpLaunchTools(
   deps: {
     relay?: Pick<BotToolRelay, 'grant'> & Partial<Pick<BotToolRelay, 'hostRevocationGeneration'>>
     hostFolder?: string
+    /** The bot's home folder when its chats run in a configured workspace; its own tools live there. */
+    botFolder?: string
     relays?: boolean
     /** The launch attempt the tools are for; its front pin is its own. */
     spawnToken?: string
@@ -123,7 +113,8 @@ export async function sessionMcpLaunchTools(
   const defaultKey = mcpServerWorkspaceKeyOf(record.location.workspaceId)
   if (bot) {
     const hostGen = relay.hostRevocationGeneration?.(bot.id)
-    const own = await readBotLaunchServers(launchDirectory)
+    const botFolder = deps.botFolder ?? launchDirectory
+    const own = await readBotLaunchServers(botFolder)
     const botWorkspace: HostWorkspace = {
       key: deps.workspaceKey !== undefined ? deps.workspaceKey : defaultKey
     }
@@ -140,7 +131,7 @@ export async function sessionMcpLaunchTools(
     const tools = await SessionMcpTools.for(
       relay,
       {
-        bot: { botId: bot.id, folder: launchDirectory },
+        bot: { botId: bot.id, folder: botFolder },
         agent: record.provider,
         ...keep,
         ...(hostGen === undefined ? {} : { hostRevocationGeneration: hostGen })

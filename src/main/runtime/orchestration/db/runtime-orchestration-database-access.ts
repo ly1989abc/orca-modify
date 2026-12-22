@@ -1,6 +1,10 @@
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
-import { OrchestrationDb } from './orchestration-db'
+import type { OrchestrationDb } from './orchestration-db'
+import { RuntimeOrchestrationDbPrewarm } from './init-worker/orchestration-db-runtime-prewarm'
+import { isReleasedChatReadable } from './worker-terminal/released-chat-readable'
+import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
+import { orchestrationDbClassLoaded } from './orchestration-db-class'
 import { hasOrchestrationState } from './orchestration-state-probe'
 import {
   OrchestrationDbMaintenance,
@@ -12,9 +16,6 @@ import {
 } from './maintenance/orchestration-checkpoint-thread'
 import { closeOrchestrationReader } from './reader-worker/orchestration-reader-client'
 import type { IncrementalConversion } from './maintenance/orchestration-db-incremental-conversion'
-import { structuredWorkerSession } from '../terminal-authority/structured-sessions/structured-worker-authority'
-import { structuredWorkerIdentityFromRow } from '../terminal-authority/structured-sessions/structured-worker-identity'
-import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { committedHandBackTypes, type MailHandBack } from './messages/helper-mailbox-hand-back'
 import { RunCoordinatorBindRedrive } from '../mailbox/notifications/run-coordinator-bind-redrive'
@@ -35,6 +36,11 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   })
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
   private orchestrationCheckpoints: OrchestrationCheckpointThread | undefined
+  /** Off-main schema prep; open() consumes it and stops any in-flight worker. */
+  readonly orchestrationDbPrewarm = new RuntimeOrchestrationDbPrewarm(
+    () => this.orchestrationDbPath(),
+    () => this.orchestrationDbClosedForQuit || this._orchestrationDb !== null
+  )
   private orchestrationDbServicesStarted = false
   private orchestrationDbConversionAllowed = false
   private orchestrationDbClosedForQuit = false
@@ -69,7 +75,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       throw new Error('The orchestration database is closed for quit.')
     }
     if (!this._orchestrationDb) {
-      const db = new OrchestrationDb(this.orchestrationDbPath())
+      const db = this.orchestrationDbPrewarm.open()
       this._orchestrationDb = db
       // Preserve off-main-thread WAL checkpointing for receipt writes without arming an idle 5s poll timer.
       const checkpoints = checkpointOffMainThread(db, { pollWhenIdle: false })
@@ -152,11 +158,12 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   }
 
   private hasExistingOrchestrationDb(): boolean {
-    return Boolean(this._orchestrationDb || existsSync(this.orchestrationDbPath()))
+    const file = this.orchestrationDbPath()
+    return Boolean(this._orchestrationDb || (existsSync(file) && orchestrationDbClassLoaded()))
   }
 
   /** Offers restored mail a few mailboxes at a time; stops on DB close or host shutdown. */
-  private readonly restoredMailRedrive = createRuntimeRestoredMailRedrive({
+  protected readonly restoredMailRedrive = createRuntimeRestoredMailRedrive({
     hasDb: () => this._orchestrationDb !== null,
     closedForQuit: () => this.orchestrationDbClosedForQuit,
     resolveTarget: (handle) => this.resolveStructuredMailboxTarget(handle),
@@ -213,6 +220,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
     this.restoredMailRedrive.stop()
     this.mailPointerRepointScheduler.clear()
+    this.orchestrationDbPrewarm.dispose()
     disposeStrandedWorkerMailMonitor(this)
     const db = this._orchestrationDb
     if (!db || db.db.isTransaction) {
@@ -269,6 +277,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   setOrchestrationDb(db: OrchestrationDb): void {
     this.disposeChatWorkerModelWaits()
     this.releaseUsageLimitStalls()
+    this.orchestrationDbPrewarm.dispose()
     void this.orchestrationDbMaintenance?.stop()
     void this.orchestrationCheckpoints?.stop()
     this.orchestrationDbMaintenance = undefined
@@ -333,16 +342,4 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.mailPointerRepointScheduler.schedule(handBack.mailbox)
     }
   }
-}
-
-/** Whether a released chat worker's reference read would find its chat on this host. */
-function isReleasedChatReadable(db: OrchestrationDb, dispatchId: string): boolean {
-  const handle =
-    db.getWorkerDispatch(dispatchId)?.agent_terminal_handle ??
-    db.getDispatchContextById(dispatchId)?.assignee_handle
-  const row =
-    handle && isStructuredWorkerHandle(handle) ? db.getWorkerTerminalResourceByHandle(handle) : null
-  // From the row, not the identity registry: released workers must stay unregistered.
-  const identity = row ? structuredWorkerIdentityFromRow(row) : null
-  return identity !== null && structuredWorkerSession(identity).kind === 'here'
 }

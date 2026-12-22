@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { describe, expect, it, vi } from 'vitest'
+import { switchTargetHold } from './switch-target-hold'
 import {
   continuesAfterUsageLimit,
   lowerSwitchFloorForCut
@@ -13,8 +16,12 @@ import type { AgentSessionStatusSummary } from '../../../../shared/agent-session
 import { structuredStatusSummariesEqual } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-summary-equality'
 import {
   earliestOtherCoolingDownAccountResetAt,
+  usageLimitAccountSources,
   usageLimitAutoContinueSwitchDeps
 } from './usage-limit-account-usage'
+
+const { routerSessionEnv } = vi.hoisted(() => ({ routerSessionEnv: vi.fn() }))
+vi.mock('../../../router-gateway/router-gateway-wiring', () => ({ routerSessionEnv }))
 
 const NOW = 1_700_000_000_000
 
@@ -363,5 +370,70 @@ describe('usageLimitAutoContinueSwitchDeps', () => {
     expect(staleDeps.earliestSwitchResetAt({ provider: 'claude' }, NOW)).toBe(NOW + 1_200_000)
     // 2 minutes later the reading is 31 minutes old (> STALE_THRESHOLD_MS), so cache expires and returns undefined.
     expect(staleDeps.earliestSwitchResetAt({ provider: 'claude' }, NOW + 120_000)).toBeUndefined()
+  })
+})
+
+it('only holds a selected account for the affected quota group or all groups', () => {
+  const until = NOW + 3_600_000
+  const cooldowns: Record<string, number> = { 'a:gemini': until, 'b:3p': until }
+  const reading = {
+    provider: 'antigravity' as const,
+    session: null,
+    weekly: null,
+    updatedAt: NOW,
+    status: 'ok' as const,
+    error: null,
+    buckets: [
+      {
+        id: 'gemini-5h',
+        name: 'Gemini',
+        usedPercent: 100,
+        windowMinutes: 300,
+        resetDescription: null,
+        resetsAt: until
+      }
+    ]
+  }
+  const accounts = [{ accountId: 'b', email: null, active: true, rateLimits: reading }]
+  const hold = switchTargetHold(
+    'antigravity',
+    () => ({ accountCooldowns: { antigravity: cooldowns } }),
+    () => ({
+      cachedAccountUsage: () => new Map(),
+      cachedAntigravityAccounts: () => accounts,
+      cachedUsageRevision: () => 1
+    })
+  )
+  expect(hold('b', 'gemini', NOW)).toBe(until)
+  expect(hold('auth:oauth-business:b', 'gemini', NOW)).toBe(until)
+  expect(hold('b', 'gemini', NOW + 31 * 60_000)).toBeUndefined()
+  expect(hold('b', 'all', NOW + 31 * 60_000)).toBe(until)
+  cooldowns['b:all'] = until + 1
+  expect(hold('b', 'gemini', NOW)).toBe(until + 1)
+})
+
+describe('usageLimitAccountSources router gateway env', () => {
+  it('classifies a claude launch through the configured router gateway as non-subscription', async () => {
+    routerSessionEnv.mockResolvedValueOnce({ ANTHROPIC_BASE_URL: 'http://127.0.0.1:19974' })
+    const sources = usageLimitAccountSources({
+      rateLimits: () => ({
+        usageReadingAccount: () => null,
+        usageReading: () => null,
+        requestUsageReading: () => true
+      }),
+      settings: () => ({ routerGatewayUrl: 'http://127.0.0.1:19974' }),
+      shellEnvironment: async () => ({}),
+      shellEnvironmentRevision: () => 1,
+      claudeLaunchEnv: () => ({}),
+      processEnvironment: {}
+    })
+
+    const usage = await sources.accountUsage('claude', {
+      variable: 'CLAUDE_CONFIG_DIR',
+      path: join(tmpdir(), 'router-gateway-usage-home')
+    })
+
+    expect(routerSessionEnv).toHaveBeenCalledWith('http://127.0.0.1:19974')
+    expect(usage?.scope).toContain('non-subscription')
   })
 })

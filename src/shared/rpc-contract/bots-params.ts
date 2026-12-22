@@ -165,7 +165,7 @@ export type BotCreateParams = z.infer<typeof BotCreate>
 export type BotUpdateParams = z.infer<typeof BotUpdate>
 /** What the host itself may change: an update, the Google toggle, which only google.bot.set sets,
  *  or the host MCP list, which only bots.tools.setHostMcpServers sets. */
-export type BotHostUpdates = BotUpdateParams['updates'] &
+export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
   Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers'> &
   Pick<
     Bot,
@@ -217,6 +217,9 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     permissionMode,
     launch,
     projectId,
+    workspace,
+    memoryRole,
+    hostProjects,
     removeMember,
     removeMembers,
     addMembers,
@@ -233,6 +236,24 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     delete next.projectId
   } else if (projectId !== undefined) {
     next.projectId = projectId
+  }
+  // A null workspace clears the override, so new chats run in the bot's home folder again.
+  if (workspace === null) {
+    delete next.workspace
+  } else if (workspace !== undefined) {
+    next.workspace = workspace
+  }
+  // A null role reads as worker again.
+  if (memoryRole === null) {
+    delete next.memoryRole
+  } else if (memoryRole !== undefined) {
+    next.memoryRole = memoryRole
+  }
+  // A null (or emptied) list clears it, so the bot leads no project.
+  if (hostProjects === null || (hostProjects !== undefined && hostProjects.length === 0)) {
+    delete next.hostProjects
+  } else if (hostProjects !== undefined) {
+    next.hostProjects = hostProjects
   }
   if (
     bot.generatedOverMascot &&

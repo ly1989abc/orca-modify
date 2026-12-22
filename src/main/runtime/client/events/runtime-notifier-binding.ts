@@ -8,13 +8,25 @@ import {
   type WindowRelayLists
 } from './window-relay-guard'
 import { setRuntimeDesktopSurfaceGate } from '../../construction/runtime-desktop-surface'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
+import { LazyRuntimeForkOriginProjectIdentityMigration } from '../../construction/lazy-runtime-host-controllers'
 
 /** A workspace, or a terminal whose tabs' workspace is its holder's list. */
 export type WindowTarget = string | Pick<RuntimePtyWorktreeRecord, 'worktreeId'>
 
 export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyController {
+  private readonly forkOriginProjectIdentityMigration =
+    new LazyRuntimeForkOriginProjectIdentityMigration(
+      () => this.store,
+      () => {
+        this.invalidateResolvedWorktreeCache()
+        this.notifyReposChanged()
+        this.notifyBotsChanged()
+      }
+    )
+
   setNotifier(notifier: RuntimeNotifier | null): void {
     const lists = this.windowRelayLists()
     this.notifier = notifier ? guardWindowRelays(notifier, lists) : null
@@ -22,6 +34,7 @@ export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyControlle
     setWindowPtyRelayLists(notifier ? lists : null)
     if (notifier) {
       this.repositoryForkBackfill.start()
+      this.forkOriginProjectIdentityMigration.start()
       queueMicrotask(() => this.retrySleptMailboxWakes())
     }
   }
@@ -48,7 +61,25 @@ export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyControlle
 
   /** The terminal a pane's status is about, live or kept after it ended, for where it goes. */
   ptyOfStatusPane(paneKey: string): Pick<RuntimePtyWorktreeRecord, 'ptyId' | 'worktreeId'> | null {
-    return this.getPtyRecordForPaneKey(paneKey)
+    const bound = this.getPtyRecordForPaneKey(paneKey)
+    if (bound) {
+      return bound
+    }
+    // Retired/re-filed PTYs leave live layout bindings while their records remain in ptysById.
+    const parsed = parsePaneKey(paneKey)
+    let fallback: RuntimePtyWorktreeRecord | null = null
+    for (const pty of this.ptysById.values()) {
+      if (
+        pty.paneKey === paneKey ||
+        (parsed && parsePaneKey(pty.paneKey ?? '')?.leafId === parsed.leafId)
+      ) {
+        if (pty.connected) {
+          return pty
+        }
+        fallback = pty
+      }
+    }
+    return fallback
   }
 
   protected countTerminalSideEffectConsumingClientEventListeners(): number {
