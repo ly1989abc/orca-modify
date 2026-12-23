@@ -19,6 +19,7 @@ function sendRuntime(commandResult: unknown) {
     },
     sessions: new Map()
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: send reads only ctx.now, logger, store.getConversation and sessions from this host double
   const runtime = {
     ctx: () => context,
     host: { conversationCommand, observeJournalPublications: () => () => {} },

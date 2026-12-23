@@ -6,9 +6,9 @@ const SESSION = '3540ecf3-47c3-4876-b825-81bf5d6b3595'
 
 function clientWith(result: unknown, options: { isRemote?: boolean } = {}) {
   const call = vi.fn(async () => ({ id: 'rpc-1', ok: true, result }))
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only call, isRemote and environmentSelector
   return {
     call,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only call, isRemote and environmentSelector
     client: { call, isRemote: options.isRemote ?? false, environmentSelector: 'build-box' } as never
   }
 }

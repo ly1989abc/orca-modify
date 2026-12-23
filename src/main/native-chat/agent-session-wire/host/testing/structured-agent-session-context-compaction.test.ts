@@ -424,8 +424,11 @@ it('keeps the agent release after an unconfirmed idle compaction and releases it
     ctx.rig.host.collaboratorsForTests().sessions.get(SESSION)!.child = null
     const command = vi.spyOn(ctx.rig.host, 'conversationCommand').mockResolvedValueOnce({
       ok: true,
+      replayed: false,
+      fence: 1,
+      cursor: { epoch: 'epoch-1', sequence: 0 },
       value: { command: 'compact', state: 'unknown', error: 'The command may not have run.' }
-    } as never)
+    })
     await eventually(() => expect(command).toHaveBeenCalledTimes(1))
     await eventually(() => expect(ctx.audit('compaction request unconfirmed')).toHaveLength(1))
     expect(ctx.logging.entries.some((e) => e.message === 'idle compaction was not sent')).toBe(
