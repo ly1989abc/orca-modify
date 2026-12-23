@@ -1,27 +1,117 @@
 import type {
   AgentSessionCompactionResult,
-  AgentSessionCompactionSource
+  AgentSessionCompactionSkipReason
 } from '../../../../shared/agent-session/conversation-context/agent-session-compaction-result'
+import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import {
-  compactionOperationId,
+  COMPACTION_AUDIT_SCOPE,
   compactionSkipMessage,
   contextThresholdCompactionDue,
-  readStructuredAgentSessionCompactionSnapshot
+  readStructuredAgentSessionCompactionSnapshot,
+  type StructuredCompactionSnapshot
 } from './structured-agent-session-compaction-policy'
 import {
   sendStructuredAgentSessionCompaction,
+  structuredCompactionOperationId,
   type StructuredCompactionRuntime
 } from './structured-agent-session-compaction-request'
 
 export type StructuredCompactionTriggerRuntime = StructuredCompactionRuntime & {
   inFlight: Set<string>
+  reportWaiters: Map<string, () => void>
   lastContextCompactionAt: Map<string, number>
   lastContextCompactionTurn: Map<string, string>
-  lastTriggerSource: Map<string, AgentSessionCompactionSource>
-  cancel: (sessionId: string) => void
   enabled: () => boolean
   contextThresholdTokens: () => number
   contextThresholdMinIntervalMs: () => number
+}
+
+function compactionOperationAt(snapshot: StructuredCompactionSnapshot): number | undefined {
+  return snapshot.completedAt ?? snapshot.startedAt ?? snapshot.requestedAt
+}
+
+function auditCompactionSkip(
+  runtime: StructuredCompactionTriggerRuntime,
+  sessionId: string,
+  turnId: string,
+  reason: string
+): void {
+  runtime.ctx().deps.logger.info?.('compaction skipped', {
+    scope: COMPACTION_AUDIT_SCOPE,
+    source: 'context-threshold',
+    sessionId,
+    turnId,
+    reason
+  })
+}
+
+function waitForCompactionReport(
+  runtime: StructuredCompactionTriggerRuntime,
+  sessionId: string,
+  turnId: string
+): void {
+  runtime.cancelReportWait(sessionId)
+  let unsubscribe: () => void = () => {}
+  let closed = false
+  let evaluating = false
+  const close = () => {
+    if (closed) {
+      return
+    }
+    closed = true
+    unsubscribe()
+    if (runtime.reportWaiters.get(sessionId) === close) {
+      runtime.reportWaiters.delete(sessionId)
+    }
+  }
+  const inspect = async (journal: AgentSessionJournal) => {
+    if (closed || evaluating) {
+      return
+    }
+    evaluating = true
+    try {
+      const turn = await journal.reads.newestTurn()
+      if (closed) {
+        return
+      }
+      if (!turn || turn.turnId !== turnId) {
+        close()
+        return
+      }
+      if (turn.contextUsage?.used?.kind !== 'report') {
+        return
+      }
+      close()
+      await maybeCompactStructuredAgentSessionForContext(runtime, sessionId, turnId)
+    } catch (error) {
+      runtime.ctx().deps.logger.warn('compaction report check failed', {
+        scope: COMPACTION_AUDIT_SCOPE,
+        sessionId,
+        error
+      })
+    } finally {
+      evaluating = false
+    }
+  }
+  unsubscribe = runtime.host.observeJournalPublications(
+    sessionId,
+    (journal) => {
+      void inspect(journal)
+    },
+    (journal) => {
+      if (journal) {
+        void inspect(journal)
+      }
+    }
+  )
+  runtime.reportWaiters.set(sessionId, close)
+  runtime.ctx().deps.logger.info?.('compaction deferred', {
+    scope: COMPACTION_AUDIT_SCOPE,
+    source: 'context-threshold',
+    sessionId,
+    turnId,
+    reason: 'awaitingReport'
+  })
 }
 
 export async function maybeCompactStructuredAgentSessionForContext(
@@ -46,46 +136,63 @@ export async function maybeCompactStructuredAgentSessionForContext(
   const lastAttemptAt = runtime.lastContextCompactionAt.get(sessionId)
   const minIntervalMs = runtime.contextThresholdMinIntervalMs()
   if (lastAttemptAt !== undefined && now - lastAttemptAt < minIntervalMs) {
+    auditCompactionSkip(runtime, sessionId, turnId, 'cooldown')
     return
   }
-  const snapshot = await readStructuredAgentSessionCompactionSnapshot(runtime.ctx(), sessionId, {
-    expectedTurnId: turnId,
-    requireAutoCompact: true
-  })
-  if (!snapshot.idle || snapshot.commandTurn || !snapshot.turnId) {
-    return
-  }
-  const decision = contextThresholdCompactionDue({
-    usedTokens: snapshot.usedTokens,
-    thresholdTokens,
-    now,
-    ...(lastAttemptAt !== undefined ? { lastAttemptAt } : {}),
-    minIntervalMs
-  })
-  if (!decision.due || !runtime.enabled() || runtime.isDisposed()) {
-    return
-  }
-  const operationId = compactionOperationId({
-    sessionId,
-    turnId,
-    ...(snapshot.completedAt !== undefined ? { at: snapshot.completedAt } : {}),
-    now
-  })
-  const { journal } = await runtime.ctx().conversation(sessionId)
-  if (await journal.reads.submission(operationId)) {
-    return
-  }
+  runtime.cancelReportWait(sessionId)
   runtime.inFlight.add(sessionId)
-  runtime.lastContextCompactionTurn.set(sessionId, turnId)
-  runtime.lastContextCompactionAt.set(sessionId, now)
-  runtime.cancel(sessionId)
   try {
+    const snapshot = await readStructuredAgentSessionCompactionSnapshot(runtime.ctx(), sessionId, {
+      expectedTurnId: turnId,
+      requireAutoCompact: true
+    })
+    if (!snapshot.idle || !snapshot.turnId) {
+      auditCompactionSkip(runtime, sessionId, turnId, snapshot.reason ?? 'turnActive')
+      return
+    }
+    if (snapshot.commandTurn) {
+      return
+    }
+    // Only a `/context` report proves the provider's auto-compact state; estimates wait for it.
+    if (snapshot.usedKind !== 'report') {
+      waitForCompactionReport(runtime, sessionId, turnId)
+      return
+    }
+    const decision = contextThresholdCompactionDue({
+      usedTokens: snapshot.usedTokens,
+      thresholdTokens,
+      now,
+      ...(lastAttemptAt !== undefined ? { lastAttemptAt } : {}),
+      minIntervalMs
+    })
+    if (!decision.due) {
+      auditCompactionSkip(runtime, sessionId, turnId, decision.reason)
+      return
+    }
+    if (!runtime.enabled() || runtime.isDisposed()) {
+      return
+    }
+    const at = compactionOperationAt(snapshot)
+    const operationId = structuredCompactionOperationId(runtime, {
+      sessionId,
+      turnId,
+      ...(at !== undefined ? { at } : {})
+    })
+    const { journal } = await runtime.ctx().conversation(sessionId)
+    if (await journal.reads.submission(operationId)) {
+      auditCompactionSkip(runtime, sessionId, turnId, 'alreadyCompacted')
+      return
+    }
+    runtime.lastContextCompactionTurn.set(sessionId, turnId)
+    runtime.lastContextCompactionAt.set(sessionId, now)
     await sendStructuredAgentSessionCompaction(runtime, sessionId, {
       source: 'context-threshold',
       idle: true,
       userSend: false,
       turnId,
       ...(snapshot.completedAt !== undefined ? { completedAt: snapshot.completedAt } : {}),
+      ...(snapshot.startedAt !== undefined ? { startedAt: snapshot.startedAt } : {}),
+      ...(snapshot.requestedAt !== undefined ? { requestedAt: snapshot.requestedAt } : {}),
       usedTokens: snapshot.usedTokens,
       thresholdTokens,
       operationId
@@ -95,88 +202,75 @@ export async function maybeCompactStructuredAgentSessionForContext(
   }
 }
 
+function skippedResult(
+  base: Pick<AgentSessionCompactionResult, 'command' | 'source'>,
+  reason: AgentSessionCompactionSkipReason,
+  extra: Partial<AgentSessionCompactionResult> = {}
+): AgentSessionCompactionResult {
+  return {
+    ...base,
+    state: 'skipped',
+    started: false,
+    reason,
+    message: compactionSkipMessage(reason),
+    ...extra
+  }
+}
+
 export async function requestStructuredAgentSessionCompaction(
   runtime: StructuredCompactionTriggerRuntime,
   input: { sessionId: string; idle?: boolean }
 ): Promise<AgentSessionCompactionResult> {
   const base = { command: 'compact' as const, source: 'cli' as const }
   if (runtime.isDisposed()) {
-    return { ...base, state: 'skipped', started: false, reason: 'disabled' }
+    return skippedResult(base, 'disabled')
   }
-  const now = runtime.ctx().now()
-  const snapshot = await readStructuredAgentSessionCompactionSnapshot(
-    runtime.ctx(),
-    input.sessionId,
-    { requireAutoCompact: false }
-  )
-  if (snapshot.commandTurn) {
-    return {
-      ...base,
-      state: 'skipped',
-      started: false,
-      alreadyCompacted: true,
-      reason: 'alreadyCompacted',
-      message: compactionSkipMessage('alreadyCompacted')
-    }
-  }
-  if (!snapshot.idle || !snapshot.turnId) {
-    const reason = snapshot.reason ?? 'turnActive'
-    return {
-      ...base,
-      state: 'skipped',
-      started: false,
-      reason,
-      message: compactionSkipMessage(reason),
-      ...(snapshot.usedTokens !== null ? { usedTokens: snapshot.usedTokens } : {})
-    }
-  }
+  runtime.cancelReportWait(input.sessionId)
   if (runtime.inFlight.has(input.sessionId)) {
-    return {
-      ...base,
-      state: 'skipped',
-      started: false,
-      alreadyCompacted: true,
-      reason: 'inFlight',
-      message: compactionSkipMessage('inFlight')
-    }
-  }
-  const operationId = compactionOperationId({
-    sessionId: input.sessionId,
-    turnId: snapshot.turnId,
-    ...(snapshot.completedAt !== undefined ? { at: snapshot.completedAt } : {}),
-    now
-  })
-  const { journal } = await runtime.ctx().conversation(input.sessionId)
-  const existing = await journal.reads.submission(operationId)
-  if (existing) {
-    if (existing.dispatchState === 'rejected') {
-      const message = existing.reason ?? compactionSkipMessage('previousFailed')
-      return {
-        ...base,
-        state: 'skipped',
-        started: false,
-        reason: 'previousFailed',
-        message,
-        error: message
-      }
-    }
-    return {
-      ...base,
-      state: 'skipped',
-      started: false,
-      alreadyCompacted: true,
-      reason: 'alreadyCompacted',
-      message: compactionSkipMessage('alreadyCompacted')
-    }
+    return skippedResult(base, 'inFlight', { alreadyCompacted: true })
   }
   runtime.inFlight.add(input.sessionId)
   try {
+    const now = runtime.ctx().now()
+    const snapshot = await readStructuredAgentSessionCompactionSnapshot(
+      runtime.ctx(),
+      input.sessionId,
+      { requireAutoCompact: false }
+    )
+    if (
+      snapshot.commandTurn &&
+      snapshot.turnState === 'completed' &&
+      snapshot.turnOutcome === 'success'
+    ) {
+      return skippedResult(base, 'alreadyCompacted', { alreadyCompacted: true })
+    }
+    if (!snapshot.idle || !snapshot.turnId) {
+      const reason = snapshot.reason ?? 'turnActive'
+      return skippedResult(base, reason, { usedTokens: snapshot.usedTokens })
+    }
+    const at = compactionOperationAt(snapshot)
+    const operationId = structuredCompactionOperationId(runtime, {
+      sessionId: input.sessionId,
+      turnId: snapshot.turnId,
+      ...(at !== undefined ? { at } : {})
+    })
+    const { journal } = await runtime.ctx().conversation(input.sessionId)
+    const existing = await journal.reads.submission(operationId)
+    if (existing) {
+      if (existing.dispatchState === 'rejected') {
+        const message = existing.reason ?? compactionSkipMessage('previousFailed')
+        return skippedResult(base, 'previousFailed', { message, error: message })
+      }
+      return skippedResult(base, 'alreadyCompacted', { alreadyCompacted: true })
+    }
     const result = await sendStructuredAgentSessionCompaction(runtime, input.sessionId, {
       source: 'cli',
       idle: input.idle === true,
       userSend: true,
       turnId: snapshot.turnId,
       ...(snapshot.completedAt !== undefined ? { completedAt: snapshot.completedAt } : {}),
+      ...(snapshot.startedAt !== undefined ? { startedAt: snapshot.startedAt } : {}),
+      ...(snapshot.requestedAt !== undefined ? { requestedAt: snapshot.requestedAt } : {}),
       usedTokens: snapshot.usedTokens,
       operationId
     })

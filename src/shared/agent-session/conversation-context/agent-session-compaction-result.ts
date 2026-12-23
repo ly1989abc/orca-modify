@@ -18,7 +18,6 @@ export const AGENT_SESSION_COMPACTION_SKIP_REASONS = [
   'inFlight',
   'cooldown',
   'belowThreshold',
-  'commandTurn',
   'refused',
   'previousFailed'
 ] as const

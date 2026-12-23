@@ -1,5 +1,6 @@
 import type { GlobalSettings } from './global-settings-types'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
+import { DEFAULT_NATIVE_CHAT_CONTEXT_COMPACTION_TOKENS } from '../native-chat/settings/native-chat-context-compaction'
 
 /** Built per call so no profile shares the array and object values. */
 export function getDefaultNativeChatSettings() {
@@ -9,7 +10,7 @@ export function getDefaultNativeChatSettings() {
     nativeChatAutoContinueAfterUsageLimitDefaultedOn: true,
     nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
     nativeChatIdleCompaction: true,
-    nativeChatContextCompactionTokens: 250_000,
+    nativeChatContextCompactionTokens: DEFAULT_NATIVE_CHAT_CONTEXT_COMPACTION_TOKENS,
     nativeChatBackgroundCompaction: false,
     nativeChatClaudeArtifactTool: false,
     nativeChatInlineVisuals: true,

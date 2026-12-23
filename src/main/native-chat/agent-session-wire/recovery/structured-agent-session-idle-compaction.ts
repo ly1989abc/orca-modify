@@ -15,10 +15,7 @@ import {
   DEFAULT_CONTEXT_THRESHOLD_COMPACTION_TOKENS,
   readStructuredAgentSessionCompactionSnapshot
 } from './structured-agent-session-compaction-policy'
-import {
-  recordStructuredAgentSessionCompactionCompleted,
-  sendStructuredAgentSessionCompaction
-} from './structured-agent-session-compaction-request'
+import { sendStructuredAgentSessionCompaction } from './structured-agent-session-compaction-request'
 import {
   maybeCompactStructuredAgentSessionForContext,
   requestStructuredAgentSessionCompaction,
@@ -62,6 +59,9 @@ export function startStructuredAgentSessionIdleCompaction(
   // Agents started only to compact: let go once that compaction has run.
   const releaseAfter = new Map<string, 'sent' | 'running'>()
   const inFlight = new Set<string>()
+  const reportWaiters = new Map<string, () => void>()
+  const completionWaiters = new Map<string, () => void>()
+  const operationIds = new Map<string, { turnId: string; operationId: string }>()
   const lastContextCompactionAt = new Map<string, number>()
   const lastContextCompactionTurn = new Map<string, string>()
   const lastTriggerSource = new Map<string, AgentSessionCompactionSource>()
@@ -80,6 +80,20 @@ export function startStructuredAgentSessionIdleCompaction(
     clearTimeout(timers.get(sessionId))
     timers.delete(sessionId)
   }
+  const cancelReportWait = (sessionId: string) => {
+    const close = reportWaiters.get(sessionId)
+    if (close) {
+      reportWaiters.delete(sessionId)
+      close()
+    }
+  }
+  const cancelCompletionWait = (sessionId: string) => {
+    const close = completionWaiters.get(sessionId)
+    if (close) {
+      completionWaiters.delete(sessionId)
+      close()
+    }
+  }
   // A cache is per model and provider session; a cleared or switched chat has nothing to compact.
   const conversation = (sessionId: string) => {
     const record = ctx().deps.store.getRecord(sessionId)
@@ -97,10 +111,15 @@ export function startStructuredAgentSessionIdleCompaction(
     host,
     releaseAfter,
     inFlight,
+    reportWaiters,
+    completionWaiters,
+    operationIds,
     lastContextCompactionAt,
     lastContextCompactionTurn,
     lastTriggerSource,
     cancel,
+    cancelReportWait,
+    cancelCompletionWait,
     enabled,
     contextThresholdTokens,
     contextThresholdMinIntervalMs,
@@ -118,6 +137,10 @@ export function startStructuredAgentSessionIdleCompaction(
     const wanted = () => enabled() && !tooLate(due.expiresAt) && conversation(sessionId) === armed
     const fire = async () => {
       timers.delete(sessionId)
+      if (inFlight.has(sessionId)) {
+        return
+      }
+      inFlight.add(sessionId)
       try {
         // Ask again after the reads: the chat, the setting or the host may have moved meanwhile.
         if (!wanted()) {
@@ -136,9 +159,12 @@ export function startStructuredAgentSessionIdleCompaction(
           userSend: false,
           turnId,
           ...(snapshot.completedAt !== undefined ? { completedAt: snapshot.completedAt } : {}),
+          ...(snapshot.startedAt !== undefined ? { startedAt: snapshot.startedAt } : {}),
+          ...(snapshot.requestedAt !== undefined ? { requestedAt: snapshot.requestedAt } : {}),
           usedTokens: snapshot.usedTokens
         })
-        if (!result.started || result.error) {
+        // An unconfirmed handover may still run; only a refusal means nothing was sent.
+        if (result.state === 'skipped') {
           warn(
             'idle compaction was not sent',
             sessionId,
@@ -148,6 +174,8 @@ export function startStructuredAgentSessionIdleCompaction(
       } catch (error) {
         releaseAfter.delete(sessionId)
         warn('idle compaction was not sent', sessionId, error)
+      } finally {
+        inFlight.delete(sessionId)
       }
     }
     const timer = setTimeout(() => void fire(), Math.max(0, due.dueAt - ctx().now()))
@@ -163,10 +191,8 @@ export function startStructuredAgentSessionIdleCompaction(
       }
       const { sessionId, turnId, outcome, awaitingUser } = event.completion
       cancel(sessionId)
+      cancelReportWait(sessionId)
       const commandTurn = isStructuredAgentSessionCommandTurnId(turnId)
-      if (commandTurn) {
-        void recordStructuredAgentSessionCompactionCompleted(runtime, sessionId, turnId)
-      }
       if (outcome === 'success' && !awaitingUser) {
         arm(sessionId, turnId)
         if (!commandTurn) {
@@ -193,7 +219,16 @@ export function startStructuredAgentSessionIdleCompaction(
       }
     },
     // Idle stop closes chats too, so a close keeps the timer; there is nothing left to release.
-    onClosed: (sessionId) => releaseAfter.delete(sessionId)
+    onClosed: (sessionId) => {
+      releaseAfter.delete(sessionId)
+      cancelReportWait(sessionId)
+      cancelCompletionWait(sessionId)
+      inFlight.delete(sessionId)
+      lastContextCompactionAt.delete(sessionId)
+      lastContextCompactionTurn.delete(sessionId)
+      lastTriggerSource.delete(sessionId)
+      operationIds.delete(sessionId)
+    }
   })
   return {
     request: (input) => requestStructuredAgentSessionCompaction(runtime, input),
@@ -204,6 +239,9 @@ export function startStructuredAgentSessionIdleCompaction(
       timers.clear()
       releaseAfter.clear()
       inFlight.clear()
+      reportWaiters.clear()
+      completionWaiters.clear()
+      operationIds.clear()
       lastContextCompactionAt.clear()
       lastContextCompactionTurn.clear()
       lastTriggerSource.clear()

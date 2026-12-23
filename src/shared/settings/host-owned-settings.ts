@@ -14,6 +14,7 @@ import {
 } from './provider-account-order-schema'
 import { PausedAccountsSchema } from './paused-accounts'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
+import { DEFAULT_NATIVE_CHAT_CONTEXT_COMPACTION_TOKENS } from '../native-chat/settings/native-chat-context-compaction'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
@@ -203,7 +204,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   nativeChatAutoContinueAfterUsageLimit: true,
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
   nativeChatIdleCompaction: true,
-  nativeChatContextCompactionTokens: 250_000,
+  nativeChatContextCompactionTokens: DEFAULT_NATIVE_CHAT_CONTEXT_COMPACTION_TOKENS,
   nativeChatBackgroundCompaction: false,
   nativeChatClaudeArtifactTool: false,
   nativeChatInheritShellEnvironment: true,

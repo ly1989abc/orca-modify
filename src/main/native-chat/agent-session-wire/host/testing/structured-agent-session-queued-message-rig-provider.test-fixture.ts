@@ -248,7 +248,7 @@ export function createQueuedRigProvider(
   const started = options.starting ? scripted : startsWhenPublished(scripted, host)
   const adapter = options.wrapAdapter?.(started) ?? started
 
-  function finishCompact(): void {
+  function finishCompact(outcome: 'success' | 'failure' = 'success'): void {
     const { command } = compact.mock.calls.at(-1)![0]
     events!.appendLifecycleBatch!(
       `turn-completed:${command.clientMessageId}`,
@@ -256,7 +256,7 @@ export function createQueuedRigProvider(
         {
           kind: 'item',
           identity: command.identity,
-          body: { ...command.running, state: 'completed', outcome: 'success', completedAt: NOW },
+          body: { ...command.running, state: 'completed', outcome, completedAt: NOW },
           turnScope: AGENT_JOURNAL_THREAD_SCOPE
         }
       ],

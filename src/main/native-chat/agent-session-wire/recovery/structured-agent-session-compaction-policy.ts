@@ -9,8 +9,13 @@ import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent
 import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
 import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { isStructuredAgentSessionCommandTurnId } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import { readAgentJournalTurnOutcome } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentJournalTurnLifecycleState } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnOutcome } from '../../../../shared/agent-status/lifecycle/agent-turn-outcome'
+import { DEFAULT_NATIVE_CHAT_CONTEXT_COMPACTION_TOKENS } from '../../../../shared/native-chat/settings/native-chat-context-compaction'
 
-export const DEFAULT_CONTEXT_THRESHOLD_COMPACTION_TOKENS = 250_000
+export const DEFAULT_CONTEXT_THRESHOLD_COMPACTION_TOKENS =
+  DEFAULT_NATIVE_CHAT_CONTEXT_COMPACTION_TOKENS
 export const CONTEXT_THRESHOLD_COMPACTION_MIN_INTERVAL_MS = 2 * 60 * 60_000
 export const COMPACTION_AUDIT_SCOPE = 'compaction-audit'
 const COMPACTION_OPERATION_MAX_AGE_MS = 23 * 60 * 60_000
@@ -114,8 +119,6 @@ export function compactionSkipMessage(reason: AgentSessionCompactionSkipReason):
       return 'A compaction ran recently; wait before compacting again.'
     case 'belowThreshold':
       return 'The context is below the compaction threshold.'
-    case 'commandTurn':
-      return 'This chat is running a compaction command.'
     case 'refused':
       return 'The chat refused the compaction request.'
     case 'previousFailed':
@@ -129,7 +132,30 @@ export type StructuredCompactionSnapshot = {
   turnId: string | null
   commandTurn: boolean
   usedTokens: number | null
+  usedKind: AgentSessionContextUsed['kind'] | null
+  /** Present only when a `/context` report proves the provider's own auto-compact is on. */
+  autoCompactAtTokens: number | null
+  turnState: AgentJournalTurnLifecycleState | null
+  turnOutcome: AgentJournalTurnOutcome | null
   completedAt?: number
+  startedAt?: number
+  requestedAt?: number
+}
+
+function emptyCompactionSnapshot(
+  reason: AgentSessionCompactionSkipReason
+): StructuredCompactionSnapshot {
+  return {
+    idle: false,
+    reason,
+    turnId: null,
+    commandTurn: false,
+    usedTokens: null,
+    usedKind: null,
+    autoCompactAtTokens: null,
+    turnState: null,
+    turnOutcome: null
+  }
 }
 
 /** Read everything stillIdle needs, plus the turn's context size for threshold decisions. */
@@ -141,10 +167,10 @@ export async function readStructuredAgentSessionCompactionSnapshot(
   const { store, usageLimitAutoContinue } = context.deps
   const record = store.getRecord(sessionId)
   if (!record) {
-    return { idle: false, reason: 'missing', turnId: null, commandTurn: false, usedTokens: null }
+    return emptyCompactionSnapshot('missing')
   }
   if (store.isSessionExplicitlyClosed(sessionId)) {
-    return { idle: false, reason: 'closed', turnId: null, commandTurn: false, usedTokens: null }
+    return emptyCompactionSnapshot('closed')
   }
   if (
     usageLimitAutoContinue?.isWorkspaceAsleep(
@@ -152,19 +178,13 @@ export async function readStructuredAgentSessionCompactionSnapshot(
       record.location.executionHostId
     ) === true
   ) {
-    return { idle: false, reason: 'asleep', turnId: null, commandTurn: false, usedTokens: null }
+    return emptyCompactionSnapshot('asleep')
   }
   // A resumed agent runs on the account selected now; another account can't read this cache.
   const launched = context.sessions.get(sessionId)?.child ? undefined : record.launchedAccount
   const launchHome = launched && (await context.deps.launchAccountHome?.(record, 'identity'))
   if (launched && launchHome && !agentSessionAccountHomesEqual(launchHome, launched.accountHome)) {
-    return {
-      idle: false,
-      reason: 'accountMismatch',
-      turnId: null,
-      commandTurn: false,
-      usedTokens: null
-    }
+    return emptyCompactionSnapshot('accountMismatch')
   }
   const { journal } = await context.conversation(sessionId)
   const [turn, pending, queued] = await Promise.all([
@@ -179,7 +199,16 @@ export async function readStructuredAgentSessionCompactionSnapshot(
     turnId: turn?.turnId ?? null,
     commandTurn,
     usedTokens,
-    ...(turn?.completedAt !== undefined ? { completedAt: turn.completedAt } : {})
+    usedKind: used?.kind ?? null,
+    autoCompactAtTokens:
+      used?.kind === 'report' && used.autoCompactAtTokens !== undefined
+        ? used.autoCompactAtTokens
+        : null,
+    turnState: turn?.state ?? null,
+    turnOutcome: turn ? readAgentJournalTurnOutcome(turn) : null,
+    ...(turn?.completedAt !== undefined ? { completedAt: turn.completedAt } : {}),
+    ...(turn?.startedAt !== undefined ? { startedAt: turn.startedAt } : {}),
+    ...(turn?.requestedAt !== undefined ? { requestedAt: turn.requestedAt } : {})
   }
   if (options.expectedTurnId !== undefined && turn?.turnId !== options.expectedTurnId) {
     return { ...base, idle: false, reason: 'turnChanged' }
