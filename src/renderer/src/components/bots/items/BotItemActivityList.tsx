@@ -40,6 +40,33 @@ import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/Nati
 
 type WorkerEntry = Extract<BotItemActivityEntry, { kind: 'worker' }>
 
+type ActivitySlot =
+  | { kind: 'entry'; key: string; at: number; entry: BotItemActivityEntry }
+  | { kind: 'wait'; key: string; at: number; text: string }
+
+/** The Waiting card takes its own place in time rather than trailing later comments. */
+function botItemActivitySlots(
+  entries: readonly BotItemActivityEntry[],
+  wait: { text: string; at: number } | null,
+  waitKey: string | null,
+  waitFallbackKey: string
+): ActivitySlot[] {
+  const slots: ActivitySlot[] = entries
+    .filter((entry) => !wait || entry.key !== waitKey)
+    .map((entry) => ({ kind: 'entry', key: entry.key, at: entry.at, entry }))
+  if (wait) {
+    const waitSlot: ActivitySlot = {
+      kind: 'wait',
+      key: waitKey ?? waitFallbackKey,
+      at: wait.at,
+      text: wait.text
+    }
+    const index = slots.findIndex((slot) => slot.at > wait.at)
+    slots.splice(index === -1 ? slots.length : index, 0, waitSlot)
+  }
+  return slots
+}
+
 function workerAgentMonogram(agent: string): string {
   const parts = agent
     .trim()
@@ -179,27 +206,32 @@ export function BotItemActivityList({
   const latestBotCommentKey =
     entries.findLast((entry) => entry.kind === 'comment' && entry.event.actor.kind === 'bot')
       ?.key ?? null
-  // The waiting entry shows last, as its card.
-  const shown = entries.filter((entry) => entry.kind === 'comment' || entry.key !== waitKey)
   const askId = item.waitingAsk ?? item.question?.eventId
   const wait = item.status === 'waiting' ? item.wait : null
-  const rows = shown.map((entry) => ({
-    key: entry.key,
-    estimate:
-      entry.kind === 'comment'
-        ? COMMENT_HEIGHT
-        : (entry.kind === 'worker' && entry.phase === 'started') ||
-            (entry.kind === 'event' && !showsBotItemSenderHeader(entry.event.actor))
-          ? LINE_HEIGHT
-          : EVENT_HEIGHT,
-    // The ask the item opens on and the one being answered hold what the owner picked.
-    keep:
-      entry.kind === 'comment' &&
-      (entry.waiting ||
-        entry.event.id === askId ||
-        entry.event.id === liveAskId ||
-        entry.event.id === quickReplies?.steps?.askId)
-  }))
+  const slots = botItemActivitySlots(entries, wait, waitKey, `wait:${item.uid}`)
+  const rows = slots.map((slot) => {
+    if (slot.kind === 'wait') {
+      return { key: slot.key, estimate: EVENT_HEIGHT, keep: true }
+    }
+    const entry = slot.entry
+    return {
+      key: slot.key,
+      estimate:
+        entry.kind === 'comment'
+          ? COMMENT_HEIGHT
+          : (entry.kind === 'worker' && entry.phase === 'started') ||
+              (entry.kind === 'event' && !showsBotItemSenderHeader(entry.event.actor))
+            ? LINE_HEIGHT
+            : EVENT_HEIGHT,
+      // The ask the item opens on and the one being answered hold what the owner picked.
+      keep:
+        entry.kind === 'comment' &&
+        (entry.waiting ||
+          entry.event.id === askId ||
+          entry.event.id === liveAskId ||
+          entry.event.id === quickReplies?.steps?.askId)
+    }
+  })
   const {
     listRef: list,
     isDrawn,
@@ -211,7 +243,19 @@ export function BotItemActivityList({
     (eventId: string) => revealBotItemComment(list.current, eventId, 'focus'),
     [list]
   )
-  const activityRow = (entry: BotItemActivityEntry): React.JSX.Element => {
+  const activityRow = (slot: ActivitySlot): React.JSX.Element => {
+    if (slot.kind === 'wait') {
+      return (
+        <BotItemWaitCard
+          bot={bot}
+          item={item}
+          event={waitEntry?.kind === 'event' ? waitEntry.event : undefined}
+          text={slot.text}
+          at={slot.at}
+        />
+      )
+    }
+    const entry = slot.entry
     if (entry.kind === 'comment') {
       return (
         <BotItemCommentCard
@@ -264,33 +308,24 @@ export function BotItemActivityList({
         onClickCapture={keepTouched}
         className="@container/item-activity relative flex flex-col before:absolute before:inset-y-2.5 before:left-[25.5px] before:w-px before:bg-foreground/12"
       >
-        {shown.map((entry, index) => {
+        {slots.map((slot, index) => {
           const row = rows[index]!
           const drawn = isDrawn(row, index)
           return (
             <div
-              key={entry.key}
-              {...{ [BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE]: entry.key }}
-              {...(entry.kind === 'comment'
-                ? { [BOT_ITEM_COMMENT_SLOT_ATTRIBUTE]: entry.event.id }
+              key={slot.key}
+              {...{ [BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE]: slot.key }}
+              {...(slot.kind === 'entry' && slot.entry.kind === 'comment'
+                ? { [BOT_ITEM_COMMENT_SLOT_ATTRIBUTE]: slot.entry.event.id }
                 : null)}
               // Not drawn: the slot itself is the gap, so the reader anchor holds a node that stays.
               style={drawn ? undefined : { height: gapHeight(row) }}
               className={drawn ? undefined : GAP}
             >
-              {drawn ? activityRow(entry) : null}
+              {drawn ? activityRow(slot) : null}
             </div>
           )
         })}
-        {wait ? (
-          <BotItemWaitCard
-            bot={bot}
-            item={item}
-            event={waitEntry?.kind === 'event' ? waitEntry.event : undefined}
-            text={wait.text}
-            at={wait.at}
-          />
-        ) : null}
         {/* Last, as sent: never placed by this machine's clock among the host's events. */}
         {pending?.shown.map((comment) => {
           const row = botItemPendingCommentRow(comment, {
@@ -311,7 +346,7 @@ export function BotItemActivityList({
         })}
       </div>
       {/* Only an empty timeline says so: event and worker rows already show what is going on. */}
-      {shown.length > 0 || wait || pending?.shown.length ? null : (
+      {slots.length > 0 || pending?.shown.length ? null : (
         <p className="pt-0.5 text-xs leading-[18px] text-muted-foreground">
           {t('bots.items.activity.noComments', 'No comments yet.')}
         </p>

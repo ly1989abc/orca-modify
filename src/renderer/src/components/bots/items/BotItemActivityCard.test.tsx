@@ -94,6 +94,89 @@ it('hides the sender header on Orca-authored comments while keeping person and a
   expect(statusNoteCard?.textContent).toContain('Status from QA Helper: Smoke suite passed.')
 })
 
+it('keeps the Waiting card in time order among later comments', () => {
+  const waitAt = Date.UTC(2026, 11, 22, 12, 41, 29)
+  const botCommentAt = Date.UTC(2026, 11, 22, 12, 43, 11)
+  const ownerCommentAt = Date.UTC(2026, 11, 22, 21, 4, 42)
+  const item = makeTestBotItem(75, {
+    owner: { botId: fixtureCos.id, name: '总管家' },
+    status: 'waiting',
+    wait: { text: '正在等待 smoke check 完成', at: waitAt }
+  })
+  const events: BotItemEvent[] = [
+    {
+      id: 'e953',
+      kind: 'status',
+      actor: agent,
+      data: { from: 'working', to: 'waiting', note: '正在等待 smoke check 完成' },
+      at: waitAt
+    },
+    {
+      id: 'e955',
+      kind: 'commented',
+      actor: agent,
+      data: { text: 'Bot status comment' },
+      at: botCommentAt
+    },
+    {
+      id: 'e1150',
+      kind: 'commented',
+      actor: { kind: 'owner' },
+      data: { text: '方案进度如何了' },
+      at: ownerCommentAt
+    }
+  ]
+  const { container } = render(
+    <TooltipProvider>
+      <BotItemActivityList bot={fixtureCos} item={item} events={events} />
+    </TooltipProvider>
+  )
+  const cards = [...container.querySelectorAll<HTMLElement>('[data-item-activity-card]')]
+  expect(cards).toHaveLength(3)
+  expect(cards[0]?.textContent).toContain('Waiting on')
+  expect(cards[0]?.textContent).toContain('正在等待 smoke check 完成')
+  expect(cards[1]?.textContent).toContain('Bot status comment')
+  expect(cards[2]?.textContent).toContain('方案进度如何了')
+  expect(
+    [...container.querySelectorAll('time')].map((time) =>
+      Date.parse(time.getAttribute('dateTime') ?? '')
+    )
+  ).toEqual([waitAt, botCommentAt, ownerCommentAt])
+})
+
+it('places a Waiting card whose move is not loaded by its wait time', () => {
+  const waitAt = Date.UTC(2026, 11, 22, 12, 41, 29)
+  const ownerCommentAt = Date.UTC(2026, 11, 22, 21, 4, 42)
+  const item = makeTestBotItem(75, {
+    owner: { botId: fixtureCos.id, name: '总管家' },
+    status: 'waiting',
+    wait: { text: '正在等待 smoke check 完成', at: waitAt }
+  })
+  const events: BotItemEvent[] = [
+    {
+      id: 'e1150',
+      kind: 'commented',
+      actor: { kind: 'owner' },
+      data: { text: '方案进度如何了' },
+      at: ownerCommentAt
+    }
+  ]
+  const { container } = render(
+    <TooltipProvider>
+      <BotItemActivityList bot={fixtureCos} item={item} events={events} />
+    </TooltipProvider>
+  )
+  const cards = [...container.querySelectorAll<HTMLElement>('[data-item-activity-card]')]
+  expect(cards).toHaveLength(2)
+  expect(cards[0]?.textContent).toContain('Waiting on')
+  expect(cards[1]?.textContent).toContain('方案进度如何了')
+  expect(
+    [...container.querySelectorAll('time')].map((time) =>
+      Date.parse(time.getAttribute('dateTime') ?? '')
+    )
+  ).toEqual([waitAt, ownerCommentAt])
+})
+
 it('says "No comments yet." only while the timeline has no rows', () => {
   const item = makeTestBotItem(1, {
     owner: { botId: fixtureCos.id, name: fixtureCos.name },
