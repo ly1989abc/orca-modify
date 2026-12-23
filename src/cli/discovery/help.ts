@@ -228,6 +228,12 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   if (command === 'chat rename' && flag === 'name') {
     return '--name <text>         New name for the chat'
   }
+  if (command === 'chat compact' && flag === 'session') {
+    return '--session <id>        Chat session id (defaults to the chat this runs in)'
+  }
+  if (command === 'chat compact' && flag === 'idle') {
+    return '--idle                 Mark the compaction as an idle compaction'
+  }
   if (flag === 'key' && command === 'computer hotkey') {
     return '--key <key-combo>      Modifier chord with one key, e.g. CmdOrCtrl+A; a punctuation key is its unshifted character (CmdOrCtrl+, or CmdOrCtrl+Shift+/)'
   }

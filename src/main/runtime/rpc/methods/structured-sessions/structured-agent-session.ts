@@ -67,6 +67,7 @@ import {
   SleepWorkspaceParams,
   UnsubscribeParams
 } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { STRUCTURED_AGENT_SESSION_COMPACT_METHOD } from './conversation/structured-agent-session-compact-method'
 import '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
 import '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
 import '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
@@ -112,6 +113,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     params: ConversationCommandParams,
     handler: runConversationCommandForClient
   }),
+  STRUCTURED_AGENT_SESSION_COMPACT_METHOD,
   defineMethod({
     name: 'agentSession.createSupport',
     permission: 'workspace',
