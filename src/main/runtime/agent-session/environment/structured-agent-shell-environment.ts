@@ -201,13 +201,16 @@ export async function captureHostShellEnvironment<T>(
 export async function resolveHostAgentBaseEnvironment(
   settings: Pick<
     GlobalSettings,
-    'nativeChatInheritShellEnvironment' | 'nativeChatShellEnvironmentVariables' | 'routerGatewayUrl'
+    | 'nativeChatInheritShellEnvironment'
+    | 'nativeChatShellEnvironmentVariables'
+    | 'routerGatewayUrl'
+    | 'routerGatewayEnabled'
   >
 ): Promise<Record<string, string>> {
   return structuredAgentBaseEnvironment({
     shellEnv: await hostShellEnvironment(),
     policy: nativeChatShellEnvironmentPolicy(settings),
-    routerEnv: await routerSessionEnv(settings.routerGatewayUrl)
+    routerEnv: await routerSessionEnv(settings.routerGatewayUrl, settings.routerGatewayEnabled)
   })
 }
 

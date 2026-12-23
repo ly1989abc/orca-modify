@@ -80,6 +80,7 @@ export type RuntimeClientSettings = Pick<
   | 'newTabMenuLayout'
   | 'floatingTerminalNewTabMenuLayout'
   | 'routerGatewayUrl'
+  | 'routerGatewayEnabled'
 > & {
   /** Present on hosts that accept paired edits to their artifact publishing setting. */
   artifactSharingBlockedByTeam?: boolean
@@ -241,6 +242,7 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'newTabMenuLayout'
   | 'floatingTerminalNewTabMenuLayout'
   | 'routerGatewayUrl'
+  | 'routerGatewayEnabled'
 > & {
   workspaceCleanupPolicy?: WorkspaceCleanupRulesInput
   hostNotifications?: Partial<HostNotificationSettings>

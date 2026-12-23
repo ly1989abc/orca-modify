@@ -111,7 +111,10 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       resolveClaudeAuthPolicy: () => claudeStructuredAuthPolicyForSettings(settings()),
       resolveAgentLaunchEnv: (agent) =>
         isTuiAgent(agent) ? this.structuredAgentLaunchEnv(agent, settings()) : {},
-      resolveRouterEnv: () => routerSessionEnv(settings().routerGatewayUrl),
+      resolveRouterEnv: () => {
+        const current = settings()
+        return routerSessionEnv(current.routerGatewayUrl, current.routerGatewayEnabled)
+      },
       resolveAgentCommandSettings: () => settings(),
       resolveCodexAccountKind: (home) => resolveStructuredCodexAccountKind(home, settings()),
       bindClaudeRateLimits: (home, accountId) =>

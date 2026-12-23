@@ -114,7 +114,11 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         pairedBotRosters: this.pairedBotRosters.read,
         clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
         scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent),
-        routerEnv: () => routerSessionEnv(this.store?.getSettings?.().routerGatewayUrl),
+        routerEnv: () =>
+          routerSessionEnv(
+            this.store?.getSettings?.().routerGatewayUrl,
+            this.store?.getSettings?.().routerGatewayEnabled
+          ),
         imessageBotId: () => this.imessageHost?.connectedBotId() ?? null
       }),
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
