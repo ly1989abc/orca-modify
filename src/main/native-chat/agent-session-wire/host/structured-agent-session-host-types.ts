@@ -10,6 +10,7 @@ import type {
 } from '../../agent-model-catalog/agent-model-catalog-service-contract'
 import type { StructuredAgentSessionDeliveryLoop } from '../delivery/structured-agent-session-delivery-loop'
 import type { StructuredAgentSessionIdleSweepDeps } from '../termination/structured-agent-session-idle-sweep'
+import type { StructuredAgentSessionIdleCompactionSettings } from './structured-agent-session-idle-compaction-settings'
 import type {
   OpenedStructuredAgentSessionConversation,
   StructuredAgentSessionConversationOpenOptions
@@ -222,7 +223,7 @@ export type StructuredAgentSessionHostDeps = {
   now?: () => number
   idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs' | 'onTick'>
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
-  idleCompaction?: { enabled: () => boolean }
+  idleCompaction?: StructuredAgentSessionIdleCompactionSettings
   usageLimitAutoContinue?: usageLimitAccounts.UsageLimitAccountSwitching & {
     isEnabled: () => boolean
     isAccountSwitchingEnabled?: () => boolean

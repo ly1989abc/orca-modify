@@ -29,4 +29,23 @@ describe('host-owned settings schema and projection', () => {
     })
     expect(() => SettingsUpdate.parse({ experimentalSlackQuestionCards: 'yes' })).toThrow()
   })
+
+  it('declares nativeChatContextCompactionTokens as host-owned with a 250000 default and 0 disabling', () => {
+    expect(settingScope('nativeChatContextCompactionTokens')).toBe('host')
+    expect(resolveHostOwnedSetting({}, 'nativeChatContextCompactionTokens')).toBe(250_000)
+    expect(
+      resolveHostOwnedSetting(
+        { nativeChatContextCompactionTokens: 0 },
+        'nativeChatContextCompactionTokens'
+      )
+    ).toBe(0)
+    expect(projectHostOwnedSettings({}).nativeChatContextCompactionTokens).toBe(250_000)
+    expect(projectHostOwnedSettings({}).hostSettingWrites).toContain(
+      'nativeChatContextCompactionTokens'
+    )
+    expect(SettingsUpdate.parse({ nativeChatContextCompactionTokens: 300_000 })).toEqual({
+      nativeChatContextCompactionTokens: 300_000
+    })
+    expect(() => SettingsUpdate.parse({ nativeChatContextCompactionTokens: -1 })).toThrow()
+  })
 })

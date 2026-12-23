@@ -79,6 +79,12 @@ export function hostStub(): StructuredAgentSessionHost {
       }
     })),
     waitForSendSettlement: vi.fn(),
+    requestCompaction: vi.fn(async () => ({
+      command: 'compact',
+      source: 'cli',
+      state: 'completed',
+      started: true
+    })),
     queuedMessageMove: vi.fn(async () => ({
       ok: true,
       value: { messageId: 'queued-1', status: 'moved' }

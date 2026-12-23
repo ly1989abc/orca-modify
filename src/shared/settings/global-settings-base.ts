@@ -153,6 +153,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   WslRuntimeRetiredNoticeSetting & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
+    /** Compact an idle chat once its context reaches this many tokens; 0 disables the trigger. */
+    nativeChatContextCompactionTokens?: number
     /** Off by default: prepare context summaries while an agent works where supported. */
     nativeChatBackgroundCompaction?: boolean
     /** Claude chats this host starts get Claude's Artifact tool, which adds context to every request. Absent means off. */

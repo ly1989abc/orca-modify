@@ -19,7 +19,8 @@ export function recordingStructuredAgentSessionLogger(): {
   return {
     logger: {
       warn: (message, fields) => entries.push({ level: 'warn', message, fields }),
-      error: (message, fields) => entries.push({ level: 'error', message, fields })
+      error: (message, fields) => entries.push({ level: 'error', message, fields }),
+      info: (message, fields) => entries.push({ level: 'info', message, fields })
     },
     entries,
     scopes: () => entries.map((entry) => entry.fields.scope)
@@ -42,6 +43,10 @@ export function recordingProductionStructuredAgentSessionLogger(): ReturnType<
       error: (message, fields) => {
         recording.logger.error(message, fields)
         production.error(message, fields)
+      },
+      info: (message, fields) => {
+        recording.logger.info?.(message, fields)
+        production.info?.(message, fields)
       }
     }
   }

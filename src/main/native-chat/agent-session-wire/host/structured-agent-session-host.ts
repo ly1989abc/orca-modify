@@ -285,6 +285,8 @@ export class StructuredAgentSessionHost {
   deleteSessionCheckpoints = this.rewindCheckpoints.deleteSessionCheckpoints
 
   conversationCommand = this.conversationCommands.run
+  requestCompaction = (sessionId: string, options: { idle?: boolean } = {}) =>
+    this.idleCompaction.request({ sessionId, idle: options.idle === true })
   readCommands = this.reads.readCommands
 
   handoffStatus = (sessionId: string) => this.background.handoffStatus(sessionId)

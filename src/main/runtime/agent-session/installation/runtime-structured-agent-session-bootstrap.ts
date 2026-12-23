@@ -39,6 +39,7 @@ import { acpAutoVersionFallbackAllowed } from '../../../acp/launch/acp-launch-re
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
 import { migrateBotChatsOnStartup } from '../../../bots/bot-chat-workspace-startup'
 import { workspaceRecordGone } from '../../workspaces/catalog/workspace-record-gone'
+import { resolveHostOwnedSetting } from '../../../../shared/settings/host-owned-settings'
 
 type StructuredHostDeps = Exclude<
   Parameters<typeof installStructuredAgentSessionHost>[0],
@@ -174,7 +175,12 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         onTick: context.onIdleSweepTick
       },
       idleCompaction: {
-        enabled: () => context.requireStore().getSettings().nativeChatIdleCompaction !== false
+        enabled: () => context.requireStore().getSettings().nativeChatIdleCompaction !== false,
+        contextThresholdTokens: () =>
+          resolveHostOwnedSetting(
+            context.requireStore().getSettings(),
+            'nativeChatContextCompactionTokens'
+          )
       },
       nativeChatVisuals: {
         isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false
