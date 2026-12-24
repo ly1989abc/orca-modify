@@ -1,6 +1,9 @@
 import type { OnboardingAgentSurfaceCohort } from '../../../shared/telemetry/telemetry-settings-types'
+import { homedir } from 'node:os'
 import { dirname } from 'node:path'
-import { migrateYardBotsRootForProfileLoad } from './profile-loading/yard-bots-root-load-migration'
+import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { migrateYardBotsRootAtLoad } from '../../bots/yard-bots-root-migration'
+import { getCanonicalUserDataPath } from './user-data-path'
 import { setMigrationUnsupportedPtyPersistenceListener } from '../../agent-hooks/observations/migration-unsupported-pty-state'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { ActiveViewPreference } from '../preferences/active-view-preference'
@@ -27,7 +30,7 @@ import { enqueuePrimaryStateOperation } from './profile-writing/primary-state-wr
 import { isMissingWorkerBundleError } from '../profile-state/writer/profile-state-writer-errors'
 import { scheduleFullProfileSave, scheduleSave } from './profile-writing/write-scheduling'
 import {
-  initializeLoadedDurableSessionDomains,
+  initializeLoadedDurableSessionDomains as initializeDurableDomains,
   retireWorkerAuthorityForMissingBundle
 } from './profile-writing/primary-state-write-runtime'
 import {
@@ -39,12 +42,7 @@ import type { ProfileStateDatabaseQuarantine } from '../profile-state/recovery/p
 import type { Repo } from '../../../shared/repository/repo-types'
 import { createInitialHomeWorkspaceState } from './profile-loading/initial-home-workspace-state'
 import { registerLoadedPaneIdentity } from './profile-loading/register-loaded-pane-identity'
-import {
-  beginProfileStateMaintenance,
-  freezeProfileStateWrites,
-  freezeProfileStateWritesAsync,
-  type ProfileStateMaintenanceOptions
-} from './profile-writing/profile-state-maintenance'
+import * as profileStateMaintenance from './profile-writing/profile-state-maintenance'
 import type {
   ProfileStateAuthorityInitialState,
   ProfileStateStartupPaneAlias,
@@ -151,7 +149,14 @@ export class Store {
     )
     this.domains.adaptation.hydrateFolderWorkspaceDiffComments()
     const adaptedProjectGroups = this.domains.adaptation.adaptLoadedProjectGroups()
-    const yardBotsRootMigrated = migrateYardBotsRootForProfileLoad(this.state)
+    const yardBotsRootMigrated =
+      hasAppEnvironment() &&
+      migrateYardBotsRootAtLoad(this.state, {
+        userData: getCanonicalUserDataPath(),
+        appData: getAppEnvironment().getPath('appData'),
+        home: homedir(),
+        xdgDataHome: process.env.XDG_DATA_HOME || undefined
+      })
     // Removal paths require registration; load must sweep residue whose owning repo is already gone.
     const sweptRepoIds = this.domains.repos.sweepDeregisteredRepoResidue()
     // Live startup copies the profile aside first (ensureProfileStatePreMigrationBackup).
@@ -184,12 +189,7 @@ export class Store {
       } else if (movedReadMarks !== normalized.state) {
         scheduleSave(this.domains.scheduling, ['ui'])
       }
-      initializeLoadedDurableSessionDomains(
-        this.runtime,
-        loaded,
-        this.state,
-        profileDocumentExisted
-      )
+      initializeDurableDomains(this.runtime, loaded, this.state, profileDocumentExisted)
     }
     trackIndexedWorktreeMetaState(this.state)
   }
@@ -290,17 +290,17 @@ export class Store {
   }
 
   freezeWrites(): void {
-    freezeProfileStateWrites(this.runtime)
+    profileStateMaintenance.freezeProfileStateWrites(this.runtime)
   }
 
   beginProfileMaintenance(
-    options?: ProfileStateMaintenanceOptions
+    options?: profileStateMaintenance.ProfileStateMaintenanceOptions
   ): Promise<ProfileStateMaintenance> {
-    return beginProfileStateMaintenance(this.runtime, this.domains, options)
+    return profileStateMaintenance.beginProfileStateMaintenance(this.runtime, this.domains, options)
   }
 
   freezeWritesAsync(): Promise<void> {
-    return freezeProfileStateWritesAsync(this.runtime)
+    return profileStateMaintenance.freezeProfileStateWritesAsync(this.runtime)
   }
 
   async quarantineProfileStateDatabaseAsync(
