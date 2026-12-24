@@ -38,8 +38,6 @@ export {
   pruneBunAotRuntimes
 }
 
-const BOOT_SELF_HEAL_BASE_DELAY_MS = 15_000
-const BOOT_SELF_HEAL_JITTER_MS = 45_000
 type PrestageHandler = (nextVersion: string) => Promise<void>
 let activePrestageHandler: PrestageHandler | null = null
 
@@ -114,8 +112,7 @@ export function createBunAotRuntimeLifecycleController(options: {
     ) {
       return
     }
-    const delayMs =
-      BOOT_SELF_HEAL_BASE_DELAY_MS + Math.floor(Math.random() * BOOT_SELF_HEAL_JITTER_MS)
+    const delayMs = 15_000 + Math.floor(Math.random() * 45_000)
     // Single quiet background download per session; takes effect cleanly on next restart.
     selfHealTimer = setTimeout(() => {
       selfHealTimer = null

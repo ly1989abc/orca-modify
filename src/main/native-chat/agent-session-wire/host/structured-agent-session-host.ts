@@ -28,6 +28,8 @@ import { createStructuredAgentSessionWorkspaceSleeper } from '../termination/str
 import { assessUpdateChats } from '../termination/structured-agent-session-update'
 import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
+const mutationDelegates = mutationWiring.structuredAgentSessionMutationDelegates
+
 export class StructuredAgentSessionHost {
   private readonly conversationCommands = new CommandController(() => this.mutationContext(), this)
   private readonly sessions = createStructuredAgentSessionPublicationWiring({
@@ -272,10 +274,7 @@ export class StructuredAgentSessionHost {
 
   waitForSendSettlement = this.clientDelivery.waitForSendSettlement
 
-  readonly mutations = mutationWiring.structuredAgentSessionMutationDelegates(
-    this.mutationContext,
-    this.attachContext
-  )
+  readonly mutations = mutationDelegates(this.mutationContext, this.attachContext)
   cancel = this.mutations.cancel
   respondToPrompt = this.mutations.respondToPrompt
   approveAutoReviewDenial = this.mutations.approveAutoReviewDenial

@@ -24,34 +24,15 @@ import {
   RETRY_BACKOFF_MS,
   streamBinaryWithRetries,
   throwIfAborted,
-  waitForRetryDelay,
-  type BunAotDownloadErrorCode
+  waitForRetryDelay
 } from './bun-aot-runtime-stream'
 
-export { BunAotDownloadError, type BunAotDownloadErrorCode }
-
-export function isBunAotRuntimeAssetUnavailable(error: unknown): boolean {
-  if (!(error instanceof BunAotDownloadError)) {
-    return false
-  }
-  return (
-    (error.code === 'http_error' && error.httpStatus === 404) ||
-    (error.code === 'checksum_missing' && error.httpStatus === 404)
-  )
-}
-
-export function sanitizeBunAotTelemetryErrorCode(error: unknown): string {
-  if (error instanceof BunAotDownloadError) {
-    if (error.code === 'http_error' && error.httpStatus !== undefined) {
-      return `http_${String(error.httpStatus)}`
-    }
-    if (error.code === 'checksum_missing' && error.httpStatus !== undefined) {
-      return `checksum_http_${String(error.httpStatus)}`
-    }
-    return error.code
-  }
-  return 'unknown'
-}
+export {
+  BunAotDownloadError,
+  isBunAotRuntimeAssetUnavailable,
+  sanitizeBunAotTelemetryErrorCode,
+  type BunAotDownloadErrorCode
+} from './bun-aot-runtime-stream'
 
 export type SupportedBunAotPlatform = 'darwin' | 'linux' | 'win32'
 export type SupportedBunAotArch = 'arm64' | 'x64'

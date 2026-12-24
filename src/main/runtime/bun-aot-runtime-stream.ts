@@ -243,3 +243,25 @@ export async function streamBinaryWithRetries(options: {
   }
   throw new BunAotDownloadError('network_error', 'Download failed after retries.')
 }
+
+/** A 404 release asset is absent, not a transient download failure. */
+export function isBunAotRuntimeAssetUnavailable(error: unknown): boolean {
+  return (
+    error instanceof BunAotDownloadError &&
+    (error.code === 'http_error' || error.code === 'checksum_missing') &&
+    error.httpStatus === 404
+  )
+}
+
+export function sanitizeBunAotTelemetryErrorCode(error: unknown): string {
+  if (error instanceof BunAotDownloadError) {
+    if (error.code === 'http_error' && error.httpStatus !== undefined) {
+      return `http_${String(error.httpStatus)}`
+    }
+    if (error.code === 'checksum_missing' && error.httpStatus !== undefined) {
+      return `checksum_http_${String(error.httpStatus)}`
+    }
+    return error.code
+  }
+  return 'unknown'
+}

@@ -1,9 +1,6 @@
 import type { OnboardingAgentSurfaceCohort } from '../../../shared/telemetry/telemetry-settings-types'
-import { homedir } from 'node:os'
 import { dirname } from 'node:path'
-import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { migrateYardBotsRootAtLoad } from '../../bots/yard-bots-root-migration'
-import { getCanonicalUserDataPath } from './user-data-path'
+import { migrateYardBotsRootForProfileLoad } from './profile-loading/yard-bots-root-load-migration'
 import { setMigrationUnsupportedPtyPersistenceListener } from '../../agent-hooks/observations/migration-unsupported-pty-state'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { ActiveViewPreference } from '../preferences/active-view-preference'
@@ -154,14 +151,7 @@ export class Store {
     )
     this.domains.adaptation.hydrateFolderWorkspaceDiffComments()
     const adaptedProjectGroups = this.domains.adaptation.adaptLoadedProjectGroups()
-    const yardBotsRootMigrated =
-      hasAppEnvironment() &&
-      migrateYardBotsRootAtLoad(this.state, {
-        userData: getCanonicalUserDataPath(),
-        appData: getAppEnvironment().getPath('appData'),
-        home: homedir(),
-        xdgDataHome: process.env.XDG_DATA_HOME || undefined
-      })
+    const yardBotsRootMigrated = migrateYardBotsRootForProfileLoad(this.state)
     // Removal paths require registration; load must sweep residue whose owning repo is already gone.
     const sweptRepoIds = this.domains.repos.sweepDeregisteredRepoResidue()
     // Live startup copies the profile aside first (ensureProfileStatePreMigrationBackup).

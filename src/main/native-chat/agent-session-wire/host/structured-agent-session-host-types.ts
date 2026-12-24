@@ -45,11 +45,7 @@ import type { JournalStopSettle } from '../../agent-session-journal/queued-messa
 import type { QueuedMessageOwed } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type * as Provider from '../providers/structured-agent-session-adapter'
-import type {
-  StructuredAgentSessionChildEndCause,
-  StructuredAgentSessionEvictedBy,
-  StructuredAgentSessionStopCause
-} from '../termination/structured-agent-session-stop-cause'
+import type * as stopCause from '../termination/structured-agent-session-stop-cause'
 import type { AgentSessionAttachParams } from '../acquisition/structured-agent-session-attach'
 import type { StructuredAgentSessionStatusSink } from '../observations/structured-agent-session-status-ownership'
 
@@ -94,8 +90,8 @@ export type StructuredAgentSessionProviderChildIdentity = {
 /** Bound to the exact child: once closing, input stays stopped and later operations join. */
 export type StructuredAgentSessionChildClose = {
   /** Retain the first Stop cause through all joined requests. */
-  readonly cause: StructuredAgentSessionStopCause
-  readonly evictedBy?: StructuredAgentSessionEvictedBy
+  readonly cause: stopCause.StructuredAgentSessionStopCause
+  readonly evictedBy?: stopCause.StructuredAgentSessionEvictedBy
   /** Quit leftovers recover as crash state on next open. */
   readonly quit?: true
   /** Caller confirmed the child was idle before stopping it (idle sweep/release or idle quit). */
@@ -143,7 +139,7 @@ export type StructuredAgentSessionStopVerdict = {
 export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChildIdentity &
   StructuredAgentSessionStopVerdict & {
     /** host-stop fails pending startup; user-stop is intentional. */
-    cause: StructuredAgentSessionChildEndCause
+    cause: stopCause.StructuredAgentSessionChildEndCause
     /** Diagnostic only; never used for decisions. */
     reason: string | null
     /** Defaults to provider exit without details. */

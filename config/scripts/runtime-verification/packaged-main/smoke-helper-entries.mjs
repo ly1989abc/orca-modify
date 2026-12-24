@@ -27,6 +27,7 @@ async function smoke(file, home) {
           stateDirectory: home,
           cachePath: join(home, 'cache'),
           filename: join(home, 'journal.db'),
+          cancel: new SharedArrayBuffer(4),
           originalFilename: join(home, 'original.db'),
           databasePath: join(home, 'profile.db'),
           profileId: 'test',

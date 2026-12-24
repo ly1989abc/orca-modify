@@ -1,8 +1,7 @@
 import type { Store } from '../../persistence/loading-store/store'
-import type { NativeChatPromptSuggestionSettingsSlice } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
-import type { StoreExtrasMethods, StoreExtrasSettings } from './runtime-store-extras'
+import type { RuntimeStoreSettings, StoreExtrasMethods } from './runtime-store-extras'
 
 export type RuntimeStore = StoreExtrasMethods & {
   getRepos: Store['getRepos']
@@ -295,8 +294,7 @@ export type RuntimeStore = StoreExtrasMethods & {
     aiVaultSearch?: GlobalSettings['aiVaultSearch']
     sourceControlAi?: GlobalSettings['sourceControlAi']
     commitMessageAi?: GlobalSettings['commitMessageAi']
-  } & StoreExtrasSettings &
-    NativeChatPromptSuggestionSettingsSlice
+  } & RuntimeStoreSettings
   // Unknown return lets mocks return void; runtime reads persisted settings on next access, never this return.
   updateSettings?: (
     updates: Partial<GlobalSettings>,

@@ -1,10 +1,7 @@
 import { access, mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import process from 'node:process'
-import type {
-  BunAotRolloutEnrollment,
-  BunAotStagedHelper
-} from '../../shared/runtime/bun-aot-rollout-policy'
+import type * as rolloutPolicy from '../../shared/runtime/bun-aot-rollout-policy'
 import {
   ORCA_DISABLE_BUN_AOT_RUNTIME_ENV,
   setInstalledBunAotRuntimePath
@@ -36,7 +33,7 @@ export type BunAotLifecycleAction =
 export function trackBunAotLifecycle(
   action: BunAotLifecycleAction,
   extra: {
-    enrollment?: BunAotRolloutEnrollment
+    enrollment?: rolloutPolicy.BunAotRolloutEnrollment
     duration_ms?: number
     bytes?: number
     error_code?: string
@@ -55,7 +52,7 @@ export function trackBunAotLifecycle(
 
 export function trackBunAotRuntimeBootOutcome(
   binaryPresent: boolean,
-  options?: { enrollment?: BunAotRolloutEnrollment; errorCode?: string }
+  options?: { enrollment?: rolloutPolicy.BunAotRolloutEnrollment; errorCode?: string }
 ): void {
   trackBunAotLifecycle(binaryPresent ? 'boot_active' : 'boot_fallback', {
     ...(options?.enrollment ? { enrollment: options.enrollment } : {}),
@@ -65,7 +62,7 @@ export function trackBunAotRuntimeBootOutcome(
 
 export function trackBunAotRuntimeAutoDisabled(
   errorCode: string,
-  enrollment?: BunAotRolloutEnrollment
+  enrollment?: rolloutPolicy.BunAotRolloutEnrollment
 ): void {
   trackBunAotLifecycle('auto_disabled', {
     error_code: errorCode,
@@ -76,7 +73,7 @@ export function trackBunAotRuntimeAutoDisabled(
 export async function hasBunAotDisabledAfterFailureMarker(
   userDataPath: string,
   appVersion: string,
-  stagedHelper?: BunAotStagedHelper
+  stagedHelper?: rolloutPolicy.BunAotStagedHelper
 ): Promise<boolean> {
   const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion, stagedHelper)
   return access(markerPath).then(
@@ -103,7 +100,7 @@ export async function writeBunAotDisabledAfterFailureMarker(
   userDataPath: string,
   appVersion: string,
   reason: string,
-  stagedHelper?: BunAotStagedHelper
+  stagedHelper?: rolloutPolicy.BunAotStagedHelper
 ): Promise<void> {
   const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion, stagedHelper)
   await enqueueFailureMarkerOp(markerPath, async () => {
@@ -115,7 +112,7 @@ export async function writeBunAotDisabledAfterFailureMarker(
 export async function clearBunAotDisabledAfterFailureMarker(
   userDataPath: string,
   appVersion: string,
-  stagedHelper?: BunAotStagedHelper
+  stagedHelper?: rolloutPolicy.BunAotStagedHelper
 ): Promise<void> {
   const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion, stagedHelper)
   await enqueueFailureMarkerOp(markerPath, async () => {
@@ -271,7 +268,7 @@ export async function initializeInstalledBunAotRuntime(options: {
   userDataPath: string
   appVersion: string
   resourcesPath?: string
-  enrollment?: BunAotRolloutEnrollment
+  enrollment?: rolloutPolicy.BunAotRolloutEnrollment
   trackBoot?: boolean
 }): Promise<BunAotBootInitResult> {
   // Return before touching disk whenever Bun AOT is disabled so default profiles pay zero startup I/O.
