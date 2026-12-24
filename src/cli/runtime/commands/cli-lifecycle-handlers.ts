@@ -46,7 +46,7 @@ async function runClaudeAgentTeams(env: Record<string, string>, args: string[]):
 }
 
 export const CORE_HANDLERS: Record<string, CommandHandler> = {
-  'claude-teams': async ({ client, rawArgs }) => {
+  'claude-teams': async ({ client, rawArgs, cwd }) => {
     if (process.platform === 'win32') {
       throw new RuntimeClientError(
         'unsupported_platform',
@@ -66,6 +66,8 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     }>('agentTeams.prepareLaunch', {
       paneKey,
       env: inheritedEnv,
+      argv: rawArgs,
+      cwd,
       prepareAuth: true
     })
     for (const key of response.result.launch.envToDelete ?? []) {

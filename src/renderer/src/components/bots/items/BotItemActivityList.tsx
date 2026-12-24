@@ -1,5 +1,6 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { Play } from 'lucide-react'
+import { cn } from '@/lib/class-names'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -17,9 +18,23 @@ import {
 } from '../../../../../shared/bots/bot-item-activity'
 import { showsBotItemSenderHeader } from '../../../../../shared/bots/bot-item-actor-name'
 import { BotItemCommentCard } from './BotItemCommentCard'
+import { useBotItemOffline } from './bot-item-offline-context'
 import { WorkerStateIcon } from '../BotChatTreeWorkerRow'
 import { botItemWorkerState } from '../../../../../shared/bots/bot-item-link-rows'
 import { BotItemWaitCard } from './BotItemWaitCard'
+import { BotItemCommentWaitCard } from './BotItemCommentWaitCard'
+import {
+  botItemAnswerTo,
+  botItemUnansweredComment
+} from '../../../../../shared/bots/bot-item-comment-wait'
+import {
+  BOT_ITEM_RAIL_FADES,
+  BOT_ITEM_RAIL_GAP,
+  BOT_ITEM_RAIL_ICON,
+  BOT_ITEM_RAIL_OVER,
+  BOT_ITEM_RAIL_ROW,
+  BOT_ITEM_RAIL_UNDER
+} from './bot-item-activity-rail'
 import { revealBotItemComment } from './bot-item-comment-reveal'
 import {
   BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE,
@@ -92,7 +107,10 @@ function WorkerStartIcon({ agent }: { agent: unknown }): React.JSX.Element {
       : undefined
   return (
     <span
-      className="flex h-[18px] w-5 shrink-0 items-center justify-center self-center bg-sidebar group-hover/worker-start:bg-transparent"
+      className={cn(
+        'flex h-[18px] w-5 shrink-0 items-center justify-center self-center bg-sidebar group-hover/worker-start:bg-transparent',
+        BOT_ITEM_RAIL_ICON
+      )}
       role={name ? 'img' : undefined}
       title={name}
       aria-label={name}
@@ -130,7 +148,12 @@ function WorkerStartRow({
   )
   return (
     <div className="@container/worker-start" title={`${actor} ${started} ${title}`}>
-      <div className="group/worker-start relative grid min-h-6 grid-cols-[20px_minmax(0,1fr)] items-start gap-x-2 rounded-md px-4 py-1 text-[13px] leading-5 text-muted-foreground hover:bg-foreground/[0.04] @min-[380px]/worker-start:grid-cols-[20px_minmax(0,1fr)_auto]">
+      <div
+        className={cn(
+          'group/worker-start relative grid min-h-6 grid-cols-[20px_minmax(0,1fr)] items-start gap-x-2 rounded-md px-4 py-1 text-[13px] leading-5 text-muted-foreground hover:bg-foreground/[0.04] @min-[380px]/worker-start:grid-cols-[20px_minmax(0,1fr)_auto]',
+          BOT_ITEM_RAIL_ROW
+        )}
+      >
         <WorkerStartIcon agent={entry.link.agent} />
         <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">
           <b className={BOT_ITEM_ACTOR}>{actor}</b> {started}{' '}
@@ -173,9 +196,6 @@ function WorkerFinishBody({ entry }: { entry: WorkerEntry }): React.JSX.Element 
 const COMMENT_HEIGHT = 150
 const LINE_HEIGHT = 28
 const EVENT_HEIGHT = 64
-// A card's fill over the rail, inside its margins.
-const GAP =
-  'relative after:absolute after:inset-x-0 after:inset-y-1.5 after:rounded-[12px] after:bg-sidebar'
 
 export function BotItemActivityList({
   bot,
@@ -199,6 +219,7 @@ export function BotItemActivityList({
   onWindowDrawn?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const offline = useBotItemOffline()
   const entries = botItemActivity(item, events)
   const waitKey = botItemWaitEntryKey(item, entries)
   const waitEntry = waitKey === null ? undefined : entries.find((entry) => entry.key === waitKey)
@@ -243,6 +264,26 @@ export function BotItemActivityList({
     (eventId: string) => revealBotItemComment(list.current, eventId, 'focus'),
     [list]
   )
+  const unanswered = pending?.shown.at(-1)?.event ?? botItemUnansweredComment(events)
+  const [openedOn] = useState(unanswered?.id)
+  // The comment a waiting card last stood under: its answer opens out of that card.
+  const [waited, setWaited] = useState<{ on: string; shown: boolean } | null>(null)
+  const grownId = waited === null ? undefined : botItemAnswerTo(events, waited.on)?.id
+  const waitShown = waited?.shown === true && waited.on === unanswered?.id
+  const onWaitShown = useCallback(
+    (on: string, shown: boolean) =>
+      setWaited((prev) => (shown || prev?.on === on ? { on, shown } : prev)),
+    []
+  )
+  // The entry the line ends at: a waiting card after it counts only while it shows.
+  const pendingAt = slots.length
+  const lastAt = pendingAt + (pending?.shown.length ?? 0) - 1
+  const rail = (at: number): string =>
+    cn(
+      at > 0 && BOT_ITEM_RAIL_OVER,
+      (at < lastAt || waitShown) && BOT_ITEM_RAIL_UNDER,
+      at === lastAt && unanswered && BOT_ITEM_RAIL_FADES
+    )
   const activityRow = (slot: ActivitySlot): React.JSX.Element => {
     if (slot.kind === 'wait') {
       return (
@@ -272,6 +313,7 @@ export function BotItemActivityList({
           quickReplies={quickReplies}
           delivery={commentDelivery?.[entry.event.id]}
           latest={entry.key === latestBotCommentKey}
+          grows={entry.event.id === grownId}
         />
       )
     }
@@ -296,7 +338,7 @@ export function BotItemActivityList({
     }
     return <BotItemEventCard bot={bot} item={item} event={entry.event} />
   }
-  // The rail runs through the cards' avatar column; each card sits on the panel fill over it.
+  // The rail runs through the cards' avatar column.
   return (
     <BotItemOwnFaceProvider bot={bot}>
       <div
@@ -306,7 +348,7 @@ export function BotItemActivityList({
         onPointerDownCapture={keepTouched}
         onKeyDownCapture={keepTouched}
         onClickCapture={keepTouched}
-        className="@container/item-activity relative flex flex-col before:absolute before:inset-y-2.5 before:left-[25.5px] before:w-px before:bg-foreground/12"
+        className="@container/item-activity relative flex flex-col"
       >
         {slots.map((slot, index) => {
           const row = rows[index]!
@@ -320,30 +362,42 @@ export function BotItemActivityList({
                 : null)}
               // Not drawn: the slot itself is the gap, so the reader anchor holds a node that stays.
               style={drawn ? undefined : { height: gapHeight(row) }}
-              className={drawn ? undefined : GAP}
+              className={cn(rail(index), !drawn && BOT_ITEM_RAIL_GAP)}
             >
               {drawn ? activityRow(slot) : null}
             </div>
           )
         })}
         {/* Last, as sent: never placed by this machine's clock among the host's events. */}
-        {pending?.shown.map((comment) => {
+        {pending?.shown.map((comment, index) => {
           const row = botItemPendingCommentRow(comment, {
             entries,
             shownAnswers: quickReplies?.sent
           })
           return (
-            <BotItemCommentCard
-              key={comment.event.id}
-              bot={bot}
-              item={item}
-              entry={row.entry}
-              notice={row.notice}
-              onRetry={() => pending.retry(comment.event.id)}
-              onDiscard={() => pending.discard(comment.event.id)}
-            />
+            <div key={comment.event.id} className={rail(pendingAt + index)}>
+              <BotItemCommentCard
+                bot={bot}
+                item={item}
+                entry={row.entry}
+                notice={row.notice}
+                offline={offline}
+                onRetry={() => pending.retry(comment.event.id)}
+                onDiscard={() => pending.discard(comment.event.id)}
+              />
+            </div>
           )
         })}
+        {unanswered ? (
+          <BotItemCommentWaitCard
+            key={unanswered.id}
+            bot={bot}
+            item={item}
+            comment={unanswered}
+            held={unanswered.id !== openedOn}
+            onShown={onWaitShown}
+          />
+        ) : null}
       </div>
       {/* Only an empty timeline says so: event and worker rows already show what is going on. */}
       {slots.length > 0 || pending?.shown.length ? null : (

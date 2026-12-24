@@ -13,6 +13,8 @@ export function getDefaultNativeChatSettings() {
     nativeChatContextCompactionTokens: DEFAULT_NATIVE_CHAT_CONTEXT_COMPACTION_TOKENS,
     nativeChatBackgroundCompaction: false,
     nativeChatClaudeArtifactTool: false,
+    nativeChatPromptSuggestionsFallback: false,
+    nativeChatPromptSuggestionPredictor: { mode: 'auto' as const },
     nativeChatInlineVisuals: true,
     nativeChatLinkPreviews: true,
     nativeChatOpenedPullRequests: true,

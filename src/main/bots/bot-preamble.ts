@@ -16,8 +16,8 @@ import {
 import { botNameLine } from '../../shared/bots/bot-rules-update-text'
 import { buildNonSlackChatAppLines, renderBotBlockWithChatApps } from './bot-preamble-chat-apps'
 import { botHomeIntro } from './bot-preamble-home'
+import { BOT_ORCA_CLI, botOrcaCliCommand, type BotSessionPlace } from './bot-orca-cli-command'
 import {
-  BOT_CLI_ALIAS,
   BOT_GUIDES,
   SLACK_GUIDE_LINE,
   SLACK_LEAVE_THREAD_RULE,
@@ -25,12 +25,13 @@ import {
   WHO_YOU_ACT_AS_SLACK,
   WHO_YOU_ACT_AS_WOKEN,
   WHO_YOU_ACT_AS_WORK,
+  botCliAlias,
   botCoreRules,
   botDelegation,
   whoYouActAs
 } from './bot-preamble-rules'
 
-export { BOT_APPEND_FIRST_RUN_RULES, BOT_FIRST_RUN_RULES, BOT_ORCA_CLI } from './bot-preamble-rules'
+export { BOT_FIRST_RUN_RULES, BOT_ORCA_CLI, botFirstRunRules } from './bot-preamble-rules'
 
 export { botNameLine }
 import {
@@ -110,14 +111,15 @@ function cachedBotRulesSections(
   agent: BotAgent,
   bot: BotRulesOwner | null,
   hasWakeConnection: boolean,
-  homeFolder?: string
+  homeFolder?: string,
+  cli = BOT_ORCA_CLI
 ): BotRulesSections {
   const sharing = teamSharingOn()
   const slackQuestionCards =
     botItemSlackQuestionCardsEnabled() &&
     bot !== null &&
     botSlackApps({ slack: bot.slack ?? null, slackApps: bot.slackApps }).length > 0
-  const key = `${agent}:${sharing ? 1 : 0}:${slackQuestionCards ? 1 : 0}:${hasWakeConnection ? 1 : 0}:${homeFolder ?? ''}`
+  const key = `${agent}:${sharing ? 1 : 0}:${slackQuestionCards ? 1 : 0}:${hasWakeConnection ? 1 : 0}:${homeFolder ?? ''}:${cli}`
   const cached = botRulesByKey.get(key)
   if (cached) {
     return cached
@@ -126,19 +128,14 @@ function cachedBotRulesSections(
   const identity = `## Who you act as\n\n${whoYouActAs(hasWakeConnection).join('\n')}`
   const rules = `## Core rules\n\n${botCoreRules(agent, sharing, slackQuestionCards, hasWakeConnection, homeFolder).join('\n')}`
   const guides = `## On-demand guides\n\n${BOT_GUIDES.join('\n')}`
-  const block = [
-    ...(BOT_CLI_ALIAS ? [BOT_CLI_ALIAS] : []),
-    delegation,
-    identity,
-    rules,
-    guides
-  ].join('\n\n')
+  const alias = botCliAlias(cli)
+  const block = [...(alias ? [alias] : []), delegation, identity, rules, guides].join('\n\n')
   const sections = Object.freeze({ delegation, identity, rules, guides, block })
   botRulesByKey.set(key, sections)
   return sections
 }
 
-/** Share the build-owned text across sessions on the same provider, sharing, Slack-card, and wake-connection mode. */
+/** Share the build-owned text across sessions on the same provider, sharing, Slack-card, wake-connection and CLI mode. */
 export function botRulesSections(
   agent: BotAgent,
   botOrHome: BotRulesOwner | string | null = null
@@ -153,17 +150,18 @@ export function botRulesBlock(
   agent: BotAgent,
   botOrHome: BotRulesOwner | string | null = null,
   chatApps?: readonly ChatAppSource[],
-  homeFolder?: string
+  homeFolder?: string,
+  cliCommand = BOT_ORCA_CLI
 ): string {
   const home = typeof botOrHome === 'string' ? botOrHome : homeFolder
   const bot = typeof botOrHome === 'string' ? null : botOrHome
   const hasWakeConnection =
     bot === null || botHasWakeConnection(bot) || (chatApps !== undefined && chatApps.length > 0)
   return renderBotBlockWithChatApps(
-    cachedBotRulesSections(agent, bot, hasWakeConnection, home),
+    cachedBotRulesSections(agent, bot, hasWakeConnection, home, cliCommand),
     chatApps,
     {
-      cliAlias: BOT_CLI_ALIAS,
+      cliAlias: botCliAlias(cliCommand),
       hasWakeConnection,
       wokenLine: WHO_YOU_ACT_AS_WOKEN,
       workLine: WHO_YOU_ACT_AS_WORK,
@@ -194,10 +192,17 @@ export async function readBotPreamble(
   bot: BotRulesOwner & Pick<Bot, 'agent'> & { chatApps?: readonly ChatAppSource[] },
   folder: string,
   onRead?: (files: BotHomeFiles, block: string) => void,
-  homePaths?: { homeFolder?: string; launchDirectory?: string }
+  homePaths?: { homeFolder?: string; launchDirectory?: string },
+  cliCommand?: string
 ): Promise<string> {
   const files = await readBotHomeFiles(fs, folder)
-  const block = botRulesBlock(bot.agent, bot, bot.chatApps, homePaths?.homeFolder)
+  const block = botRulesBlock(
+    bot.agent,
+    bot,
+    bot.chatApps,
+    homePaths?.homeFolder,
+    cliCommand
+  )
   onRead?.(files, block)
   return buildBotPreamble(
     {
@@ -226,10 +231,11 @@ export async function botSessionPreamble<
     provider?: string
     /** Connected iMessage bot id on this host, if paired. */
     imessageBotId?: string | null
+    location?: BotSessionPlace
   },
   fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
   /** `agent` is the one the preamble was rendered for. */
-  onRead?: (bot: B, files: BotHomeFiles, agent: BotAgent, block: string) => void
+  onRead?: (bot: B, files: BotHomeFiles, agent: BotAgent, block: string, cliCommand: string) => void
 ): Promise<string | null> {
   const bot = bots.find(
     (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === session.workspaceId
@@ -239,14 +245,16 @@ export async function botSessionPreamble<
   }
   const agent = botSessionAgent(bot.agent, session.provider)
   const chatApps = botConnectedChatApps(bot, { imessageBotId: session.imessageBotId })
+  const cliCommand = botOrcaCliCommand(agent, session.location)
   // The home files stay in the bot's home folder even when the chat runs in a workspace.
   return readBotPreamble(
     fs,
     { ...bot, agent, chatApps },
     session.homeFolder ?? session.launchDirectory,
-    (files, block) => onRead?.(bot, files, agent, block),
+    (files, block) => onRead?.(bot, files, agent, block, cliCommand),
     session.homeFolder
       ? { homeFolder: session.homeFolder, launchDirectory: session.launchDirectory }
-      : undefined
+      : undefined,
+    cliCommand
   )
 }

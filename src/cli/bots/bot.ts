@@ -9,12 +9,17 @@ import {
 } from '../../shared/bot-roster'
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getPresentStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRepeatedStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
-import type { BotChatsResult } from './bot-chats-format'
+import type { BotChatsCloseResult, BotChatsResult } from './bot-chats-format'
 import type { BotAsksResult } from './bot-asks-format'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
 
@@ -118,18 +123,44 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const result = await callBots<BotChatsResult>(client, 'bots.chats', {
+      excludeWorkers: true,
       ...callerChat(),
       ...(botId ? { botId } : {}),
       ...(flags.has('all') ? { all: true } : {})
     })
     const { formatBotChats } = await import('./bot-chats-format.js')
-    printResult(result, json, (value) => formatBotChats(value))
+    printResult(result, json, (value) => formatBotChats(value, followUpServerFlag(flags)))
   },
   'bot asks': async ({ client, json }) => {
     const botToken = readInjectedBotToken()
     const result = await callBots<BotAsksResult>(client, 'bots.asks', botToken ? { botToken } : {})
     const { formatBotAsks } = await import('./bot-asks-format.js')
     printResult(result, json, (value) => formatBotAsks(value))
+  },
+  'bot chats close': async ({ flags, client, json }) => {
+    const chatIds = getRepeatedStringFlag(flags, 'chat')
+    if (chatIds.length === 0) {
+      throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
+    }
+    const bot = getPresentStringFlag(flags, 'bot')
+    const result = await callBots<BotChatsCloseResult>(client, 'bots.chats.close', {
+      ...callerChat(),
+      ...(bot ? { bot } : {}),
+      chatIds
+    }).catch((error: unknown) => {
+      if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'This Orca cannot close chats yet. Update Orca and try again.'
+        )
+      }
+      throw error
+    })
+    if (result.result.chats.some((chat) => chat.status === 'refused')) {
+      process.exitCode = 1
+    }
+    const { formatBotChatsClose } = await import('./bot-chats-format.js')
+    printResult(result, json, formatBotChatsClose)
   },
   'bot chats open': async ({ flags, client, json }) => {
     const chatId = getOptionalStringFlag(flags, 'chat')

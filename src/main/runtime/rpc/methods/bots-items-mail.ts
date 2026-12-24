@@ -31,6 +31,7 @@ import {
 import type { BotItemMail } from '../../../bots/bot-items-schema'
 import { isBotItemChatQuestion, type BotItemChatQuestion } from '../../../bots/bot-items-input'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { noteQuestionEdge } from '../../orchestration/db/messages/question-edges'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 
 /** A message id from the first item event it carries. */
@@ -250,6 +251,7 @@ export async function sendBotItemMail(
       payload,
       orcaAuthored: 'item-mail'
     })
+    noteQuestionEdge({ kind: 'mail', ids: [id] })
     runtime.notifyMessageArrived(to, 'status')
     if (ownerComment) {
       runtime.botItems.changed?.(owed.changes.map(({ item }) => item))

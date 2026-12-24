@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -119,12 +121,46 @@ describe('Windows package architecture', () => {
       expect(devConfig.win.verifyUpdateCodeSignature).toBe(false)
     }
   })
-
   it('uses Yard Linux maintainer metadata and allows an override', () => {
     expect(loadBuilderConfigWithEnv({}).linux.maintainer).toBe('ly1989abc')
     expect(
       loadBuilderConfigWithEnv({ ORCA_LINUX_MAINTAINER: 'Yard Maintainer <yard@example.com>' })
         .linux.maintainer
     ).toBe('Yard Maintainer <yard@example.com>')
+  })
+
+  it('serializes updater signature JSON without PowerShell 7 depth warnings', () => {
+    const patch = readFileSync(
+      resolve(import.meta.dirname, '../patches/electron-updater@6.8.12.patch'),
+      'utf8'
+    )
+    const match = patch.match(/^\+\s+const command = `([^`]+)`;$/m)
+    expect(match, 'electron-updater signature command patch is missing').not.toBeNull()
+    if (process.platform !== 'win32') {
+      return
+    }
+
+    const shells = ['powershell.exe']
+    if (spawnSync('pwsh', ['-NoProfile', '-Command', 'exit 0']).status === 0) {
+      shells.push('pwsh')
+    }
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'psmodulepath')
+    )
+    // cmd.exe strips the outer quotes that electron-updater needs for execFile({ shell: true }).
+    const command = match[1]
+      .replace('${tempUpdateFile}', 'C:/Windows/System32/notepad.exe')
+      .replace(/^"|"$/g, '')
+    for (const shell of shells) {
+      const result = spawnSync(shell, ['-NoProfile', '-NonInteractive', '-Command', command], {
+        encoding: 'utf8',
+        env
+      })
+      expect(result.status, `${shell} stderr: ${result.stderr}`).toBe(0)
+      const signature = JSON.parse(result.stdout)
+      expect(signature.Status).toBe(0)
+      expect(signature.Path.toLowerCase()).toContain('notepad.exe')
+      expect(signature.SignerCertificate.Subject).toContain('Microsoft Windows')
+    }
   })
 })
