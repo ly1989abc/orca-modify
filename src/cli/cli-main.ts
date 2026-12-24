@@ -12,7 +12,7 @@ import { specPaths } from './discovery/command-spec'
 import { readOrcaCliVersion } from './cli-version'
 import { dispatch } from './dispatch/dispatch'
 import {
-  resolveEnvironmentSelectorForStore,
+  resolveEnvironmentSelectorForStore as resolveEnv,
   resolveHostFlagEnvironmentId
 } from './hosts/execution-host-flag'
 import {
@@ -165,13 +165,13 @@ export async function runCliMain(
       )
     }
     // Eagerly resolve explicit --environment; stale ambient config must not break local-only commands.
-    const listSshTargetsForSuggestion = async (): Promise<{ id: string; label: string }[]> => {
-      const { listSshTargets } = await import('./hosts/host-selector-alternatives.js')
-      return listSshTargets(new RuntimeClientClass(undefined, undefined, null, null))
-    }
+    const sshTargets = () => import('./hosts/host-selector-alternatives.js')
+    const newLocalClient = () => new RuntimeClientClass(undefined, undefined, null, null)
+    const listSshTargetsForSuggestion = async (): Promise<{ id: string; label: string }[]> =>
+      (await sshTargets()).listSshTargets(newLocalClient())
     const storeEnvironment =
       typeof environmentSelector === 'string' && !explicitLocal
-        ? await resolveEnvironmentSelectorForStore(environmentSelector, listSshTargetsForSuggestion)
+        ? await resolveEnv(environmentSelector, listSshTargetsForSuggestion)
         : null
     environmentId = storeEnvironment?.id
     // Select the paired connection before constructing the client; reject conflicting environments.
@@ -180,15 +180,12 @@ export async function runCliMain(
       : await resolveHostFlagEnvironmentId(parsed.flags, {
           // SSH targets belong to this machine, even when the missing name was a paired server.
           listSshTargets: listSshTargetsForSuggestion,
-          verifySshTargets: async () => {
-            const { fetchSshTargetSummaries } =
-              await import('./hosts/host-selector-alternatives.js')
-            return (
-              await fetchSshTargetSummaries<{ id: string; label: string }>(
-                new RuntimeClientClass(undefined, undefined, null, null)
-              )
-            ).targets
-          },
+          verifySshTargets: async () =>
+            (
+              await (
+                await sshTargets()
+              ).fetchSshTargetSummaries<{ id: string; label: string }>(newLocalClient())
+            ).targets,
           pairingCode: typeof pairingCode === 'string' ? pairingCode : null,
           environmentSelector:
             typeof environmentSelector === 'string'
@@ -244,9 +241,7 @@ export async function runCliMain(
       cliErrorCode(error) === 'selector_not_found'
     ) {
       // --on starts here, but the server resolves --worktree. Its saved name may even be "local".
-      const server = await resolveEnvironmentSelectorForStore(on.trim(), async () => []).catch(
-        () => undefined
-      )
+      const server = await resolveEnv(on.trim(), async () => []).catch(() => undefined)
       worktreeServerFlag = server ? environmentFlag(server.id) : '--environment <server-id>'
     }
     reportCliError(error, json, {

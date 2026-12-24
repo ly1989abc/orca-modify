@@ -193,6 +193,7 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
         await downloadAndVerifyBunAotBinary({
           url,
           installPath,
+          platform: 'linux',
           signal: new AbortController().signal,
           onProgress: () => {},
           onVerifying: () => {},

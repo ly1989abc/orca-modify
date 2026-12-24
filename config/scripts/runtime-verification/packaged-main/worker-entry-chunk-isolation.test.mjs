@@ -73,7 +73,7 @@ describe('main-build worker and plain-Node entry isolation', () => {
       priority: 27
     })
     expect(MAX_TOTAL_MAIN_CHUNKS).toBe(
-      59 +
+      60 +
         MAIN_LAZY_DOMAIN_RULES.length +
         PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length +
         SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length

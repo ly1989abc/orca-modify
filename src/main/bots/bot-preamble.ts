@@ -196,13 +196,7 @@ export async function readBotPreamble(
   cliCommand?: string
 ): Promise<string> {
   const files = await readBotHomeFiles(fs, folder)
-  const block = botRulesBlock(
-    bot.agent,
-    bot,
-    bot.chatApps,
-    homePaths?.homeFolder,
-    cliCommand
-  )
+  const block = botRulesBlock(bot.agent, bot, bot.chatApps, homePaths?.homeFolder, cliCommand)
   onRead?.(files, block)
   return buildBotPreamble(
     {
