@@ -1,7 +1,7 @@
 import { access, mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import process from 'node:process'
-import type { BunAotRolloutEnrollment } from '../../shared/runtime/bun-aot-rollout-policy'
+import type * as rolloutPolicy from '../../shared/runtime/bun-aot-rollout-policy'
 import {
   ORCA_DISABLE_BUN_AOT_RUNTIME_ENV,
   setInstalledBunAotRuntimePath
@@ -13,6 +13,7 @@ import {
   isBunAotRuntimeAssetUnavailable,
   resolveAvailableBunAotBinary,
   resolveBunAotTarget,
+  type SupportedBunAotPlatform,
   sanitizeBunAotTelemetryErrorCode
 } from './bun-aot-runtime-download'
 import { setBunAotHealthEnrollment } from './bun-aot-runtime-health'
@@ -32,7 +33,7 @@ export type BunAotLifecycleAction =
 export function trackBunAotLifecycle(
   action: BunAotLifecycleAction,
   extra: {
-    enrollment?: BunAotRolloutEnrollment
+    enrollment?: rolloutPolicy.BunAotRolloutEnrollment
     duration_ms?: number
     bytes?: number
     error_code?: string
@@ -51,7 +52,7 @@ export function trackBunAotLifecycle(
 
 export function trackBunAotRuntimeBootOutcome(
   binaryPresent: boolean,
-  options?: { enrollment?: BunAotRolloutEnrollment; errorCode?: string }
+  options?: { enrollment?: rolloutPolicy.BunAotRolloutEnrollment; errorCode?: string }
 ): void {
   trackBunAotLifecycle(binaryPresent ? 'boot_active' : 'boot_fallback', {
     ...(options?.enrollment ? { enrollment: options.enrollment } : {}),
@@ -61,7 +62,7 @@ export function trackBunAotRuntimeBootOutcome(
 
 export function trackBunAotRuntimeAutoDisabled(
   errorCode: string,
-  enrollment?: BunAotRolloutEnrollment
+  enrollment?: rolloutPolicy.BunAotRolloutEnrollment
 ): void {
   trackBunAotLifecycle('auto_disabled', {
     error_code: errorCode,
@@ -71,9 +72,10 @@ export function trackBunAotRuntimeAutoDisabled(
 
 export async function hasBunAotDisabledAfterFailureMarker(
   userDataPath: string,
-  appVersion: string
+  appVersion: string,
+  stagedHelper?: rolloutPolicy.BunAotStagedHelper
 ): Promise<boolean> {
-  const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion)
+  const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion, stagedHelper)
   return access(markerPath).then(
     () => true,
     () => false
@@ -97,9 +99,10 @@ function enqueueFailureMarkerOp(markerPath: string, op: () => Promise<void>): Pr
 export async function writeBunAotDisabledAfterFailureMarker(
   userDataPath: string,
   appVersion: string,
-  reason: string
+  reason: string,
+  stagedHelper?: rolloutPolicy.BunAotStagedHelper
 ): Promise<void> {
-  const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion)
+  const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion, stagedHelper)
   await enqueueFailureMarkerOp(markerPath, async () => {
     await mkdir(dirname(markerPath), { recursive: true }).catch(() => {})
     await writeFile(markerPath, `${reason}\n`).catch(() => {})
@@ -108,9 +111,10 @@ export async function writeBunAotDisabledAfterFailureMarker(
 
 export async function clearBunAotDisabledAfterFailureMarker(
   userDataPath: string,
-  appVersion: string
+  appVersion: string,
+  stagedHelper?: rolloutPolicy.BunAotStagedHelper
 ): Promise<void> {
-  const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion)
+  const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion, stagedHelper)
   await enqueueFailureMarkerOp(markerPath, async () => {
     await rm(markerPath, { force: true }).catch(() => {})
   })
@@ -119,6 +123,7 @@ export async function clearBunAotDisabledAfterFailureMarker(
 export async function runManagedBunAotDownload(options: {
   url: string
   installPath: string
+  platform: SupportedBunAotPlatform
   signal: AbortSignal
   stallTimeoutMs: number
   progressIntervalMs: number
@@ -169,6 +174,7 @@ export async function runManagedBunAotDownload(options: {
     const { downloadedBytes, totalBytes } = await downloadAndVerifyBunAotBinary({
       url: options.url,
       installPath: options.installPath,
+      platform: options.platform,
       signal: options.signal,
       onProgress: (bytes, total) => {
         if (!options.isCurrent()) {
@@ -262,7 +268,7 @@ export async function initializeInstalledBunAotRuntime(options: {
   userDataPath: string
   appVersion: string
   resourcesPath?: string
-  enrollment?: BunAotRolloutEnrollment
+  enrollment?: rolloutPolicy.BunAotRolloutEnrollment
   trackBoot?: boolean
 }): Promise<BunAotBootInitResult> {
   // Return before touching disk whenever Bun AOT is disabled so default profiles pay zero startup I/O.

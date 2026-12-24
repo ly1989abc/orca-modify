@@ -25,7 +25,10 @@ import * as conversation from '../delivery/structured-agent-session-host-deliver
 import { wireStructuredAgentSessionQueuedMessages as wireQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
 import * as sessionLogger from './structured-agent-session-logger'
 import { createStructuredAgentSessionWorkspaceSleeper } from '../termination/structured-agent-session-workspace-sleep'
+import { assessUpdateChats } from '../termination/structured-agent-session-update'
 import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
+
+const mutationDelegates = mutationWiring.structuredAgentSessionMutationDelegates
 
 export class StructuredAgentSessionHost {
   private readonly conversationCommands = new CommandController(() => this.mutationContext(), this)
@@ -34,7 +37,7 @@ export class StructuredAgentSessionHost {
     delivery: () => this.conversationDelivery,
     opened: (id) => usageLimit.opened(this.usageLimitContinue, this.queued, id),
     workChanged: (id) => this.runtimeState.refreshActivity(id),
-    logger: () => this.deps.logger,
+    deps: () => this.deps,
     now: () => this.now(),
     observeRows: () =>
       this.rewindCheckpoints.wrapObserveCommittedRows(this.deps.observeCommittedRows)
@@ -160,6 +163,8 @@ export class StructuredAgentSessionHost {
     ])
   ]
   chatSessionCount = (): number => this.runtimeState.startFlights.countWith(this.loadedSessionIds())
+  assessUpdateChats = (stillFenced?: () => boolean, allowRestartResume?: boolean) =>
+    assessUpdateChats(this.collaborators(), stillFenced, allowRestartResume)
   private readonly contexts = createStructuredAgentSessionHostContexts(() => ({
     deps: this.deps,
     tasks: this.tasks,
@@ -269,10 +274,7 @@ export class StructuredAgentSessionHost {
 
   waitForSendSettlement = this.clientDelivery.waitForSendSettlement
 
-  readonly mutations = mutationWiring.structuredAgentSessionMutationDelegates(
-    this.mutationContext,
-    this.attachContext
-  )
+  readonly mutations = mutationDelegates(this.mutationContext, this.attachContext)
   cancel = this.mutations.cancel
   respondToPrompt = this.mutations.respondToPrompt
   approveAutoReviewDenial = this.mutations.approveAutoReviewDenial
@@ -331,6 +333,9 @@ export class StructuredAgentSessionHost {
   commandDetail: Background['commandDetail'] = (...a) => this.background.commandDetail(...a)
 
   publishChildWorkEvidence = this.clientDelivery.publishChildWork
+  hasChildWorkOpen = this.clientDelivery.childWorkOpen
+  publishPromptSuggestion: StructuredAgentSessionClientDelivery['subscribers']['promptSuggestions']['publish'] =
+    (id, s) => this.clientDelivery.subscribers.promptSuggestions.publish(id, s)
   unsubscribe = (id: string, key: string): void => this.clientDelivery.subscribers.close(id, key)
 
   subscribeStatus = this.clientDelivery.subscribeStatus

@@ -50,6 +50,7 @@ it('reports each owner comment delivery state from the item events and orchestra
       eventsBefore: async (itemUid: string, before: number, limit: number) =>
         store.eventsBefore(itemUid, before, limit).map(eventViewOf)
     },
+    getOrchestrationDb: () => db,
     getExistingOrchestrationDb: () => db
   }
   const show = BOT_ITEMS_OWNER_METHODS.find((entry) => entry.name === 'bots.items.owner.show')!

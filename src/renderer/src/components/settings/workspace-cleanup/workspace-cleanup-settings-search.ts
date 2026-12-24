@@ -15,6 +15,13 @@ function cleanupKeywords(): string[] {
   ]
 }
 
+/** Some locales show "Bots" untranslated; this keeps their own word for it searchable. */
+export function botsSearchKeywords(): string[] {
+  return translateSearchKeyword('components.settings.workspaceCleanup.search.bots', 'bots', {
+    aliases: ['temporary worktree']
+  })
+}
+
 /** One entry per searchable row; each row's SearchableSetting uses the same title. */
 export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
   () =>
@@ -68,12 +75,7 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
           'components.settings.workspaceCleanup.rules.botWorkspacesDescription',
           "Removes only temporary worktrees created by bots, automations, or orchestration tasks — not project main workspaces, manual workspaces, or a bot's default working directory. Removed once the task is done and its work is landed, or after 7 idle days; uncommitted changes keep the worktree, and unmerged branches are kept while the worktree folder is removed."
         ),
-        keywords: [
-          ...cleanupKeywords(),
-          ...translateSearchKeyword('components.settings.workspaceCleanup.search.bots', 'bots', {
-            aliases: ['temporary worktree']
-          })
-        ]
+        keywords: [...cleanupKeywords(), ...botsSearchKeywords()]
       },
       merged: {
         title: translate(
@@ -173,6 +175,7 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
             'components.settings.workspaceCleanup.search.protection',
             'protection'
           ),
+          ...botsSearchKeywords(),
           ...translateSearchKeyword('components.settings.workspaceCleanup.search.envFile', '.env', {
             englishOnly: true
           })

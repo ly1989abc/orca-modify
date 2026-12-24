@@ -1,5 +1,6 @@
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { NativeChatPromptSuggestionSettingsSlice } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
 
 export type StoreExtrasMethods = {
   applyForkOriginProjectIdentityMigration?: Store['applyForkOriginProjectIdentityMigration']
@@ -22,3 +23,5 @@ export type StoreExtrasSettings = {
   wslDriveLegacyGitRepoIds?: GlobalSettings['wslDriveLegacyGitRepoIds']
   managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']
 }
+
+export type RuntimeStoreSettings = StoreExtrasSettings & NativeChatPromptSuggestionSettingsSlice

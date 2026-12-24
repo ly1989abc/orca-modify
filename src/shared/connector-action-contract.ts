@@ -6,14 +6,14 @@ import {
   CONNECTOR_REPLY_CHOICE_MAX_CHARS,
   CONNECTOR_REPLY_MAX_CHOICES,
   CONNECTOR_REPLY_MAX_FILES
-} from './connector-reply-limits'
+} from './connectors/connector-action-metadata'
 
 export {
+  CONNECTOR_POST_METHOD_NAMES,
   CONNECTOR_REPLY_CHOICE_MAX_CHARS,
   CONNECTOR_REPLY_MAX_CHOICES,
   CONNECTOR_REPLY_MAX_FILES
-} from './connector-reply-limits'
-export { CONNECTOR_POST_METHOD_NAMES } from './connector-post-methods'
+} from './connectors/connector-action-metadata'
 
 // POST {v:1, botId, verb, ref?, args}: a bot reacts, reads, posts, edits, deletes, finds, checks or sets in a source.
 export const CONNECTOR_ACTIONS_PATH = '/v1/connector/actions'

@@ -30,10 +30,11 @@ import { enqueuePrimaryStateOperation } from './profile-writing/primary-state-wr
 import { isMissingWorkerBundleError } from '../profile-state/writer/profile-state-writer-errors'
 import { scheduleFullProfileSave, scheduleSave } from './profile-writing/write-scheduling'
 import {
-  initializeLoadedDurableSessionDomains,
+  initializeLoadedDurableSessionDomains as initializeDurableDomains,
   retireWorkerAuthorityForMissingBundle
 } from './profile-writing/primary-state-write-runtime'
 import {
+  hashParkedOpenCodeGoApiKey,
   migrateLegacyOpenCodeGoApiKey,
   type OpenCodeGoApiKeyTarget
 } from './profile-loading/legacy-opencode-go-api-key-migration'
@@ -41,12 +42,7 @@ import type { ProfileStateDatabaseQuarantine } from '../profile-state/recovery/p
 import type { Repo } from '../../../shared/repository/repo-types'
 import { createInitialHomeWorkspaceState } from './profile-loading/initial-home-workspace-state'
 import { registerLoadedPaneIdentity } from './profile-loading/register-loaded-pane-identity'
-import {
-  beginProfileStateMaintenance,
-  freezeProfileStateWrites,
-  freezeProfileStateWritesAsync,
-  type ProfileStateMaintenanceOptions
-} from './profile-writing/profile-state-maintenance'
+import * as profileStateMaintenance from './profile-writing/profile-state-maintenance'
 import type {
   ProfileStateAuthorityInitialState,
   ProfileStateStartupPaneAlias,
@@ -193,19 +189,25 @@ export class Store {
       } else if (movedReadMarks !== normalized.state) {
         scheduleSave(this.domains.scheduling, ['ui'])
       }
-      initializeLoadedDurableSessionDomains(
-        this.runtime,
-        loaded,
-        this.state,
-        profileDocumentExisted
-      )
+      initializeDurableDomains(this.runtime, loaded, this.state, profileDocumentExisted)
     }
     trackIndexedWorktreeMetaState(this.state)
   }
 
   /** Retain the legacy settings key until migration to the main-owned store succeeds. */
   async migrateLegacyOpenCodeGoApiKey(target: OpenCodeGoApiKeyTarget): Promise<void> {
-    if (await migrateLegacyOpenCodeGoApiKey(this.runtime.protectedSecrets, target)) {
+    const parkedHash = hashParkedOpenCodeGoApiKey(this.runtime.protectedSecrets)
+    if (!parkedHash || this.state.settings.legacyOpencodeGoApiKeySupersededHash === parkedHash) {
+      return
+    }
+    const outcome = await migrateLegacyOpenCodeGoApiKey(this.runtime.protectedSecrets, target)
+    if (outcome === 'superseded') {
+      this.state.settings = {
+        ...this.state.settings,
+        legacyOpencodeGoApiKeySupersededHash: parkedHash
+      }
+    }
+    if (outcome !== 'retained') {
       scheduleSave(this.domains.scheduling, ['settings'])
     }
   }
@@ -288,17 +290,17 @@ export class Store {
   }
 
   freezeWrites(): void {
-    freezeProfileStateWrites(this.runtime)
+    profileStateMaintenance.freezeProfileStateWrites(this.runtime)
   }
 
   beginProfileMaintenance(
-    options?: ProfileStateMaintenanceOptions
+    options?: profileStateMaintenance.ProfileStateMaintenanceOptions
   ): Promise<ProfileStateMaintenance> {
-    return beginProfileStateMaintenance(this.runtime, this.domains, options)
+    return profileStateMaintenance.beginProfileStateMaintenance(this.runtime, this.domains, options)
   }
 
   freezeWritesAsync(): Promise<void> {
-    return freezeProfileStateWritesAsync(this.runtime)
+    return profileStateMaintenance.freezeProfileStateWritesAsync(this.runtime)
   }
 
   async quarantineProfileStateDatabaseAsync(

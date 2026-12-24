@@ -7,10 +7,7 @@ import {
 import { AgentJournalSubmissionSchema } from '../../../../shared/agent-session/journal/agent-session-journal-submission-schema'
 import { AgentSessionFailureFactSchema } from '../../../../shared/agent-session/failures/agent-session-failure-fact-schema'
 import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type {
-  AgentJournalRenderItem,
-  AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type * as journalTypes from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StorageDeclaresAll, UndeclaredStorageKeys } from './journal-storage-strict'
 import {
   AgentJournalHarnessSwitchSchema,
@@ -136,6 +133,7 @@ const storedConnectorDelivery = lazyZodSchema(() =>
     account: z.string(),
     conversation: z.object({ source: z.string(), externalId: z.string() }),
     deliveryId: z.string(),
+    bindingId: text,
     carried: z.array(z.string()).optional(),
     directedSlack: z
       .array(
@@ -309,9 +307,11 @@ export const storedSubmission = lazyZodSchema(() =>
 )
 
 export type StoredValuesAreDeclared = [
-  StorageDeclaresAll<UndeclaredStorageKeys<AgentJournalRenderItem, z.output<typeof storedItem>>>,
   StorageDeclaresAll<
-    UndeclaredStorageKeys<AgentJournalSubmission, z.output<typeof storedSubmission>>
+    UndeclaredStorageKeys<journalTypes.AgentJournalRenderItem, z.output<typeof storedItem>>
+  >,
+  StorageDeclaresAll<
+    UndeclaredStorageKeys<journalTypes.AgentJournalSubmission, z.output<typeof storedSubmission>>
   >,
   StorageDeclaresAll<
     UndeclaredStorageKeys<AgentSessionFailureFact, z.output<typeof storedFailureFact>>
