@@ -20,15 +20,15 @@ function callUpdate(
     plugin?: { key: string; name: string }
   } = {}
 ) {
-  const updateClientSettings = vi.fn(async (updates: Record<string, unknown>) => updates)
-  const runtime = { updateClientSettings, getClientSettings: () => ({}) }
+  const update = vi.fn(async (updates: Record<string, unknown>) => updates)
+  const runtime = { clientSettings: { update }, getClientSettings: () => ({}) }
   const result =
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard runs before reading the typed params or runtime; test supplies a minimal context.
     (settingsUpdate.handler as unknown as (p: unknown, c: unknown) => Promise<unknown>)(
       SettingsUpdate.parse(params),
       { runtime, ...context }
     )
-  return { updateClientSettings, result }
+  return { update, result }
 }
 
 describe('settings.update guard for TL bot-create settings', () => {
@@ -41,23 +41,23 @@ describe('settings.update guard for TL bot-create settings', () => {
     ['a phone', { caller: DESKTOP_RPC_CALLER, clientKind: 'mobile' }],
     ['a plugin', { caller: DESKTOP_RPC_CALLER, plugin: { key: 'p', name: 'P' } }]
   ])('refuses %s widening the TL direct-create gate', async (_who, context) => {
-    const { updateClientSettings, result } = callUpdate(
+    const { update, result } = callUpdate(
       { botsTlCreateEnabled: true, botsTlCreateAllowOverQuota: true },
       context
     )
     await expect(result).rejects.toThrow(/Orca Settings on desktop/)
-    expect(updateClientSettings).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
   })
 
   it('lets the owner desktop app save the switch and quotas', async () => {
-    const { updateClientSettings, result } = callUpdate(
+    const { update, result } = callUpdate(
       { botsTlCreateEnabled: true, botsTlCreateMaxLivePerTl: 50 },
       { caller: DESKTOP_RPC_CALLER }
     )
     await expect(result).resolves.toEqual({
       settings: { botsTlCreateEnabled: true, botsTlCreateMaxLivePerTl: 50 }
     })
-    expect(updateClientSettings).toHaveBeenCalledWith({
+    expect(update).toHaveBeenCalledWith({
       botsTlCreateEnabled: true,
       botsTlCreateMaxLivePerTl: 50
     })
