@@ -23,10 +23,6 @@ import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
 
-export function formatBot(bot: Bot): string {
-  return `${bot.name} (${bot.agent}${bot.paused ? ', paused' : ''})  id: ${bot.id}`
-}
-
 export function callBots<TResult>(
   client: HandlerContext['client'],
   method: string,

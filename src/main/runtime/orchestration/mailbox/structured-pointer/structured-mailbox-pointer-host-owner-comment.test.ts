@@ -35,6 +35,8 @@ it('sends owner item comments as steer while other mail stays queued', async () 
   const sent: { delivery?: string }[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sendAgentTurn calls only send and reads its ok/value.
   setStructuredAgentSessionHost({
+    deps: { store: { getRecord: () => null } },
+    agentRunning: () => false,
     send: async (
       _caller: unknown,
       request: { delivery?: string; envelope: { clientOperationId: string } }

@@ -16,7 +16,7 @@ import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import {
   COMPACTION_AUDIT_SCOPE,
   compactionOperationId

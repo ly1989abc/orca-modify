@@ -60,12 +60,11 @@ export function FileExplorerFilesTreePane({
 }: FileExplorerFilesTreePaneProps): React.JSX.Element {
   const t = useTranslate()
   const { loadingDirPaths, rootError } = tree
-  const rootCache = displayRootPath ? tree.dirCache[displayRootPath] : undefined
+  const rootCache = displayRootPath ? tree.shownDirCache[displayRootPath] : undefined
   const { selectedPaths, preserveSelectionForContextMenu, copyPathsForNode } = selection
   const {
     scrollRef,
     runtimeDownloadContext,
-    canOpenWorkspaceFileBrowserForPath,
     statusByRelativePath,
     folderStatusByRelativePath,
     deletion,
@@ -206,9 +205,8 @@ export function FileExplorerFilesTreePane({
           connectionId={activeRepo?.connectionId ?? null}
           sourceWorkspaceId={tree.sourceWorkspaceId}
           workspaceId={workspaceId}
-          dirCache={tree.dirCache}
+          dirCache={tree.shownDirCache}
           runtimeDownloadContext={runtimeDownloadContext}
-          canOpenInOrcaBrowser={canOpenWorkspaceFileBrowserForPath}
           onClick={handleRowClick}
           onDoubleClick={handleDoubleClick}
           onViewFile={handleClick}

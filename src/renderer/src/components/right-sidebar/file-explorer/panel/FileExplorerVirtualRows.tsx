@@ -56,7 +56,6 @@ type FileExplorerVirtualRowsProps = NodeActions & {
   /** Cached ownership for selected paths hidden by collapse or filtering. */
   dirCache?: Record<string, DirCache>
   runtimeDownloadContext?: RuntimeFileOperationArgs | null
-  canOpenInOrcaBrowser?: (filePath: string) => boolean
   onStartNew: (type: 'file' | 'folder', parentPath: string, depth: number) => void
   onStartRename: (node: TreeNode) => void
   onDuplicate: (node: TreeNode) => void
@@ -192,7 +191,6 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
     workspaceId,
     dirCache,
     runtimeDownloadContext,
-    canOpenInOrcaBrowser = () => false,
     onClick,
     onDoubleClick,
     onViewFile,
@@ -314,7 +312,6 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               workspaceId={workspaceId}
               resolveDragSourceOwner={resolveSourceOwner}
               runtimeDownloadContext={runtimeDownloadContext}
-              canOpenInOrcaBrowser={canOpenInOrcaBrowser(n.path)}
               canCollapseFolderSubtree={canCollapseFolderSubtree}
               targetDir={rowParentDir}
               targetDepth={n.isDirectory ? n.depth + 1 : n.depth}

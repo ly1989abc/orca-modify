@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import { ensureAgentSessionAttachmentClaimTables } from '../agent-session-attachments/agent-session-attachment-claims'
-import { migrateJournalDomainSchema } from './journal-domain-schema'
-import { applyJournalDomainQueueCommand } from './journal-domain-queue-command'
-import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
+import { migrateJournalDomainSchema } from './database/journal-domain-schema'
+import { applyJournalDomainQueueCommand } from './queued-messages/journal-domain-queue-command'
+import { nextJournalDomainQueueCard } from './submissions/journal-domain-submission-consume'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }

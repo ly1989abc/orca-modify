@@ -1,6 +1,6 @@
 // `bots.createByTl`: a root/lead bot or the owner's own terminal creates a bot directly when the
 // owner's switch is on; workers and unlisted callers still only propose one with `--offer`.
-import { BOT_TOKEN_ENDED } from '../../../bots/bot-of-caller'
+import { BOT_TOKEN_ENDED } from '../../../bots/access/bot-of-caller'
 import { demotedMemoryRoles } from '../../../bots/bot-home'
 import { botTlCreateLedger } from '../../../bots/bot-tl-create-ledger'
 import { runtimeBotChats } from '../../../bots/bot-chat-session'

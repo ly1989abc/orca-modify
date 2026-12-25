@@ -14,7 +14,7 @@ import {
   type ChatAppSource
 } from '../../shared/connectors/chat-app-registry'
 import { botNameLine } from '../../shared/bots/bot-rules-update-text'
-import { buildNonSlackChatAppLines, renderBotBlockWithChatApps } from './bot-preamble-chat-apps'
+import { renderBotBlockWithChatApps } from './connectors/bot-preamble-chat-apps'
 import { botHomeIntro } from './bot-preamble-home'
 import { BOT_ORCA_CLI, botOrcaCliCommand, type BotSessionPlace } from './bot-orca-cli-command'
 import {
@@ -46,7 +46,7 @@ import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
 import { teamSharingOn } from './team-share/team-sharing-switch'
 
 /** Keeps the first `cap` lines and says how many were left out. */
-export function capBotMemoryIndex(text: string, cap = BOT_MEMORY_INDEX_LINE_CAP): string {
+function capBotMemoryIndex(text: string, cap = BOT_MEMORY_INDEX_LINE_CAP): string {
   const { lines, omitted } = loadedBotMemoryLines(text, cap)
   return omitted === 0 ? lines.join('\n') : [...lines, botMemoryOmittedNote(omitted)].join('\n')
 }
@@ -66,10 +66,6 @@ export function botSessionAgent(botAgent: BotAgent, provider: string | undefined
 }
 
 export type BotRulesOwner = Pick<Bot, 'name'> & BotChatAppLinks & BotWakeConnectionOwner
-
-/** Short lines for connected non-Slack chat apps with an available entry point, built per bot outside the shared cache. */
-export const botChatAppLines = (chatApps: readonly ChatAppSource[] | undefined): string[] =>
-  buildNonSlackChatAppLines('orca', chatApps)
 
 export function buildBotPreamble(
   input: {

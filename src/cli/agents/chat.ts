@@ -3,9 +3,9 @@ import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../argument
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
-import { parseOrcaSessionAddress } from '../../shared/agent-session/identity/orca-session-address'
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import type { AgentSessionCompactionResult } from '../../shared/agent-session/conversation-context/agent-session-compaction-result'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import type { AgentSessionCompactionResult } from '#shared/agent-session/conversation-context/agent-session-compaction-result'
 
 type ChatRenameResult = { name: string | null; applied: boolean }
 

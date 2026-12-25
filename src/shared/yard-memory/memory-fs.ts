@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { isSafeMemoryKey } from '../project/project-memory-key'
+import { isFileMissing } from '../errors/errno-code'
 
 /** Default root of shared project memory: ~/.yard/memory, short enough to type and outside every repo. */
 export function defaultProjectMemoryRoot(): string {
@@ -41,12 +42,6 @@ export function legacyProjectMemoryFolder(
   return join(memoryRoot, ...memoryKey.split(':').flatMap((segment) => segment.split('/')))
 }
 
-function isMissingFileError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error
-    ? error.code === 'ENOENT'
-    : false
-}
-
 /** The index a project's chats read: <memoryRoot>/<key>/MEMORY.md, null when there is none yet. */
 export async function readYardMemoryIndex(
   key: string,
@@ -55,7 +50,7 @@ export async function readYardMemoryIndex(
   try {
     return await readFile(join(projectMemoryFolder(key, memoryRoot), 'MEMORY.md'), 'utf8')
   } catch (error) {
-    if (!isMissingFileError(error)) {
+    if (!isFileMissing(error)) {
       throw error
     }
   }
@@ -65,7 +60,7 @@ export async function readYardMemoryIndex(
     try {
       return await readFile(join(legacyFolder, 'MEMORY.md'), 'utf8')
     } catch (error) {
-      if (!isMissingFileError(error)) {
+      if (!isFileMissing(error)) {
         throw error
       }
     }

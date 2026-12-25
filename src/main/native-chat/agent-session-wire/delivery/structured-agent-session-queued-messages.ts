@@ -15,7 +15,7 @@ import type {
   JournalAutomaticAdmit,
   JournalAutomaticSelection
 } from '../../agent-session-journal/journal-automatic-submission'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import { AgentSessionJournalError } from '../../agent-session-journal/writing/journal-write-guards'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -25,7 +25,7 @@ import { liftStructuredQueueRestartHold } from './structured-agent-session-queue
 import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
+export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-command-send'
 
 export type QueuedMessageDrainDeps = {
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void

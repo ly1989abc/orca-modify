@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   call,
   clearStructuredHostStub,
   hostCalls,
-  installStructuredHostStub
+  hostStub
 } from '../protocol/structured-agent-session-rpc.test-fixture'
 import {
   SESSION,
@@ -11,7 +12,7 @@ import {
 } from '../protocol/structured-agent-session-rpc-client.test-fixture'
 
 beforeEach(() => {
-  installStructuredHostStub()
+  setStructuredAgentSessionHost(hostStub())
 })
 
 afterEach(() => {

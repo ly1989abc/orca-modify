@@ -2,6 +2,7 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-ledger'
 import { initializeOrchestrationDatabaseFile } from '../orchestration-db-core'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 installWorkerSendLedger('orca-orchestration-db-init')
 
@@ -24,6 +25,6 @@ try {
 } catch (error) {
   parentPort?.postMessage({
     status: 'failed',
-    error: error instanceof Error ? error.message : String(error)
+    error: errorMessage(error)
   })
 }

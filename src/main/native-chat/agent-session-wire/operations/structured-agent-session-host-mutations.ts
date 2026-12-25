@@ -40,12 +40,12 @@ import { promptPlan } from './structured-agent-session-prompt-plan'
 import { noteBackgroundStopRequested } from '../termination/background-stop-requests'
 import { agentSessionMutationAdmitsNow } from './structured-agent-session-mutation-admits-now'
 import {
-  admitStructuredAgentSessionCommandSend,
   admitStructuredAgentSessionSend,
   type StructuredSendHostParams
 } from '../delivery/structured-agent-session-send-admission'
+import { admitStructuredAgentSessionCommandSend } from '../delivery/structured-agent-session-command-send'
 import { cancelStructuredAgentSessionPrompt } from './structured-agent-session-prompt-cancel'
-import { mutateWithChatStop } from './structured-agent-session-chat-stop'
+import { mutateWithChatStop, type ChatStopSurface } from './structured-agent-session-chat-stop'
 import {
   runWithReadyStructuredAgentSessionOperation,
   runAfterRewindStart
@@ -145,7 +145,8 @@ export function cancelStructuredAgentSessionTurn(
     scope?: 'background-tasks'
     taskId?: string
     prompt?: { itemId: string; expectedRevision: number }
-  }
+  },
+  surface: ChatStopSurface = {}
 ): Promise<AgentSessionMutationResult<AgentSessionCancelResult>> {
   if (params.scope) {
     const { sessionId } = params.envelope
@@ -189,7 +190,7 @@ export function cancelStructuredAgentSessionTurn(
         stoppedPrePrompt: stoppedPrePrompt?.reached === true,
         stoppedSend: stoppedPrePrompt?.handedOver === true
       }
-  return mutateWithChatStop(context, caller, stopped, plan, (ctx, stop) =>
+  return mutateWithChatStop(context, caller, { ...stopped, surface }, plan, (ctx, stop) =>
     prompt
       ? cancelStructuredAgentSessionPrompt(
           ctx,

@@ -6,6 +6,8 @@ import {
   ORCA_DISABLE_BUN_AOT_RUNTIME_ENV,
   setInstalledBunAotRuntimePath
 } from '../../shared/runtime/desktop-bun-aot-runtime'
+import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import { errorMessage } from '../../shared/errors/error-message'
 import { track } from '../telemetry/client'
 import {
   bunAotDisabledAfterFailureMarkerPath,
@@ -32,12 +34,7 @@ export type BunAotLifecycleAction =
 
 export function trackBunAotLifecycle(
   action: BunAotLifecycleAction,
-  extra: {
-    enrollment?: rolloutPolicy.BunAotRolloutEnrollment
-    duration_ms?: number
-    bytes?: number
-    error_code?: string
-  } = {}
+  extra: Omit<EventProps<'bun_aot_runtime_lifecycle'>, 'action' | 'platform' | 'arch'> = {}
 ): void {
   const target = resolveBunAotTarget()
   if (target) {
@@ -231,15 +228,12 @@ export async function runManagedBunAotDownload(options: {
     if (!options.isCurrent()) {
       return
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     const errorCode = sanitizeBunAotTelemetryErrorCode(error)
     if (errorCode === 'noexec_filesystem') {
       options.onNoExecError?.()
     }
-    trackBunAotLifecycle('download_failed', {
-      ...elapsed,
-      error_code: errorCode
-    })
+    trackBunAotLifecycle('download_failed', { ...elapsed, error_code: errorCode })
     if (isBunAotRuntimeAssetUnavailable(error)) {
       options.onState({
         state: 'unavailable',

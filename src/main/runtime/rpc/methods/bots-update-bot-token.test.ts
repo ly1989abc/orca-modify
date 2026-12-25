@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { applyBotUpdates, type BotHostUpdates } from '../../../../shared/rpc-contract/bots-params'
-import { BOT_TOKEN_ENDED } from '../../../bots/bot-of-caller'
+import { BOT_TOKEN_ENDED } from '../../../bots/access/bot-of-caller'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import type { RpcContext } from '../core'
 import { updateBot } from './bots-update'

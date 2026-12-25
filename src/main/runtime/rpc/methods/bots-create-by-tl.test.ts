@@ -10,7 +10,7 @@ import {
   type BotHostUpdates,
   type BotCreateParams
 } from '../../../../shared/rpc-contract/bots-params'
-import { BOT_TOKEN_ENDED } from '../../../bots/bot-of-caller'
+import { BOT_TOKEN_ENDED } from '../../../bots/access/bot-of-caller'
 import type { BotOrigin } from '../../../bots/bot-controller'
 import { newBotRecord } from '../../../bots/bot-new-record'
 import { BotTlCreateLedger, botTlCreateLedger } from '../../../bots/bot-tl-create-ledger'
