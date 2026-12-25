@@ -6,8 +6,9 @@ export function codexProbeCatalogSuccess(input: {
   listing: CodexModelCatalogListing
   unavailable: AgentModelCatalogSuccess['unavailable']
   cwd?: string
+  configMirrorIncomplete?: boolean
 }): AgentModelCatalogSuccess {
-  const { listing, unavailable, cwd } = input
+  const { listing, unavailable, cwd, configMirrorIncomplete } = input
   return {
     models: cwd
       ? listing.models
@@ -19,7 +20,9 @@ export function codexProbeCatalogSuccess(input: {
             : {})
         }),
     complete: listing.complete !== false,
-    ...(listing.canPersistVerification === false ? { canPersistVerification: false } : {}),
+    ...(listing.canPersistVerification === false || configMirrorIncomplete
+      ? { canPersistVerification: false }
+      : {}),
     ...(cwd && listing.configured ? { configured: listing.configured } : {}),
     origin: 'probe',
     ...(unavailable ? { unavailable } : {})

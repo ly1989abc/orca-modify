@@ -1,6 +1,6 @@
 // Who called a direct-create or a bot update: the bot named by its run token or chat session, else owner.
 import type { Bot } from '../../../../shared/bot-types'
-import { botOfCaller, botOfToken, type BotCallerRuntime } from '../../../bots/bot-of-caller'
+import { botOfCaller, botOfToken, type BotCallerRuntime } from '../../../bots/access/bot-of-caller'
 
 export const BOT_TOKEN_REQUIRED =
   'This chat belongs to a bot, but the command has no bot run token. Run it from the bot’s chat so Orca injects its token.'

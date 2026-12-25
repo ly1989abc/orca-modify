@@ -1,10 +1,3 @@
-import { homedir } from 'node:os'
-import { join, resolve as resolvePath } from 'node:path'
-import {
-  getSystemCodexHomePath,
-  resolveOrcaManagedCodexHomePath
-} from '../../configuration/homes/codex-home-paths'
-import { agentModelCatalogInputStamp } from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation
@@ -19,6 +12,7 @@ import type { AgentSessionAccountKind } from '../../../../shared/agent-session/f
 import { AgentModelCatalogUnavailableError } from '../../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 import { AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS } from '../../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import {
+  bundledCatalogSourceHome,
   CODEX_BUNDLED_FALLBACK_AFTER_MS,
   raceCodexModelCatalogProbeWithFallback,
   runCodexBundledModelCatalogFallback
@@ -40,10 +34,8 @@ import { codexProbeCatalogSuccess } from './codex-model-catalog-probe-success'
 import { definedEnv } from './codex-model-catalog-probe-env'
 import {
   codexProjectConfigIsolationArgs,
-  isolatedCatalogConfigDigest
+  createCodexCatalogInputStamper
 } from './codex-project-config-isolation'
-import { readCodexTopLevelString } from '../../configuration/toml/config-toml-top-level-string'
-import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
 import {
   resolveCodexStructuredInvocation,
   type CodexStructuredInvocationDeps
@@ -63,8 +55,8 @@ export type CodexModelCatalogProbeDeps = CodexStructuredInvocationDeps & {
   resolveEnv?: () => Record<string, string>
   resolveLaunchArgs?: () => Promise<string[]> | string[]
   resolveAccountKind?: (home: string) => AgentSessionAccountKind | undefined
-  /** Match launch-time home sync so probes use the same login. */
-  prepareHome?: (home: string) => void | Promise<void>
+  /** Match launch-time home sync so probes use the same login and config. */
+  prepareHome?: (home: string) => boolean | void | Promise<boolean | void>
   runSession?: typeof runCodexAppServerSession
   now?: () => number
   /** Test seam for the delay before the isolated bundled catalog fallback starts. */
@@ -121,29 +113,20 @@ export function createCodexModelCatalogProbe(
         : definedEnv(environment)),
       CODEX_HOME: accountHomePath
     }
-    const sourceHome =
-      resolvePath(accountHomePath) === resolvePath(resolveOrcaManagedCodexHomePath())
-        ? getSystemCodexHomePath()
-        : accountHomePath
+    const sourceHome = bundledCatalogSourceHome(accountHomePath)
+    const stamper = await createCodexCatalogInputStamper({
+      command,
+      prefixArgs,
+      cwd,
+      listIn,
+      launchDirectory,
+      env,
+      environment,
+      accountHomePath,
+      accountKind: deps.resolveAccountKind?.(accountHomePath)
+    })
     return {
-      inputStamp: await agentModelCatalogInputStamp({
-        command,
-        prefixArgs,
-        cwd: listIn ?? process.cwd(),
-        env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
-        configFiles: [join(sourceHome, 'config.toml')],
-        ...(cwd && listIn === cwd ? { configDigest: isolatedCatalogConfigDigest } : {}),
-        // Codex resolves the catalog file against config.toml's folder and reads it at launch.
-        // Its `~` is $HOME on POSIX but the profile folder on Windows, where HOME is ignored.
-        referencedFileFor: (bytes) => {
-          const path = readCodexTopLevelString(bytes.toString('utf8'), 'model_catalog_json')
-          const home = process.platform === 'win32' ? homedir() : (environment?.HOME ?? homedir())
-          return path ? resolvePath(sourceHome, expandLeadingHomePath(path, home)) : undefined
-        },
-        credentialFiles: [...new Set([sourceHome, accountHomePath])].map((home) =>
-          join(home, 'auth.json')
-        )
-      }),
+      inputStamp: stamper.initialStamp,
       identity: { command, args, cwd: listIn, overlay: Object.entries(overlay).sort() },
       run: async (
         signal?: AbortSignal,
@@ -151,15 +134,25 @@ export function createCodexModelCatalogProbe(
         _selectedModels?: readonly string[],
         publish?: AgentModelCatalogProgress
       ): Promise<AgentModelCatalogSuccess> => {
-        assertStructuredAgentResolutionCurrent(runOperation)
-        signal?.throwIfAborted()
-        await deps.prepareHome?.(accountHomePath)
-        assertStructuredAgentResolutionCurrent(runOperation)
-        signal?.throwIfAborted()
+        const checkActive = () => {
+          assertStructuredAgentResolutionCurrent(runOperation)
+          signal?.throwIfAborted()
+        }
+        checkActive()
+        let configMirrorIncomplete = (await deps.prepareHome?.(accountHomePath)) === false
+        checkActive()
+        if (stamper.isManagedAccount && deps.prepareHome && !configMirrorIncomplete) {
+          const postPrepareStamp = await stamper.stampAfterPrepare()
+          if (postPrepareStamp !== null) {
+            publish?.observePreparedStamp?.(postPrepareStamp)
+          } else {
+            configMirrorIncomplete = true
+          }
+          checkActive()
+        }
         const run = deps.runSession ?? runCodexAppServerSession
         const cacheBefore = await readCodexModelsCacheStat(accountHomePath)
-        assertStructuredAgentResolutionCurrent(runOperation)
-        signal?.throwIfAborted()
+        checkActive()
         const primaryStop = new AbortController()
         const primarySignal = signal
           ? AbortSignal.any([signal, primaryStop.signal])
@@ -192,7 +185,12 @@ export function createCodexModelCatalogProbe(
               // Keep progress incomplete until account/read and models_cache.json settle.
               publish?.(
                 {
-                  ...codexProbeCatalogSuccess({ listing: next, unavailable, cwd }),
+                  ...codexProbeCatalogSuccess({
+                    listing: next,
+                    unavailable,
+                    cwd,
+                    configMirrorIncomplete
+                  }),
                   complete: false
                 },
                 accountKnown
@@ -283,7 +281,7 @@ export function createCodexModelCatalogProbe(
           now: (deps.now ?? Date.now)()
         })
         return {
-          ...codexProbeCatalogSuccess({ listing, unavailable, cwd }),
+          ...codexProbeCatalogSuccess({ listing, unavailable, cwd, configMirrorIncomplete }),
           accountKnown,
           ...(offlineFallback ? { offlineFallback: true as const } : {})
         }

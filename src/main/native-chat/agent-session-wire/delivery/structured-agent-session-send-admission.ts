@@ -14,7 +14,7 @@ import {
   structuredAgentSessionSendDelivery,
   structuredAgentSessionSendSwitchesAgent
 } from '../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
-import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/journal-observer-read'
+import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/status/journal-observer-read'
 import type {
   JournalContinuationLaunch,
   JournalSendAdmissionResult
@@ -109,7 +109,13 @@ export async function admitStructuredAgentSessionSend(
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
   const record = context.deps.store.getRecord?.(ctx.sessionId)
-  let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(params, record)
+  const fromPerson = params.userSend === true || params.personsMessage === true
+  const fromAgent = !fromPerson && params.body.from !== undefined
+  let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(
+    params,
+    record,
+    () => fromAgent && !!record && context.deps.hasOpenDispatch?.(record) === true
+  )
   if (
     targetSelection &&
     !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
@@ -166,7 +172,6 @@ export async function admitStructuredAgentSessionSend(
   if ('refusal' in captured) {
     return { ok: false as const, refusal: captured.refusal }
   }
-  const fromPerson = params.userSend === true || params.personsMessage === true
   const source = fromPerson
     ? USER_MESSAGE_SOURCE
     : params.body.from
@@ -232,7 +237,7 @@ export async function admitStructuredAgentSessionSend(
           ...(targetSelection ? { targetSelection } : {})
         },
         fromPerson,
-        fromAgent: !fromPerson && params.body.from !== undefined,
+        fromAgent,
         deliveryMode,
         ...(frontOfQueue ? { frontOfQueue: true as const } : {}),
         ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),

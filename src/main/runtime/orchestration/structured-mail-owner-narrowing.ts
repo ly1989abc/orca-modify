@@ -1,48 +1,90 @@
 // A session owner's say over its mail (group rooms): what one pass carries, and cards it no longer wants.
 
+import { setImmediate } from 'node:timers/promises'
 import type { MessageRow } from './db/orchestration-records'
 import type { OrchestrationDb } from './db/orchestration-db'
-import { selectOrchestrationPointerBatch } from './mailbox/terminal-pointer/mailbox-pointer-eligibility'
+import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from './db/messages/mailbox-routing-page'
+import { getMessagesByIds } from './db/messages/messages-by-id'
+import type { MailOwnershipRow } from './db/messages/undelivered-inbox-query'
+import { selectOrchestrationPointerOwnership } from './mailbox/terminal-pointer/mailbox-pointer-eligibility'
 import type { StructuredMailboxPointerHost } from './mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import type { QueuedMessageOwed } from '../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 
 type Owner = Pick<StructuredMailboxPointerHost, 'narrowBatch' | 'mailHeld'>
-type Selection = Omit<Parameters<typeof selectOrchestrationPointerBatch>[0], 'waiters'> & {
+type Selection = Omit<
+  Parameters<typeof selectOrchestrationPointerOwnership>[0],
+  'waiters' | 'afterSequence'
+> & {
   sessionId: string
-  offerable: (message: MessageRow) => boolean
+  offerable: (message: MailOwnershipRow) => boolean
+  /** Applied to hydrated rows, for rules that need fields ownership selection leaves out. */
+  hydratedOfferable?: (message: MessageRow) => boolean
 }
 
-/** The next mail a pass may offer `sessionId`, narrowed by its owner. Mail the owner ended is
- *  stamped delivered, and selection looks past it, so the pass sees only mail it can carry. */
-export function selectOwnedMail(
+/** The next mail a pass may offer `sessionId`; null when the owner changed. Held mail stays
+ *  undelivered and must not hide later mail; pages yield so a backlog can't stall main. */
+export async function selectOwnedMail(
   deps: {
     host: Owner
+    resolveStructuredTarget: (mailboxHandle: string) => { sessionId: string } | null
     getMessageWaiters: (
       handle: string
-    ) => Parameters<typeof selectOrchestrationPointerBatch>[0]['waiters']
+    ) => Parameters<typeof selectOrchestrationPointerOwnership>[0]['waiters']
   },
-  { sessionId, offerable, ...selection }: Selection
-): MessageRow[] {
+  { sessionId, offerable, hydratedOfferable, ...selection }: Selection
+): Promise<MessageRow[] | null> {
   const { mailboxHandle } = selection
-  if (deps.host.mailHeld?.(sessionId, mailboxHandle)) {
-    return []
-  }
-  const waiters = deps.getMessageWaiters(mailboxHandle)
+  let afterSequence: number | undefined
   for (;;) {
-    const selected = selectOrchestrationPointerBatch({ ...selection, waiters }).messages.filter(
-      offerable
-    )
-    const narrowed = deps.host.narrowBatch?.(sessionId, selected, mailboxHandle)
-    if (!narrowed) {
-      return selected
+    if (deps.host.mailHeld?.(sessionId, mailboxHandle)) {
+      return []
     }
-    const { messages, ended } = narrowed
-    if (ended.length) {
-      selection.db.markAsDelivered(ended, mailboxHandle)
+    const waiters = deps.getMessageWaiters(mailboxHandle)
+    const page = selectOrchestrationPointerOwnership({ ...selection, waiters, afterSequence })
+    const ownershipSelected = page.filter(offerable)
+    const last = page.at(-1)
+    if (hydratedOfferable) {
+      const offered = getMessagesByIds(
+        selection.db,
+        ownershipSelected.map(({ id }) => id)
+      )
+      const selected = ownershipSelected.flatMap((row) => {
+        const full = offered.get(row.id)
+        return full && hydratedOfferable(full) ? [full] : []
+      })
+      const narrowed = deps.host.narrowBatch?.(sessionId, selected, mailboxHandle)
+      const { messages, ended, held } = narrowed ?? { messages: selected, ended: [], held: false }
+      if (ended.length) {
+        selection.db.markAsDelivered(ended, mailboxHandle)
+      }
+      if (messages.length || held || !last || page.length < ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
+        return messages
+      }
+    } else {
+      const narrowed = deps.host.narrowBatch?.(sessionId, ownershipSelected, mailboxHandle)
+      const { messages, ended, held } = narrowed ?? {
+        messages: ownershipSelected,
+        ended: [],
+        held: false
+      }
+      if (ended.length) {
+        selection.db.markAsDelivered(ended, mailboxHandle)
+      }
+      if (messages.length || held || !last || page.length < ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
+        const offered = getMessagesByIds(
+          selection.db,
+          messages.map(({ id }) => id)
+        )
+        return messages.flatMap(({ id }) => offered.get(id) ?? [])
+      }
     }
-    // Retired mail is progress: look past it; anything else waits for its own edge.
-    if (!ended.length || messages.length) {
-      return messages
+    if (!last) {
+      return []
+    }
+    afterSequence = last.sequence
+    await setImmediate()
+    if (deps.resolveStructuredTarget(mailboxHandle)?.sessionId !== sessionId) {
+      return null
     }
   }
 }

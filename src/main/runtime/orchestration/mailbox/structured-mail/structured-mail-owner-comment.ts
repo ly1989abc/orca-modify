@@ -6,9 +6,14 @@ import {
   parseBotItemMailOwnerSourced
 } from '../../../../../shared/bots/bot-item-owner'
 
+/** Whether a row's sender can carry an owner item comment: the cheap test before loading its payload. */
+export function isOwnerCommentMailSource(message: Pick<MessageRow, 'from_handle'>): boolean {
+  return message.from_handle === BOT_ITEM_MAIL_SENDER
+}
+
 export function isOwnerCommentMail(message: Pick<MessageRow, 'from_handle' | 'payload'>): boolean {
   return (
-    message.from_handle === BOT_ITEM_MAIL_SENDER &&
+    isOwnerCommentMailSource(message) &&
     parseBotItemMailOwnerSourced(message.payload) &&
     parseBotItemMailOwnerComment(message.payload)
   )

@@ -103,7 +103,7 @@ describe('create support precheck uses the bot launch workspace', () => {
     }
     const runtime = new CreateSupportProbe(null)
     vi.spyOn(runtime, 'requireStore').mockReturnValue(store as never)
-    vi.spyOn(runtime, 'resolveStructuredAgentSessionLocation').mockResolvedValue({
+    vi.spyOn(runtime.structuredSessionLocations, 'resolve').mockResolvedValue({
       executionHostId: 'local',
       wslDistro: null,
       workspaceId: `folder:${HOME_ID}`,

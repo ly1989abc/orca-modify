@@ -4,6 +4,7 @@ import { constants, readFileSync, rmSync, statSync } from 'node:fs'
 import { cp, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { isProcessAlive } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** Relocated supervisors can no longer derive the app root from __dirname. */
 export const SERVE_SUPERVISOR_APP_ROOT_ENV = 'ORCA_SERVE_SUPERVISOR_APP_ROOT'
@@ -174,7 +175,7 @@ export async function relocateServeSupervisor(
     await removeUnusedSnapshots(root, id, deps.isProcessAlive)
   } catch (error) {
     deps.log(
-      `[serve] Supervising from the app itself; could not copy it aside: ${error instanceof Error ? error.message : String(error)}`
+      `[serve] Supervising from the app itself; could not copy it aside: ${errorMessage(error)}`
     )
     return 'in-place'
   }
@@ -185,7 +186,7 @@ export async function relocateServeSupervisor(
     })
   } catch (error) {
     deps.log(
-      `[serve] Supervising from the app itself; could not restart from the copy: ${error instanceof Error ? error.message : String(error)}`
+      `[serve] Supervising from the app itself; could not restart from the copy: ${errorMessage(error)}`
     )
     return 'in-place'
   }

@@ -39,7 +39,7 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
     'src/main/runtime/orchestration/db/init-worker/orchestration-db-init-entry.ts',
   pageMetadataWorker: 'src/main/network/page-metadata/page-metadata-worker-entry.ts',
   portScanCommandWorker: 'src/main/ports/port-scan-command-worker-entry.ts',
-  commandPathDirectoryWorker: 'src/main/ipc/command-path/command-path-directory-worker-entry.ts',
+  commandPathDirectoryWorker: 'src/main/command-path/command-path-directory-worker-entry.ts',
   sessionScanner: 'src/main/ai-vault/scan-service/session-scanner-service-entry.ts',
   wslTranscriptFs:
     'src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-entry.ts',

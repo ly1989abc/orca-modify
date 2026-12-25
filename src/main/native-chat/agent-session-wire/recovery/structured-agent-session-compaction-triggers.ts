@@ -2,7 +2,7 @@ import type {
   AgentSessionCompactionResult,
   AgentSessionCompactionSkipReason
 } from '../../../../shared/agent-session/conversation-context/agent-session-compaction-result'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import {
   COMPACTION_AUDIT_SCOPE,
   compactionSkipMessage,

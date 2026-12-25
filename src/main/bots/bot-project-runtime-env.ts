@@ -1,6 +1,10 @@
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { Bot } from '../../shared/bot-types'
 import type { Project } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import { claudeAutoMemoryInUse } from '../claude/configuration/claude-auto-memory-use'
+import type { SessionEnvLaunch } from '../runtime/agent-session/launch/structured-session-env-resolver'
 import {
   resolveProjectRuntimeContext,
   type ProjectRuntimeContextStore,
@@ -76,7 +80,10 @@ export function getBotProjectDisabledSkills(
   )
 }
 
-/** Resolves a bot session's project envVars. Never seals owner secrets into long-lived bot processes. */
+const DISABLE_AUTO_MEMORY_ENV = 'CLAUDE_CODE_DISABLE_AUTO_MEMORY'
+
+/** Resolves a bot session's project envVars, and keeps a Claude bot to Orca's memory unless Claude's
+ *  own is in use. Never seals owner secrets into long-lived bot processes. */
 export async function resolveBotSessionEnv(
   bot: Pick<
     Bot,
@@ -88,7 +95,13 @@ export async function resolveBotSessionEnv(
   /** The model-router gateway's env for this session; absent adds nothing. */
   routerEnv?: Record<string, string>,
   /** The chat's execution host, so its folder matches the project's repos on that host. */
-  executionHostId?: string
+  executionHostId?: string,
+  /** Claude auto-memory guard: a Claude bot keeps Orca's memory unless Claude's own is in use. */
+  autoMemory?: {
+    provider: AgentSessionRecord['provider']
+    launch: SessionEnvLaunch | undefined
+    platform?: NodeJS.Platform
+  }
 ): Promise<Record<string, string>> {
   if (!bot) {
     return {}
@@ -98,11 +111,24 @@ export async function resolveBotSessionEnv(
     : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: empty env literal is a plain string map.
       { env: {} as Record<string, string> }
   // Shared-memory role: hooks use it to keep each project's index single-writer.
-  return {
+  const env: Record<string, string> = {
     ...resolved.env,
     ...routerEnv,
     YARD_BOT_ROLE: botSessionMemoryRole(bot, store, launchDirectory, executionHostId)
   }
+  if (!autoMemory) {
+    return env
+  }
+  const { provider, launch, platform = process.platform } = autoMemory
+  if (
+    provider !== 'claude' ||
+    !launch?.configDir ||
+    readEnvironmentVariable(env, DISABLE_AUTO_MEMORY_ENV, platform) !== undefined ||
+    (await claudeAutoMemoryInUse(launch.configDir, launch.cwd))
+  ) {
+    return env
+  }
+  return { ...env, [DISABLE_AUTO_MEMORY_ENV]: '1' }
 }
 
 /** The chat's shared-memory role, given the project its folder belongs to: root everywhere, a lead

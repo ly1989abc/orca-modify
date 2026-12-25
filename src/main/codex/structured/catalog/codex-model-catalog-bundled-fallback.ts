@@ -1,4 +1,9 @@
+import { resolve as resolvePath } from 'node:path'
 import type { StructuredAgentResolutionOperation } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
+import {
+  getSystemCodexHomePath,
+  resolveOrcaManagedCodexHomePath
+} from '../../configuration/homes/codex-home-paths'
 import type { AgentModelCatalogSuccess } from '../../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import type { CodexAccountReadKind } from './codex-models-cache-freshness'
 import type { CodexModelCatalogListing } from './codex-structured-model-catalog'
@@ -10,6 +15,13 @@ import { fetchCodexModelCatalogListing } from './codex-structured-model-catalog'
 type CodexAppServerSession = typeof runCodexAppServerSession
 
 export const CODEX_BUNDLED_FALLBACK_AFTER_MS = 2_500
+
+/** The Codex home whose config an isolated bundled catalog copies. */
+export function bundledCatalogSourceHome(accountHomePath: string): string {
+  return resolvePath(accountHomePath) === resolvePath(resolveOrcaManagedCodexHomePath())
+    ? getSystemCodexHomePath()
+    : accountHomePath
+}
 export const CODEX_BUNDLED_FALLBACK_TIMEOUT_MS = 8_000
 
 const BUNDLED_FALLBACK_ENV_TO_DELETE = [
