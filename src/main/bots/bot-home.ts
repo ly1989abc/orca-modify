@@ -102,7 +102,7 @@ export function botsRootFolder(paths: BotsRootPaths = currentBotsRootPaths()): s
   return join(profileStateRoot(paths), 'bots')
 }
 
-function currentBotsRootPaths(): BotsRootPaths {
+export function currentBotsRootPaths(): BotsRootPaths {
   return {
     userData: getCanonicalUserDataPath(),
     appData: getAppEnvironment().getPath('appData'),

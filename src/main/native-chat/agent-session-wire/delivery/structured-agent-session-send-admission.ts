@@ -39,10 +39,6 @@ import {
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import { callerReadsAgentRefusal } from './structured-agent-session-queued-send-pick'
-import {
-  compactionAdmissionBlocked,
-  type ConversationCommandAdmissionContext
-} from '../operations/structured-conversation-command-admission'
 
 export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
@@ -216,7 +212,6 @@ export async function admitStructuredAgentSessionSend(
       : requested
   // Refuse before invalidating a restart check. Recheck inside the writer if admission changes.
   assertUpdateAllowsSend(context, ctx.sessionId, switchesAgent)
-  const frontOfQueue = isOwnerCommentBotItemMail(params.body.from)
   let refused: { error: unknown } | undefined
   try {
     const commit = await ctx.journal.write(
@@ -239,7 +234,7 @@ export async function admitStructuredAgentSessionSend(
         fromPerson,
         fromAgent,
         deliveryMode,
-        ...(frontOfQueue ? { frontOfQueue: true as const } : {}),
+        ...(isOwnerCommentBotItemMail(params.body.from) ? { frontOfQueue: true as const } : {}),
         ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
         ...(switchOwesWork ? { owesWork: true as const } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
@@ -297,28 +292,4 @@ export async function admitStructuredAgentSessionSend(
     }
     return agentSessionAdmissionWriteRefusal(ctx, error)
   }
-}
-
-/** Commands share the queue decision, then execute their own immediate operation. */
-export function maybeQueueStructuredAgentSessionSend(
-  context: StructuredAgentSessionMutationContext,
-  ctx: SendContext,
-  params: StructuredSendAdmissionParams
-) {
-  return admitStructuredAgentSessionSend(context, ctx, params, true)
-}
-
-/** A command runs now only past the composer's command gate; behind work it queues as a card. */
-export async function admitStructuredAgentSessionCommandSend(
-  context: StructuredAgentSessionMutationContext,
-  ctx: SendContext & ConversationCommandAdmissionContext,
-  params: StructuredSendAdmissionParams
-): Promise<TurnOutcome<AgentSessionSendResult>> {
-  const queued = await maybeQueueStructuredAgentSessionSend(context, ctx, params)
-  if (queued) {
-    return queued
-  }
-  const record = context.deps.store.getRecord(ctx.sessionId)
-  const refusal = record && (await compactionAdmissionBlocked(context, ctx, record))
-  return refusal ? { ok: false, refusal } : admitStructuredAgentSessionSend(context, ctx, params)
 }

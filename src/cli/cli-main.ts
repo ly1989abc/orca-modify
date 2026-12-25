@@ -25,6 +25,7 @@ import { cliErrorExitCode } from './output/cli-exit-code'
 import { printHelp } from './discovery/help'
 import type { RuntimeClient } from './runtime/client'
 import { COMMAND_SPECS } from './specs'
+import { listLocalSshTargets, verifyLocalSshTargets } from './hosts/lazy-ssh-targets'
 import { resolveOrchestrationCliExecutable } from './orchestration/recovery/orchestration-recovery-command'
 import { refuseConflictingSessionCallerFlags } from './orchestration/identity/session-caller-flags'
 import {
@@ -165,13 +166,9 @@ export async function runCliMain(
       )
     }
     // Eagerly resolve explicit --environment; stale ambient config must not break local-only commands.
-    const sshTargets = () => import('./hosts/host-selector-alternatives.js')
-    const newLocalClient = () => new RuntimeClientClass(undefined, undefined, null, null)
-    const listSshTargetsForSuggestion = async (): Promise<{ id: string; label: string }[]> =>
-      (await sshTargets()).listSshTargets(newLocalClient())
     const storeEnvironment =
       typeof environmentSelector === 'string' && !explicitLocal
-        ? await resolveEnv(environmentSelector, listSshTargetsForSuggestion)
+        ? await resolveEnv(environmentSelector, listLocalSshTargets)
         : null
     environmentId = storeEnvironment?.id
     // Select the paired connection before constructing the client; reject conflicting environments.
@@ -179,13 +176,8 @@ export async function runCliMain(
       ? null
       : await resolveHostFlagEnvironmentId(parsed.flags, {
           // SSH targets belong to this machine, even when the missing name was a paired server.
-          listSshTargets: listSshTargetsForSuggestion,
-          verifySshTargets: async () =>
-            (
-              await (
-                await sshTargets()
-              ).fetchSshTargetSummaries<{ id: string; label: string }>(newLocalClient())
-            ).targets,
+          listSshTargets: listLocalSshTargets,
+          verifySshTargets: verifyLocalSshTargets,
           pairingCode: typeof pairingCode === 'string' ? pairingCode : null,
           environmentSelector:
             typeof environmentSelector === 'string'

@@ -95,11 +95,6 @@ export function createBunAotRuntimeLifecycleController(options: {
     return markerQueue
   }
 
-  const clearSelfHeal = (): void => {
-    clearTimeout(selfHealTimer ?? undefined)
-    selfHealTimer = null
-  }
-
   const scheduleSelfHealIfNeeded = (): void => {
     if (
       !BUN_AOT_RUNTIME_AUTO_DOWNLOAD_ENABLED ||
@@ -289,7 +284,8 @@ export function createBunAotRuntimeLifecycleController(options: {
   }
 
   const cancelPendingWork = (cancelOptions?: { autoOnly?: boolean }): void => {
-    clearSelfHeal()
+    clearTimeout(selfHealTimer ?? undefined)
+    selfHealTimer = null
     prestageController?.abort()
     prestageController = null
     inFlightPrestageVersion = null
@@ -306,7 +302,8 @@ export function createBunAotRuntimeLifecycleController(options: {
     resetCircuitBreaker: () => breaker.reset(),
     tripCircuitBreaker: () => {
       breaker.trip()
-      clearSelfHeal()
+      clearTimeout(selfHealTimer ?? undefined)
+      selfHealTimer = null
     },
     cancelPendingWork,
     revokeCliMarkers,

@@ -17,6 +17,7 @@ import { pipeline } from 'node:stream/promises'
 import { createZstdDecompress } from 'node:zlib'
 import { runProcess } from '@orca/process-host'
 import { DAEMON_JIT_RUNTIME_NAME } from '../../shared/runtime/desktop-bun-aot-runtime'
+import { errorMessage } from '../../shared/errors/error-message'
 import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
 import { normalizeTagToVersion } from '../../shared/updater/release-channel'
 import {
@@ -155,7 +156,7 @@ export async function selfCheckDaemonJitRuntime(
     }
   } catch (error) {
     throwIfAborted(signal)
-    answer = error instanceof Error ? error.message : String(error)
+    answer = errorMessage(error)
   }
   if (answer !== expected) {
     throw new BunAotDownloadError(
