@@ -1,5 +1,4 @@
 import type { GitRemoteIdentity } from '../../../../shared/git/remotes/git-remote-identity'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { memoryKeyOfProject } from '../../../../shared/project/project-memory-key'
 import { getProjectIdentityKey } from '../../../../shared/project/host-setup/project-host-setup-projection'
@@ -238,6 +237,3 @@ export function forkOriginOldMemoryKeys(
   }
   return keys
 }
-
-export type ForkOriginProjectIdentityMigrationState = Pick<PersistedState, 'repos' | 'projects'> &
-  Partial<PersistedState>

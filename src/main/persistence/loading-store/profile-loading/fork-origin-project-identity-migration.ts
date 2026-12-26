@@ -13,7 +13,6 @@ export { applyForkOriginProjectIdentityMigration } from './fork-origin-project-i
 export { discoverForkOriginOldProjectIds } from './fork-origin-project-identity-migration-discovery'
 export {
   isForkUpstreamIdentityCandidate,
-  upstreamCanonicalKey,
   type ForkOriginProjectIdentityDiscoveryState
 } from './fork-origin-project-identity-migration-identity'
 export { collectRepoClaimedProjectIds } from './fork-origin-project-identity-migration-ownership'

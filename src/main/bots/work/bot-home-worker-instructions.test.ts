@@ -16,8 +16,9 @@ import {
   structuredWorkerProcessIncarnation
 } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
+import { initDataPath } from '../../persistence/loading-store/user-data-path'
 import { createBotMemoryRecord } from '../soul-memory/bot-memory-record'
-import { localBotHomeFilesystem } from '../workspaces/bot-home'
+import { botHomeFolder, localBotHomeFilesystem } from '../workspaces/bot-home'
 import { botStructuredSessionWiring } from '../chats/bot-structured-session-wiring'
 import { NO_BOT_CHAT_JOURNAL } from '../turns/bot-turn-rows'
 import { makeTestBot } from '../core/bot.test-fixture'
@@ -54,11 +55,15 @@ beforeEach(async () => {
     getAppMetrics: () => []
   })
   initOrcaProfilePaths()
+  initDataPath()
   const skill = join(home, 'repo', '.agents', 'skills', 'demo')
   skillFile = join(skill, 'SKILL.md')
   await mkdir(skill, { recursive: true })
   await writeFile(skillFile, '---\nname: demo\ndescription: Runs the demo\n---\n')
-  await writeFile(join(home, 'SOUL.md'), 'Unique soul marker\n')
+  // Fork semantics: SOUL/MEMORY come from the bot's home, not the chat's launch directory.
+  const botHome = botHomeFolder(bot)
+  await mkdir(botHome, { recursive: true })
+  await writeFile(join(botHome, 'SOUL.md'), 'Unique soul marker\n')
   db = new OrchestrationDb(':memory:')
 })
 

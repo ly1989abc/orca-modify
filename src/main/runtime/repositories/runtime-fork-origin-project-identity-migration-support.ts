@@ -20,13 +20,6 @@ import type {
   ForkOriginProjectIdentityMigrationPlan,
   ForkProjectMemoryKeyMigration
 } from '../../persistence/loading-store/profile-loading/fork-origin-project-identity-migration'
-import {
-  isForkUpstreamIdentityCandidate,
-  upstreamCanonicalKey
-} from '../../persistence/loading-store/profile-loading/fork-origin-project-identity-migration'
-
-export { isForkUpstreamIdentityCandidate, upstreamCanonicalKey }
-
 export type ForkOriginMigrationSettings = {
   memoryHost?: string | null
   forkOriginProjectIdentityMigrated?: boolean

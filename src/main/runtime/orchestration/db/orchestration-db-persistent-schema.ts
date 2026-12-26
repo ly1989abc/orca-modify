@@ -128,6 +128,7 @@ export function initializeOrchestrationDatabaseFile(
       return { status: 'cancelled' }
     }
     // Only the stores migrations reach for: the worker never exposes the db to main.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: schema setup only reads db and the three stores attached below.
     const host = { db } as unknown as OrchestrationDb
     Object.assign(host, {
       legacyPrincipals: new LegacyPrincipalStore(host),

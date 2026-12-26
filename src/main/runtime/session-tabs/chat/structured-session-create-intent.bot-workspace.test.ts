@@ -100,7 +100,7 @@ describe('new bot chat create intent picks the launch directory', () => {
       getProjects: () => options.projects ?? [],
       getRepos: () => options.repos ?? []
     }
-    const host = {
+    const hostFixture = {
       workspaces: {
         locations: { resolve: vi.fn(), ofRepo: vi.fn() },
         requireStore: () => store,
@@ -118,15 +118,16 @@ describe('new bot chat create intent picks the launch directory', () => {
       cliWriterGuard: {},
       cliSources: { rows: () => [], routeOf: () => undefined },
       getCodexResumePreparer: () => null
-    } as unknown as StructuredSessionCreatesHost
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only the host members the code under test reads.
+    const host = hostFixture as unknown as StructuredSessionCreatesHost
     const creates = new StructuredSessionCreates(host)
     const resolved: ResolvedIntent = { ...RESOLVED_INTENT }
-    vi.spyOn(
-      creates as unknown as {
-        resolveLaunchIntent: (...args: unknown[]) => Promise<ResolvedIntent>
-      },
-      'resolveLaunchIntent'
-    ).mockResolvedValue(resolved)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test spy replaces the private launch-intent resolver on the instance under test.
+    const probe = creates as unknown as {
+      resolveLaunchIntent: (...args: unknown[]) => Promise<ResolvedIntent>
+    }
+    vi.spyOn(probe, 'resolveLaunchIntent').mockResolvedValue(resolved)
     const createIntent = (
       worktree: string,
       extra: { resumeFrom?: { providerSessionId: string } } = {}
@@ -137,7 +138,7 @@ describe('new bot chat create intent picks the launch directory', () => {
         agent: 'claude',
         callerKey: 'client-1',
         ...extra
-      } as Parameters<StructuredSessionCreates['resolveIntent']>[0])
+      })
     return { createIntent, resolved, botHome }
   }
 

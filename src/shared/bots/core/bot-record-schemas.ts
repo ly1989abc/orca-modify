@@ -169,7 +169,6 @@ export const BotCreatedByOwnerSchema = lazyZodSchema(() =>
 export const BotCreatedBySchema = lazyZodSchema(() =>
   z.union([BotCreatedByTlSchema, BotCreatedByOwnerSchema])
 )
-export type BotCreatedBy = z.infer<typeof BotCreatedBySchema>
 
 export const BotSchema = lazyZodSchema(() =>
   z.object({
