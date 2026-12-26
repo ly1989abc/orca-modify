@@ -4,8 +4,8 @@ import {
   getBotProjectDisabledSkills,
   mergeBotEffectiveSkillRepoIds,
   type BotProjectRuntimeEnvStore
-} from './bot-project-runtime-env'
-import { botLinkedSkillsFolder, linkedSkillProjects } from './bot-skill-projects'
+} from './workspaces/bot-project-runtime-env'
+import { botLinkedSkillsFolder, linkedSkillProjects } from './skills/bot-skill-projects'
 
 type SkillsSyncStore = BotProjectRuntimeEnvStore & { getRepos: () => readonly Repo[] }
 

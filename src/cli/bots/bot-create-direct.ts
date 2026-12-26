@@ -3,7 +3,7 @@
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { Bot } from '../../shared/bot-types'
 import { BOTS_CREATE_BY_TL_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
-import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/bot-templates'
+import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/create/bot-templates'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,

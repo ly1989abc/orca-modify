@@ -11,18 +11,34 @@ import {
   useState
 } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import {
+  isRuntimeScopeForbiddenError,
+  RuntimeRpcCallError
+} from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { BotRef } from '@/lib/bot-hosts'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
+import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import type { BotItemCommentDelivery } from '../../../../../shared/bots/bot-item-comment-delivery'
-import { mergeBotItemEvents } from '../../../../../shared/bots/bot-item-merge'
+import { mergeBotItemEvents } from '../../../../../shared/bots/items/bot-item-merge'
 import {
   addBotItemViewReread,
   rereadBotItemViews
-} from '../../../../../shared/bots/bot-item-view-rereads'
+} from '../../../../../shared/bots/items/bot-item-view-rereads'
 import { showBotItem, type BotItemShow } from './use-bot-items'
+import {
+  mergeBotItemCommentDelivery,
+  type BotItemViewLoaded,
+  useBotItemCommentDeliveryPolling,
+  withBotItemChanges
+} from './use-bot-item-comment-delivery'
 
-export type OwnerCheckResult = 'present' | 'deleted' | 'failed'
+export type OwnerCheckResult = 'present' | 'deleted' | 'forbidden' | 'failed'
+
+export function botItemOwnerCheckError(error: unknown): OwnerCheckResult {
+  if (isItemGone(error)) {
+    return 'deleted'
+  }
+  return isRuntimeScopeForbiddenError(error) ? 'forbidden' : 'failed'
+}
 // A bot-scoped not_found can mean the item moved to another group member.
 export const BotItemOwnerCheck = createContext<(() => Promise<OwnerCheckResult>) | null>(null)
 
@@ -40,17 +56,13 @@ export type BotItemViewRead = {
   deleted: boolean
   /** Each owner comment event's delivery state, by event id. */
   commentDelivery?: Readonly<Record<string, BotItemCommentDelivery>>
+  /** The host refused access to the item. */
+  forbidden?: boolean
   loadEarlier: () => void
   retry: () => void
 }
 
-type Loaded = {
-  item: BotItem
-  events: BotItemEvent[]
-  earlierCursor: string | null
-  eventsRead: boolean
-  commentDelivery: Readonly<Record<string, BotItemCommentDelivery>>
-}
+type Loaded = BotItemViewLoaded
 
 // The items shown last, so reopening one (Back, then the same row; a step back) paints at once.
 const SHOWN_LIMIT = 20
@@ -105,6 +117,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
   const [failed, setFailed] = useState(false)
   const [earlierFailed, setEarlierFailed] = useState(false)
   const [deleted, setDeleted] = useState(false)
+  const [forbidden, setForbidden] = useState(false)
   const [refreshed, setRefreshed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   // The activity and its cursors belong to the UID. Only the owner-specific read starts over.
@@ -114,6 +127,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     setFailed(false)
     setEarlierFailed(false)
     setDeleted(false)
+    setForbidden(false)
     setRefreshed(false)
     if (loaded) {
       const { description, doneMeans, closeNote } = loaded.item
@@ -126,11 +140,11 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
   const current = useRef({ hostId, id, uid, loaded })
   useLayoutEffect(() => {
     current.current = { hostId, id, uid, loaded }
-    keepShown(key, deleted ? null : loaded)
+    keepShown(key, deleted || forbidden ? null : loaded)
     return () => {
       current.current.loaded = null
     }
-  }, [hostId, id, uid, key, loaded, deleted])
+  }, [hostId, id, uid, key, loaded, deleted, forbidden])
 
   useEffect(() => {
     let live = true
@@ -160,9 +174,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
           for (;;) {
             const page = await showBotItem(ref, uid, after ? { after } : { newest: true })
             item = page.item
-            if (page.commentDelivery) {
-              commentDelivery = { ...commentDelivery, ...page.commentDelivery }
-            }
+            commentDelivery = mergeBotItemCommentDelivery(commentDelivery, page.commentDelivery)
             added.push(...page.events.filter((event) => event.id !== after))
             if (!page.nextCursor || !after) {
               break
@@ -170,21 +182,27 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
             after = page.nextCursor
           }
           if (live) {
-            setLoaded((prev) => withChanges(prev, item, added, commentDelivery))
+            setLoaded((prev) => withBotItemChanges(prev, item, added, commentDelivery))
           }
         }
         if (live) {
           setFailed(false)
+          setForbidden(false)
           // Why: a change during this read is read next; until then this read may be stale.
           if (!again) {
             setRefreshed(true)
           }
         }
       } catch (error) {
-        if (live && isItemGone(error)) {
+        if (live && isRuntimeScopeForbiddenError(error)) {
+          setForbidden(true)
+          setDeleted(false)
+          setFailed(false)
+        } else if (live && isItemGone(error)) {
           const result = checkOwner ? await checkOwner() : 'deleted'
           if (live) {
             setDeleted(result === 'deleted')
+            setForbidden(result === 'forbidden')
             setFailed(result === 'failed')
           }
         } else {
@@ -222,16 +240,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     retry?.()
   }, [hostId, id, uid])
 
-  const pendingDelivery = Object.values(loaded?.commentDelivery ?? {}).some(
-    (delivery) => delivery.state !== 'replied'
-  )
-  useEffect(() => {
-    if (!pendingDelivery) {
-      return
-    }
-    const timer = setTimeout(() => setAttempt((value) => value + 1), 4_000)
-    return () => clearTimeout(timer)
-  }, [attempt, pendingDelivery])
+  useBotItemCommentDeliveryPolling(loaded?.commentDelivery, attempt, setAttempt)
 
   const loadEarlier = useCallback(() => {
     const before = current.current.loaded?.earlierCursor
@@ -256,9 +265,10 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
             ? {
                 ...prev,
                 events: mergeBotItemEvents(page.events, prev.events),
-                commentDelivery: page.commentDelivery
-                  ? { ...prev.commentDelivery, ...page.commentDelivery }
-                  : prev.commentDelivery,
+                commentDelivery: mergeBotItemCommentDelivery(
+                  prev.commentDelivery,
+                  page.commentDelivery
+                ),
                 earlierCursor: page.earlierCursor ?? null
               }
             : prev
@@ -292,35 +302,12 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     eventsRead: loaded?.eventsRead ?? false,
     refreshed,
     hasEarlier: Boolean(loaded?.earlierCursor),
-    failed: (failed || earlierFailed) && !deleted,
+    failed: (failed || earlierFailed || forbidden) && !deleted,
     deleted,
     commentDelivery: loaded?.commentDelivery ?? {},
+    forbidden,
     loadEarlier,
     retry: earlierFailed ? loadEarlier : () => setAttempt((value) => value + 1)
-  }
-}
-
-/** A re-read that changed nothing keeps the shown state, so the open item doesn't redraw. */
-function withChanges(
-  prev: Loaded | null,
-  item: BotItem,
-  added: BotItemEvent[],
-  commentDelivery: Readonly<Record<string, BotItemCommentDelivery>>
-): Loaded | null {
-  if (!prev) {
-    return prev
-  }
-  const events = added.length > 0 ? mergeBotItemEvents(prev.events, added) : prev.events
-  const sameItem = JSON.stringify(item) === JSON.stringify(prev.item)
-  const sameDelivery = JSON.stringify(commentDelivery) === JSON.stringify(prev.commentDelivery)
-  if (sameItem && events.length === prev.events.length && sameDelivery) {
-    return prev
-  }
-  return {
-    ...prev,
-    item: sameItem ? prev.item : item,
-    events,
-    commentDelivery: sameDelivery ? prev.commentDelivery : commentDelivery
   }
 }
 

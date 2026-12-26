@@ -1,5 +1,5 @@
 import type { Bot } from '../../../../../shared/bot-types'
-import { resolveWorkspaceAgent } from '../../../../../shared/bots/workspace-agent-resolution'
+import { resolveWorkspaceAgent } from '../../../../../shared/bots/work/workspace-agent-resolution'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'

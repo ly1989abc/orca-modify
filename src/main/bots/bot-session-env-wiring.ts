@@ -1,6 +1,6 @@
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { SessionEnvLaunch } from '../runtime/agent-session/launch/structured-session-env-resolver'
-import { resolveBotSessionEnv } from './bot-project-runtime-env'
+import { resolveBotSessionEnv } from './workspaces/bot-project-runtime-env'
 
 type ResolveEnvBot = Parameters<typeof resolveBotSessionEnv>[0]
 type ResolveEnvStore = Parameters<typeof resolveBotSessionEnv>[1]

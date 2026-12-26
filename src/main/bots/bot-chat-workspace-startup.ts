@@ -7,7 +7,7 @@ import { claudeProfileHistoryDirs } from '../claude-accounts/profiles/routing/cl
 import { invalidateMovedAiVaultSessionPaths } from '../ai-vault/listing/ai-vault-moved-session-cache'
 import { normalizeRuntimePathForLocalPlatform } from '../../shared/file-access/cross-platform-path'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
-import { botsRootFolder } from './bot-home'
+import { botsRootFolder } from './workspaces/bot-home'
 import {
   migrateBotChatsToWorkspaces,
   type BotChatMigrationRecordStore,

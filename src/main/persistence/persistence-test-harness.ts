@@ -4,7 +4,6 @@ import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/
 import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { WorktreeLineage } from '../../shared/worktree/lineage-types'
-import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import type { PersistedState } from '../../shared/orca-profiles/persisted-state-types'
 import { hydrateWorktreeMetaAliasProjection } from './loading-store/worktree-metadata/worktree-meta-alias-projection'
 import { Store } from './loading-store/store'
@@ -134,11 +133,6 @@ export const makeRepo = (overrides: Partial<Repo> = {}): Repo => ({
   addedAt: 1,
   ...overrides
 })
-
-/** Stored layouts require registered repos to survive loading. */
-export function workspaceRepos(...worktreeIds: string[]): Repo[] {
-  return [...new Set(worktreeIds.map(getRepoIdFromWorktreeId))].map((id) => makeRepo({ id }))
-}
 
 export const makeProject = (overrides: Partial<Project> = {}): Project => ({
   id: 'project-1',

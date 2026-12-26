@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { orchestrationMailNotice } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
@@ -25,7 +25,7 @@ describe('structured mail: owner item comments', () => {
   let queues: boolean
 
   const insert = (from: string, payload?: string, subject = 'mail') =>
-    db.insertMessage({
+    db.messages.insertMessage({
       from,
       to: MAILBOX,
       subject,
@@ -132,7 +132,7 @@ describe('structured mail: owner item comments', () => {
     lane.deliverForHandle(MAILBOX)
     await drain()
     expect(handed()).toEqual([[first], [owner]])
-    expect(db.getMessageById(later)?.delivered_at).toBeNull()
+    expect(db.inbox.getMessageById(later)?.delivered_at).toBeNull()
   })
 
   it('puts the owner comment card ahead of ordinary item mail in the same batch', async () => {
@@ -142,6 +142,6 @@ describe('structured mail: owner item comments', () => {
     lane.deliverForHandle(MAILBOX)
     await drain()
     expect(handed()).toEqual([[owner]])
-    expect(db.getMessageById(ordinary)?.delivered_at).toBeNull()
+    expect(db.inbox.getMessageById(ordinary)?.delivered_at).toBeNull()
   })
 })

@@ -1,5 +1,5 @@
 import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
-import { isOwnerCommentBotItemMail } from '../../../../shared/bots/bot-item-owner'
+import { isOwnerCommentBotItemMail } from '../../../../shared/bots/items/bot-item-owner'
 
 /** Owner item comments steer a running Claude turn; other mail notices wait for it. */
 export function claudeSteers(

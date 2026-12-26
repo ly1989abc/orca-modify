@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ORCA_AGENT_SESSION_ID_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { BOTS_CREATE_BY_TL_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
-import { BOT_TEMPLATES } from '../../shared/bots/bot-templates'
+import { BOT_TEMPLATES } from '../../shared/bots/create/bot-templates'
 import type { RuntimeRequestSelection } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
 import { BOT_CREATE_HANDLERS } from './bot-create'

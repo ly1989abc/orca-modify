@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
-import type { ProfileStatePaths } from './profile-state-root'
+import type { ProfileStatePaths } from './core/profile-state-root'
 import { migrateYardBotsRootAtLoad } from './yard-bots-root-migration'
 
 const tempDirs: string[] = []

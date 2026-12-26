@@ -60,6 +60,8 @@ export type QueuedMessageRow = {
   optionsAgent?: string
   targetSelection?: StructuredAgentSessionTargetSelection
   steerIntoTurnItemId?: string
+  /** The sender chose no settings: only while joining a running turn does it take that turn's. */
+  steerWithRunningTurnOptions?: true
   deliveryMode?: 'queue' | 'steer'
   /** Owner item comment cards enter ahead of ordinary queued work, in arrival order. */
   priority?: 'owner-comment'

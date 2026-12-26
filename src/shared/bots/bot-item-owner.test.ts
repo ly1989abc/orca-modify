@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { AgentMessageSource } from '../agent-session/journal/agent-session-message-source'
-import { BOT_ITEM_MAIL_SENDER } from './bot-item-mail-sender'
-import { isOwnerCommentBotItemMail, isOwnerSourcedBotItemMail } from './bot-item-owner'
+import { BOT_ITEM_MAIL_SENDER } from './items/bot-item-mail-sender'
+import { isOwnerCommentBotItemMail, isOwnerSourcedBotItemMail } from './items/bot-item-owner'
 
 const itemMail = (
   entries: readonly { ownerSourced?: true; ownerComment?: true }[]

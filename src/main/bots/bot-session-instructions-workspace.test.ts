@@ -6,9 +6,9 @@ import {
   botRulesSections,
   botSessionPreamble,
   buildBotPreamble
-} from './bot-preamble'
-import { botSessionInstructions } from './bot-session-instructions'
-import type { BotTurnContext } from './bot-turn-context'
+} from './turns/bot-preamble'
+import { botSessionInstructions } from './chats/bot-session-instructions'
+import type { BotTurnContext } from './turns/bot-turn-context'
 
 const HOME = '/bots/yard'
 const WORKSPACE = '/work/project'

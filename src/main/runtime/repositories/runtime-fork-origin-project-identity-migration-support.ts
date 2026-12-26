@@ -7,7 +7,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { YardMemoryKeyMigrationResult } from '../../../shared/yard-memory/memory-key-migration'
 import { migrateYardMemoryKey } from '../../../shared/yard-memory/memory-key-migration'
-import { botHomeFolder, localBotHomeFilesystem, writeBotHome } from '../../bots/bot-home'
+import { botHomeFolder, localBotHomeFilesystem, writeBotHome } from '../../bots/workspaces/bot-home'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { isLocalGitRuntimeRouterInstalled } from '../../git/command-runner/host-routing/local-git-runtime-route'
 import { blockedWslDistroForPath, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
@@ -20,13 +20,6 @@ import type {
   ForkOriginProjectIdentityMigrationPlan,
   ForkProjectMemoryKeyMigration
 } from '../../persistence/loading-store/profile-loading/fork-origin-project-identity-migration'
-import {
-  isForkUpstreamIdentityCandidate,
-  upstreamCanonicalKey
-} from '../../persistence/loading-store/profile-loading/fork-origin-project-identity-migration'
-
-export { isForkUpstreamIdentityCandidate, upstreamCanonicalKey }
-
 export type ForkOriginMigrationSettings = {
   memoryHost?: string | null
   forkOriginProjectIdentityMigrated?: boolean

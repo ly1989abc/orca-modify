@@ -213,23 +213,6 @@ export async function migrateClaudeSessionTranscripts(args: {
   return result
 }
 
-/** Single-session migration kept for callers that only know the Orca session id. */
-export async function migrateClaudeSessionTranscript(args: {
-  catalog: ClaudeProjectBuckets
-  sourceBuckets: readonly ClaudeBucketRef[]
-  sourceCwds: readonly string[]
-  targetPath: string
-  sessionId: string
-}): Promise<ClaudeSessionMoveResult> {
-  return migrateClaudeSessionTranscripts({
-    catalog: args.catalog,
-    sourceBuckets: args.sourceBuckets,
-    sourceCwds: args.sourceCwds,
-    targetPath: args.targetPath,
-    sessionIds: [args.sessionId]
-  })
-}
-
 /** Moves files below two memory folders without overwriting any target file or folder. */
 export async function mergeMemoryDirectory(
   sourceDir: string,

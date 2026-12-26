@@ -1,7 +1,6 @@
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
-import { scheduleSave } from '../profile-writing/write-scheduling'
 import { markWorktreeRouteInputsChanged } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import {
   applyForkOriginProjectIdentityMigration,
@@ -39,7 +38,7 @@ export class ForkOriginProjectIdentityMigrationOperations {
     const outcome = applyForkOriginProjectIdentityMigration(runtime.state, plan)
     if (outcome.changed) {
       markWorktreeRouteInputsChanged()
-      scheduleSave(scheduling, [...outcome.changedDomains])
+      scheduling.scheduleSave([...outcome.changedDomains])
     }
     return outcome
   }

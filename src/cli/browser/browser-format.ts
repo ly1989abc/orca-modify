@@ -1,7 +1,6 @@
 import { formatBrowserPasskeyRequest } from '../../shared/browser/prompts/browser-passkey-request'
 import { formatHttpAuthStatusLine } from './browser-auth-status-format'
 
-export { formatBrowserActionEffects } from './browser-action-effects-format'
 import { writeCliScreenshotTempFile } from '../screenshots/cli-screenshot-temp-file'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { formatBrowserAnnotationsAsMarkdown } from '../../shared/browser/annotations/browser-annotation-output'

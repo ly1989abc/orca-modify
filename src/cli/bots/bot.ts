@@ -21,7 +21,7 @@ import type { BotChatsCloseResult, BotChatsResult } from './bot-chats-format'
 import type { BotAsksResult } from './bot-asks-format'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
+import { orcaCloudNeedsSignIn } from '../../shared/bots/hosts/host-orca-sign-in'
 
 export function callBots<TResult>(
   client: HandlerContext['client'],

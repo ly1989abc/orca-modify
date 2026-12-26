@@ -6,9 +6,12 @@ import type { Bot } from '../../shared/bot-types'
 import type { Project } from '../../shared/project/project-types'
 import { memoryKeyOfProject } from '../../shared/project/project-memory-key'
 import type { Repo } from '../../shared/repository/repo-types'
-import { botMemoryRoleForProject, type BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
+import {
+  botMemoryRoleForProject,
+  type BotProjectRuntimeEnvStore
+} from './workspaces/bot-project-runtime-env'
 import { projectOfLaunchDirectory } from './bot-workspace-directory'
-import { appendBotBoundProjectInstructions } from './bot-project-session-context'
+import { appendBotBoundProjectInstructions } from './workspaces/bot-project-session-context'
 import { projectMemoryFolder, readYardMemoryIndex } from './bot-project-memory-io'
 
 /**
@@ -30,8 +33,25 @@ export async function appendBotProjectInstructions(
   executionHostId?: string
 ): Promise<string | null> {
   const withProject = await appendBotBoundProjectInstructions(base, bot, store)
+  return appendBotProjectMemory(withProject, bot, store, launchDirectory, executionHostId)
+}
+
+/** Appends only the project's shared-memory section, for instructions already bound to the project. */
+export async function appendBotProjectMemory(
+  base: string | null,
+  bot: Pick<Bot, 'name' | 'memoryRole' | 'hostProjects'> | null,
+  store:
+    | (BotProjectRuntimeEnvStore & {
+        getRepos?: () => readonly Repo[]
+        getSettings?: () => { memoryHost?: string | null }
+      })
+    | undefined,
+  launchDirectory: string | undefined,
+  /** The chat's execution host, so its folder matches the project's repos on that host. */
+  executionHostId?: string
+): Promise<string | null> {
   return appendProjectMemoryInstructions(
-    withProject,
+    base,
     bot,
     store?.getProjects?.() ?? [],
     store?.getRepos?.(),
@@ -40,6 +60,17 @@ export async function appendBotProjectInstructions(
     readFromMemoryHost(store?.getSettings?.().memoryHost),
     executionHostId
   )
+}
+
+/** As appendBotProjectMemory, for a session record whose folder is the chat's execution host. */
+export function appendBotProjectMemoryForRecord(
+  base: string | null,
+  bot: Parameters<typeof appendBotProjectMemory>[1],
+  store: Parameters<typeof appendBotProjectMemory>[2],
+  record: { location: { executionHostId?: string } },
+  launchDirectory: string | undefined
+): ReturnType<typeof appendBotProjectMemory> {
+  return appendBotProjectMemory(base, bot, store, launchDirectory, record.location.executionHostId)
 }
 
 /** The memoryHost's master copy, read over RPC; undefined (no host set) reads this host's copy. */

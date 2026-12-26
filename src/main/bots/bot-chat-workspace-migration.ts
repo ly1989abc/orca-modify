@@ -35,13 +35,11 @@ import type {
 
 export type {
   BotChatMigrationBot,
-  BotChatMigrationConflict,
   BotChatMigrationFailure,
   BotChatMigrationProject,
   BotChatMigrationRecordStore,
   BotChatMigrationRepo,
   BotChatMigrationStore,
-  BotChatMigrationWorkspace,
   BotChatTranscriptMove,
   BotChatWorkspaceMigrationDeps,
   BotChatWorkspaceMigrationSummary

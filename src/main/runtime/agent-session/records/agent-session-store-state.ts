@@ -126,3 +126,9 @@ export function requireWritableAgentSessionRecord(
     ? agentSessionRefusalError('execution_owner_reconciling', { reason: 'recordUnreadable' })
     : agentSessionRefusalError('agent_session_identity_required', { reason: 'recordMissing' })
 }
+
+/** Adds a listener and returns its removal. */
+export function subscribe<T>(listeners: Set<T>, listener: T): () => void {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}

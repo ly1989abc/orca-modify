@@ -1,13 +1,13 @@
 import { existsSync, statSync } from 'node:fs'
 import { isAbsolute, resolve as resolvePath } from 'node:path'
-import type { Bot } from '../../shared/bots/bot-record-schemas'
+import type { Bot } from '../../shared/bots/core/bot-record-schemas'
 import type { Project } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../shared/execution-host/execution-host'
-import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../shared/bots/workspaces/bot-homes'
 import {
   folderIdOfSelector,
   folderWorkspaceKey

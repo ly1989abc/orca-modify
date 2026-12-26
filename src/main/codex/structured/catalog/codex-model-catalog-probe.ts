@@ -21,7 +21,7 @@ import { isMissingProviderExecutable } from '../../../provider-process/provider-
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import {
   isCodexMethodNotFoundError,
-  runCodexAppServerSession
+  type runCodexAppServerSession
 } from '../../app-server/codex-app-server-session'
 import { fetchCodexModelCatalogListing } from './codex-structured-model-catalog'
 import {
@@ -31,7 +31,7 @@ import {
   type CodexAccountReadKind
 } from './codex-models-cache-freshness'
 import { codexProbeCatalogSuccess } from './codex-model-catalog-probe-success'
-import { definedEnv } from './codex-model-catalog-probe-env'
+import { codexCatalogSessionRunner, definedEnv } from './codex-model-catalog-probe-env'
 import {
   codexProjectConfigIsolationArgs,
   createCodexCatalogInputStamper
@@ -150,7 +150,7 @@ export function createCodexModelCatalogProbe(
           }
           checkActive()
         }
-        const run = deps.runSession ?? runCodexAppServerSession
+        const run = codexCatalogSessionRunner(deps.runSession)
         const cacheBefore = await readCodexModelsCacheStat(accountHomePath)
         checkActive()
         const primaryStop = new AbortController()

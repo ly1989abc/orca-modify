@@ -140,6 +140,7 @@ export function applyJournalDomainQueueCommand(
         ...(options && input.optionsAgent ? { optionsAgent: input.optionsAgent } : {}),
         ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
         ...(input.steerIntoTurnItemId ? { steerIntoTurnItemId: input.steerIntoTurnItemId } : {}),
+        ...(input.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
         ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
         ...(input.frontOfQueue === true ? { priority: 'owner-comment' as const } : {}),
         ...(input.unattended !== undefined ? { unattended: input.unattended } : {})

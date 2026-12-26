@@ -7,7 +7,7 @@ import {
   getProjectProviderIdentity
 } from '../../../../shared/project/host-setup/project-host-setup-projection'
 import { isUpstreamLikeRepoIdentity } from './fork-origin-project-identity-migration-identity'
-import { markImmutableBotSnapshot } from '../../../../shared/bots/bot-lookup-index'
+import { markImmutableBotSnapshot } from '../../../../shared/bots/core/bot-lookup-index'
 import type {
   ForkOriginProjectIdentityMigrationOutcome,
   ForkOriginProjectIdentityMigrationPlan,

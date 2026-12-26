@@ -10,7 +10,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { vi } from 'vitest'
-import { makeTestBot } from './bot.test-fixture'
+import { makeTestBot } from './core/bot.test-fixture'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import {
   agentSessionLeaseFixture,
@@ -270,10 +270,6 @@ export function runMigration(args: {
     isProcessAlive: args.isProcessAlive ?? (() => false),
     ...(args.invalidateAiVault ? { invalidateAiVault: args.invalidateAiVault } : {})
   })
-}
-
-export function makeInvalidator() {
-  return vi.fn(async (_moves: readonly BotChatTranscriptMove[]) => undefined)
 }
 
 export { vi }
