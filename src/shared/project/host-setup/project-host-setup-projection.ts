@@ -28,7 +28,7 @@ export function getProjectProviderIdentity(
 ): ProjectProviderIdentity | null {
   // The primary remote (origin first) owns identity; upstream stays fallback metadata only.
   const remoteIdentity = getGitRemoteProviderIdentity(repo)
-  if (remoteIdentity) {
+  if (remoteIdentity && repo.gitRemoteIdentity?.remoteName !== 'upstream') {
     return remoteIdentity
   }
   const owner = typeof repo.upstream?.owner === 'string' ? repo.upstream.owner.trim() : ''

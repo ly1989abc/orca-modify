@@ -5,7 +5,7 @@ import type {
   BotLinearLink,
   BotSlackLink,
   BotTelegramLink
-} from './bots/bot-record-schemas'
+} from './bots/core/bot-record-schemas'
 
 // Split from bot-types so CLI roster commands read linked places without loading the Zod record schemas.
 

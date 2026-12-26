@@ -8,7 +8,7 @@ import {
   normalizeRuntimePathForLocalPlatform
 } from '../../shared/file-access/cross-platform-path'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { botHomeFolder } from './bot-home'
+import { botHomeFolder } from './workspaces/bot-home'
 import { resolveBotConfiguredWorkspace } from './bot-workspace-directory'
 import type {
   BotChatMigrationBucketPair,

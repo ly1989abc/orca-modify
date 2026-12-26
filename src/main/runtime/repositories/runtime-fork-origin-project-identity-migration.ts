@@ -2,7 +2,7 @@
 // project catalog/bots that referenced the old id, and moves the shared memory folder. Runs once
 // in the background after a window attaches; probe failures keep the marker unset for retry.
 import { defaultProjectMemoryRoot } from '../../../shared/yard-memory/memory-fs'
-import { botsRootFolder } from '../../bots/bot-home'
+import { botsRootFolder } from '../../bots/workspaces/bot-home'
 import type { GitRemoteIdentityProbe } from '../../workspaces/catalog/repo-git-remote-identity'
 import type {
   ForkOriginProjectIdentityDiscoveryState,

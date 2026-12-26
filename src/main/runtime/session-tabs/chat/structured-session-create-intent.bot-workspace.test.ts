@@ -4,47 +4,33 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import * as appEnvironment from '../../../../shared/app-lifecycle/app-environment'
 import type { AgentSessionAttachParams } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
-import { OrcaRuntimeService } from '../../orca-runtime'
-import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  StructuredSessionCreates,
+  type StructuredSessionCreatesHost
+} from './structured-session-creates'
 
 const HOME_ID = 'home-1'
 
-class CreateIntentProbe extends OrcaRuntimeService {
-  resolved: AgentSessionAttachParams & { hostLaunchDirectory?: string } = {
-    envelope: {
-      sessionId: 'chat-1',
-      clientOperationId: 'op-1',
-      expectedRuntimeFence: null,
-      payloadFingerprint: ''
-    },
-    location: {
-      executionHostId: 'local',
-      wslDistro: null,
-      workspaceId: `folder:${HOME_ID}`,
-      workspaceKind: 'folder'
-    },
-    provider: 'claude',
-    agent: 'claude',
-    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/claude' },
-    runtimeKind: 'native'
-  }
-
-  protected override async resolveStructuredAgentSessionIntent(): Promise<
-    AgentSessionAttachParams & { hostLaunchDirectory?: string }
-  > {
-    return this.resolved
-  }
-
-  createIntent(worktree: string, extra: { resumeFrom?: { providerSessionId: string } } = {}) {
-    return this.resolveStructuredAgentSessionCreateIntent({
-      envelope: { sessionId: 'chat-1', clientOperationId: 'op-1' },
-      worktree,
-      agent: 'claude',
-      callerKey: 'client-1',
-      ...extra
-    })
-  }
+const RESOLVED_INTENT: AgentSessionAttachParams & { hostLaunchDirectory?: string } = {
+  envelope: {
+    sessionId: 'chat-1',
+    clientOperationId: 'op-1',
+    expectedRuntimeFence: null,
+    payloadFingerprint: ''
+  },
+  location: {
+    executionHostId: 'local',
+    wslDistro: null,
+    workspaceId: `folder:${HOME_ID}`,
+    workspaceKind: 'folder'
+  },
+  provider: 'claude',
+  agent: 'claude',
+  accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/claude' },
+  runtimeKind: 'native'
 }
+
+type ResolvedIntent = AgentSessionAttachParams & { hostLaunchDirectory?: string }
 
 describe('new bot chat create intent picks the launch directory', () => {
   const roots: string[] = []
@@ -67,7 +53,6 @@ describe('new bot chat create intent picks the launch directory', () => {
   })
 
   afterEach(async () => {
-    setStructuredAgentSessionHost(null)
     while (roots.length > 1) {
       await rm(roots.pop()!, { recursive: true, force: true })
     }
@@ -110,56 +95,88 @@ describe('new bot chat create intent picks the launch directory', () => {
     }
     const store = {
       getFolderWorkspace: (id: string) => (id === HOME_ID ? botFolder : undefined),
+      getFolderWorkspaces: () => [botFolder],
       getBots: () => [{ folderWorkspaceId: HOME_ID, ...options.bot }],
       getProjects: () => options.projects ?? [],
       getRepos: () => options.repos ?? []
     }
-    const runtime = new CreateIntentProbe(null)
-    vi.spyOn(runtime, 'requireStore').mockReturnValue(store as never)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
-    vi.spyOn(runtime, 'resolveRuntimeFileTarget').mockResolvedValue({
-      worktree: { id: `folder:${HOME_ID}`, path: botHome },
-      executionHostId: 'local'
-    } as never)
-    return { runtime, botHome }
+    const host = {
+      workspaces: {
+        locations: { resolve: vi.fn(), ofRepo: vi.fn() },
+        requireStore: () => store,
+        resolveFileTarget: async () => ({
+          worktree: { id: `folder:${HOME_ID}`, path: botHome },
+          executionHostId: 'local'
+        }),
+        resolveRepo: vi.fn()
+      },
+      accounts: {
+        homes: { resolve: vi.fn(), resolverFor: () => ({}) },
+        prepareLaunch: vi.fn(),
+        launchEnv: () => ({})
+      },
+      cliWriterGuard: {},
+      cliSources: { rows: () => [], routeOf: () => undefined },
+      getCodexResumePreparer: () => null
+    } as unknown as StructuredSessionCreatesHost
+    const creates = new StructuredSessionCreates(host)
+    const resolved: ResolvedIntent = { ...RESOLVED_INTENT }
+    vi.spyOn(
+      creates as unknown as {
+        resolveLaunchIntent: (...args: unknown[]) => Promise<ResolvedIntent>
+      },
+      'resolveLaunchIntent'
+    ).mockResolvedValue(resolved)
+    const createIntent = (
+      worktree: string,
+      extra: { resumeFrom?: { providerSessionId: string } } = {}
+    ) =>
+      creates.resolveIntent({
+        envelope: { sessionId: 'chat-1', clientOperationId: 'op-1' },
+        worktree,
+        agent: 'claude',
+        callerKey: 'client-1',
+        ...extra
+      } as Parameters<StructuredSessionCreates['resolveIntent']>[0])
+    return { createIntent, resolved, botHome }
   }
 
   it('uses the bot workspace as hostLaunchDirectory', async () => {
     const workspace = await makeDir('orca-intent-workspace-')
-    const { runtime } = await runIntent({ bot: { workspace } })
-    const intent = await runtime.createIntent(`id:folder:${HOME_ID}`)
+    const { createIntent } = await runIntent({ bot: { workspace } })
+    const intent = await createIntent(`id:folder:${HOME_ID}`)
     expect(intent.hostLaunchDirectory).toBe(workspace)
   })
 
   it('falls back to the bound project member repo when the configured workspace is invalid', async () => {
     const memberRepo = await makeDir('orca-intent-member-')
     const botHome = join(appRoot, 'userData', 'bots', 'yard')
-    const { runtime } = await runIntent({
+    const { createIntent } = await runIntent({
       bot: { workspace: join(botHome, 'missing'), projectId: 'p1' },
       projects: [
         { id: 'p1', sourceRepoIds: [], members: [{ id: 'm1', repoId: 'r1', kind: 'git' }] }
       ],
       repos: [{ id: 'r1', path: memberRepo, connectionId: null }]
     })
-    const intent = await runtime.createIntent(`id:folder:${HOME_ID}`)
+    const intent = await createIntent(`id:folder:${HOME_ID}`)
     expect(intent.hostLaunchDirectory).toBe(memberRepo)
   })
 
   it('keeps a butler with no workspace or project in its home', async () => {
-    const { runtime, botHome } = await runIntent({ bot: {} })
-    const intent = await runtime.createIntent(`id:folder:${HOME_ID}`)
+    const { createIntent, botHome } = await runIntent({ bot: {} })
+    const intent = await createIntent(`id:folder:${HOME_ID}`)
     expect(intent.hostLaunchDirectory).toBe(botHome)
   })
 
   it('does not move an adopted conversation saved in the old bot home into the new workspace', async () => {
     const workspace = await makeDir('orca-intent-workspace-')
-    const { runtime, botHome } = await runIntent({ bot: { workspace } })
-    const intent = await runtime.createIntent(`id:folder:${HOME_ID}`, {
+    const { createIntent, resolved, botHome } = await runIntent({ bot: { workspace } })
+    const intent = await createIntent(`id:folder:${HOME_ID}`, {
       resumeFrom: { providerSessionId: 'old-provider-session' }
     })
     // Adoption with adoption.folder === workspaceCwd (bot home) leaves hostLaunchDirectory unset;
     // the fallback must not force the old transcript into the new workspace.
-    expect(runtime.resolved.hostLaunchDirectory).toBeUndefined()
+    expect(resolved.hostLaunchDirectory).toBeUndefined()
     expect(intent.hostLaunchDirectory).toBeUndefined()
     expect(botHome).not.toBe(workspace)
   })

@@ -102,15 +102,15 @@ describe('create support precheck uses the bot launch workspace', () => {
       getRepos: () => options.repos ?? []
     }
     const runtime = new CreateSupportProbe(null)
-    vi.spyOn(runtime, 'requireStore').mockReturnValue(store as never)
-    vi.spyOn(runtime.structuredSessionLocations, 'resolve').mockResolvedValue({
+    vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(store as never)
+    vi.spyOn(runtime.parts.chatHost.structuredSessionLocations, 'resolve').mockResolvedValue({
       executionHostId: 'local',
       wslDistro: null,
       workspaceId: `folder:${HOME_ID}`,
       workspaceKind: 'folder'
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
-    vi.spyOn(runtime, 'resolveRuntimeFileTarget').mockResolvedValue({
+    vi.spyOn(runtime.parts.commands, 'resolveRuntimeFileTarget').mockResolvedValue({
       worktree: { id: `folder:${HOME_ID}`, path: botHome },
       executionHostId: 'local'
     } as never)

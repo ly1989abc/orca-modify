@@ -13,10 +13,14 @@ import { setSessionSearchService } from '../ai-vault-search/session-search-servi
 import { installSessionSearchPolicySource } from '../ai-vault-search/session-search-policy'
 import {
   installChats,
-  codexChatHolding,
   PROVIDER_SESSION
 } from '../ai-vault/structured-sessions/structured-session-ownership.test-support'
-import { indexedChatMatches } from './bot-chat-search-host'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { codexProviderHandle } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { indexedChatMatches } from './chats/bot-chat-search-host'
 
 const HOME_ID = 'bot-home-1'
 const HOME = '/bots/yard'
@@ -59,6 +63,23 @@ function installSearch(results: AiVaultSearchResponse) {
   })
   installSessionSearchPolicySource(() => ({ aiVaultSearch: { enabled: true, historyDays: null } }))
   return requests
+}
+
+/** A live Codex chat whose chain held `threadIds` in order; the last is its head. */
+function codexChatHolding(sessionId: string, threadIds: string[]): AgentSessionRecord {
+  const lease = { ...agentSessionLeaseFixture(), sessionId }
+  const fixture = agentSessionRecordFixture(lease)
+  return {
+    ...fixture,
+    sessionId,
+    provider: 'codex',
+    providerHandleChain: threadIds.map((threadId, index) => ({
+      ...fixture.providerHandleChain[0]!,
+      linkId: `${sessionId}-${index}`,
+      handle: codexProviderHandle(threadId)
+    })),
+    lease
+  }
 }
 
 const workspaceChat = (

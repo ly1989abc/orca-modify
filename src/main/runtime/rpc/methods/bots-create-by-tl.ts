@@ -1,12 +1,12 @@
 // `bots.createByTl`: a root/lead bot or the owner's own terminal creates a bot directly when the
 // owner's switch is on; workers and unlisted callers still only propose one with `--offer`.
 import { BOT_TOKEN_ENDED } from '../../../bots/access/bot-of-caller'
-import { demotedMemoryRoles } from '../../../bots/bot-home'
+import { demotedMemoryRoles } from '../../../bots/workspaces/bot-home'
 import { botTlCreateLedger } from '../../../bots/bot-tl-create-ledger'
-import { runtimeBotChats } from '../../../bots/bot-chat-session'
-import { botFirstKickoff } from '../../../../shared/bots/bot-import'
+import { runtimeBotChats } from '../../../bots/chats/bot-chat-session'
+import { botFirstKickoff } from '../../../../shared/bots/create/bot-import'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotOrigin } from '../../../bots/bot-controller'
+import type { BotOrigin } from '../../../bots/core/bot-controller'
 import type { BotCreateByTlParams } from '../../../../shared/rpc-contract/bots-lifecycle-params'
 import { BotCreateByTlRequest } from '../../../../shared/rpc-contract/bots-lifecycle-params'
 import type { BotCreateParams } from '../../../../shared/rpc-contract/bots-params'

@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import { useShallow } from '@/store/shallow'
 import type { AppState } from '@/store/types'
-import { useWorkspaceAgents } from '@/components/bots/bot-workspace'
+import { useWorkspaceAgents } from '@/lib/bots/workspaces/bot-workspace'
 import {
   resolveFileExplorerSource,
   type FileExplorerSourceState,

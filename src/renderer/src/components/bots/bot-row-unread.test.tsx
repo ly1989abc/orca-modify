@@ -6,9 +6,9 @@ import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/co
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotGroup } from '../../../../shared/bots/bot-group'
-import { BotRow } from './BotRow'
-import { BotGroupRow } from './BotGroupRow'
+import type { BotGroup } from '../../../../shared/bots/groups/bot-group'
+import { BotRow } from './sidebar/rows/BotRow'
+import { BotGroupRow } from './sidebar/rows/BotGroupRow'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
 const hostDown = vi.hoisted(() => ({ value: null as 'away' | 'connecting' | null }))

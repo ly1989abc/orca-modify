@@ -5,7 +5,7 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import { makeStructuredChatTab, makeTabGroup } from '@/store/slices/tabs/tab-group.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
-import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../../../../shared/bots/core/bot.test-fixture'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
 const initial = useAppStore.getState()
