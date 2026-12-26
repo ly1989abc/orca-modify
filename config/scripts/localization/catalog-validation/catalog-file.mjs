@@ -84,7 +84,7 @@ export async function readOptionalOverlayCatalog(catalogPath) {
   }
   const overlay = parseCatalogText(path.basename(overlayPath), text)
   if (overlay === undefined) {
-    return undefined
+    throw new Error(`Yard locale overlay failed validation: ${overlayPath}`)
   }
   if (!isCatalogObject(overlay)) {
     throw new Error(`Yard locale overlay must be a JSON object: ${overlayPath}`)
