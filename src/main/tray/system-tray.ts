@@ -97,7 +97,7 @@ function applyTrayImage(): void {
         tray.setToolTip(
           devIndicator
             ? `${baseTooltip()} - ${translateMain('tray.activityWaitingSuffix', 'activity waiting')}`
-            : translateMain('tray.activityWaiting', 'Yard - activity waiting')
+            : translateMain('tray.activityWaiting', 'Orca - activity waiting')
         )
         return
       } catch (error) {

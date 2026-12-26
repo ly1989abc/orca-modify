@@ -25,6 +25,12 @@ import {
   recordSearchKeywordImport
 } from './verify-localization-catalog-search-keywords.mjs'
 import * as rawElements from './verify-localization-catalog-raw-elements.mjs'
+import {
+  applyCatalogOverlay,
+  readCatalogFile,
+  readCatalogWithOverlay,
+  readOptionalOverlayCatalog
+} from './catalog-file.mjs'
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts'])
 const SKIP_PATH_PARTS = new Set(['.git', 'dist', 'node_modules', 'out', '__snapshots__', 'assets'])
@@ -350,47 +356,6 @@ function applyMissingEnglishEntries(catalog, missing) {
   return changed
 }
 
-// Why: JSON.parse silently keeps the last duplicate key.
-function collectDuplicateCatalogKeys(fileName, text) {
-  const sourceFile = ts.parseJsonText(fileName, text)
-  const duplicates = []
-  const visit = (node, prefix) => {
-    if (!ts.isObjectLiteralExpression(node)) {
-      return
-    }
-    const seen = new Set()
-    for (const property of node.properties) {
-      if (!ts.isPropertyAssignment(property)) {
-        continue
-      }
-      const name = property.name.text
-      const key = prefix ? `${prefix}.${name}` : name
-      if (seen.has(name)) {
-        const { line } = sourceFile.getLineAndCharacterOfPosition(property.getStart(sourceFile))
-        duplicates.push(`${fileName}:${line + 1} ${key}`)
-      }
-      seen.add(name)
-      visit(property.initializer, key)
-    }
-  }
-  for (const statement of sourceFile.statements) {
-    visit(statement.expression, '')
-  }
-  return duplicates
-}
-
-async function readCatalogFile(catalogPath) {
-  const text = await fs.readFile(catalogPath, 'utf8')
-  const duplicates = collectDuplicateCatalogKeys(path.basename(catalogPath), text)
-  if (duplicates.length > 0) {
-    console.error('Localization catalog has duplicate keys; JSON keeps only the last value.')
-    console.error('')
-    console.error(duplicates.map((duplicate) => `- ${duplicate}`).join('\n'))
-    return undefined
-  }
-  return JSON.parse(text)
-}
-
 function verifyLocaleCatalog(enCatalog, localeName, localeCatalog) {
   const { enEntries, localeEntries, missingInLocale, extraInLocale, interpolationMismatches } =
     collectLocaleParityIssues(enCatalog, localeCatalog, localeName)
@@ -521,7 +486,7 @@ export async function main(
   const localesDir = path.join(root, surface.localesDir)
   const catalogPath = path.join(localesDir, 'en.json')
   const enCatalogLabel = normalizePath(root, catalogPath)
-  const catalog = await readCatalogFile(catalogPath)
+  let catalog = await readCatalogWithOverlay(catalogPath)
   if (catalog === undefined) {
     return 1
   }
@@ -559,8 +524,17 @@ export async function main(
   if (missing.length > 0) {
     const missingFallbacks = referencesMissingFallbacks(missing)
     if (options.fix && missingFallbacks.length === 0) {
-      const added = applyMissingEnglishEntries(catalog, missing)
-      await fs.writeFile(catalogPath, `${JSON.stringify(catalog, null, 2)}\n`, 'utf8')
+      // Why: --fix writes upstream en.json; overlay entries stay in yard-locales/.
+      const upstreamCatalog = await readCatalogFile(catalogPath)
+      if (upstreamCatalog === undefined) {
+        return 1
+      }
+      const added = applyMissingEnglishEntries(upstreamCatalog, missing)
+      await fs.writeFile(catalogPath, `${JSON.stringify(upstreamCatalog, null, 2)}\n`, 'utf8')
+      catalog = await readCatalogWithOverlay(catalogPath)
+      if (catalog === undefined) {
+        return 1
+      }
       catalogKeys = new Set(flattenCatalogKeys(catalog))
       console.log(`Added ${added} missing localization key(s) to en.json.`)
     } else {
@@ -610,19 +584,38 @@ export async function main(
   for (const fileName of localeFiles) {
     const localeName = fileName.replace(/\.json$/, '')
     const localeCatalogPath = path.join(localesDir, fileName)
-    let localeCatalog = await readCatalogFile(localeCatalogPath)
-    if (localeCatalog === undefined || reportDottedCatalogKeys(fileName, localeCatalog) !== 0) {
+    const upstreamLocale = await readCatalogFile(localeCatalogPath)
+    if (upstreamLocale === undefined) {
+      return 1
+    }
+    const overlay = await readOptionalOverlayCatalog(localeCatalogPath)
+    let localeCatalog = overlay
+      ? applyCatalogOverlay(structuredClone(upstreamLocale), overlay)
+      : upstreamLocale
+    if (reportDottedCatalogKeys(fileName, localeCatalog) !== 0) {
       return 1
     }
     if (surface.fillsPluralForms) {
-      const plural = await syncLocalePluralForms(localeCatalogPath, localeCatalog, options.fix)
+      if (options.fix) {
+        // Why: plural fixes belong to the upstream catalog; overlay entries stay in yard-locales/.
+        const plural = await syncLocalePluralForms(localeCatalogPath, upstreamLocale, true)
+        if (!plural.ok) {
+          console.error(
+            `Run \`${surface.syncCatalogCommand}\` to copy them from each \`_other\` form.`
+          )
+          return 1
+        }
+        localeCatalog = overlay
+          ? applyCatalogOverlay(structuredClone(plural.catalog), overlay)
+          : plural.catalog
+      }
+      const plural = await syncLocalePluralForms(localeCatalogPath, localeCatalog, false)
       if (!plural.ok) {
         console.error(
           `Run \`${surface.syncCatalogCommand}\` to copy them from each \`_other\` form.`
         )
         return 1
       }
-      localeCatalog = plural.catalog
     }
     const exitCode = verifyLocaleCatalog(catalog, localeName, localeCatalog)
     if (exitCode !== 0) {

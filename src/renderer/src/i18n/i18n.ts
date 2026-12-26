@@ -12,6 +12,8 @@ import ruCatalogUrl from './locales/ru.json?url'
 import trCatalogUrl from './locales/tr.json?url'
 import zhCatalogUrl from './locales/zh.json?url'
 import zhHantCatalogUrl from './locales/zh-Hant.json?url'
+import zhYardOverlay from './yard-locales/zh.json'
+import zhHantYardOverlay from './yard-locales/zh-Hant.json'
 import {
   advanceTranslationResourceVersion,
   getTranslationResourceVersion
@@ -23,6 +25,7 @@ import type { PluginLanguagePackRegistration } from '../../../shared/plugins/art
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { supportedIntlLocale } from './intl-locale-support'
 import { createOrcaI18n } from '../../../shared/i18n/orca-i18n-instance'
+import { applyYardLocaleOverlay } from '../../../shared/i18n/yard-locale-overlay'
 import { createListenerSet } from '../../../shared/collections/listener-set'
 
 // Fetch catalogs as data: Chromium caches rejected module imports for the document's lifetime.
@@ -41,13 +44,21 @@ const NON_DEFAULT_LOCALE_URLS: Record<Exclude<SupportedUiLocale, 'en'>, string> 
 
 const LOCALE_CATALOG_URLS = new Map<string, string>(Object.entries(NON_DEFAULT_LOCALE_URLS))
 
-// Built-in catalogs ship every CLDR plural form (sync:localization-catalog), so they load as-is.
-async function fetchLocaleCatalog(url: string): Promise<Record<string, unknown>> {
+// Yard-only keys ride on top of the upstream catalog, keeping locales/ byte-identical to upstream.
+const YARD_LOCALE_OVERLAYS: Partial<Record<string, Record<string, unknown>>> = {
+  zh: zhYardOverlay,
+  'zh-Hant': zhHantYardOverlay
+}
+
+// Built-in catalogs ship every CLDR plural form (sync:localization-catalog); Yard adds its overlay at load.
+async function fetchLocaleCatalog(url: string, locale: string): Promise<Record<string, unknown>> {
   const response = await fetch(url, { cache: 'no-cache' })
   if (!response.ok) {
     throw new Error(`Language catalog request failed: ${response.status}`)
   }
-  return response.json()
+  const catalog: Record<string, unknown> = await response.json()
+  const overlay = YARD_LOCALE_OVERLAYS[locale]
+  return overlay === undefined ? catalog : applyYardLocaleOverlay(catalog, overlay)
 }
 
 // The provider, onboarding switcher and backend can ask for one locale at once; share the fetch.
@@ -60,7 +71,7 @@ function loadLocaleCatalog(language: string): Promise<Record<string, unknown>> |
   if (pending || !url) {
     return pending
   }
-  const request = fetchLocaleCatalog(url).finally(() => {
+  const request = fetchLocaleCatalog(url, language).finally(() => {
     if (catalogRequests.get(language) === request) {
       catalogRequests.delete(language)
     }
