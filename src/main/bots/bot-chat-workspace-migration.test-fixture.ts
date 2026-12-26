@@ -272,8 +272,4 @@ export function runMigration(args: {
   })
 }
 
-export function makeInvalidator() {
-  return vi.fn(async (_moves: readonly BotChatTranscriptMove[]) => undefined)
-}
-
 export { vi }

@@ -326,4 +326,4 @@ export async function assertBotOwnsHome(
   }
 }
 
-export { demotedMemoryRoles, type BotMemoryRoleDemotion } from '../bot-memory-roles'
+export { demotedMemoryRoles } from '../bot-memory-roles'

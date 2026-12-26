@@ -20,10 +20,6 @@ const MemoryFileParam = lazyZodSchema(() =>
 
 export const YardMemoryReadParams = lazyZodSchema(() => z.object({ key: MemoryKeyParam }).strict())
 
-export type YardMemoryReadResult = {
-  content: string | null
-}
-
 export const YardMemoryWriteFactParams = lazyZodSchema(() =>
   z
     .object({

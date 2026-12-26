@@ -62,7 +62,7 @@ export function getProjectProviderIdentity(
       }
     }
   }
-  return null
+  return remoteIdentity
 }
 
 /** The GitHub identity the folder's own primary remote names, ignoring stamped `upstream`. */

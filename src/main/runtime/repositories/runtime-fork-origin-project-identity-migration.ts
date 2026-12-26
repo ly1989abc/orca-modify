@@ -26,10 +26,6 @@ export type {
   ForkOriginMigrationStore,
   RuntimeForkOriginProjectIdentityMigrationOptions
 } from './runtime-fork-origin-project-identity-migration-support'
-export {
-  isForkUpstreamIdentityCandidate,
-  upstreamCanonicalKey
-} from './runtime-fork-origin-project-identity-migration-support'
 
 export class RuntimeForkOriginProjectIdentityMigration {
   private started = false

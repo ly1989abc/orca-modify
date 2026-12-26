@@ -307,6 +307,3 @@ export const BOT_CREATE_BY_TL_METHOD = defineMethod({
     return serializeDirectCreate(runtime, () => createDirectBot(params, context))
   }
 })
-
-/** Kept for type tests: a created bot's audit fields are never taken from request input. */
-export type BotCreateByTlResult = { bot: Bot }
