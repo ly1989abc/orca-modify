@@ -1,0 +1,193 @@
+import { afterEach, expect, it } from 'vitest'
+import { botItemEventId } from '../../../shared/bots/items/bot-items'
+import SyncDatabase from '../../sqlite/sync-database'
+import { ensureKeptWaitingAsks } from './bot-item-waiting-ask-keep'
+import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
+import { migrateBotItems } from './bot-items-schema'
+import { BotItemsStore } from './bot-items-store'
+
+// A comment the owner types with no "Replying to" line goes as plain: it answers nothing. On a Needs you
+// item with no open ask it hands the item back; while an ask is open it leaves the item, and the ask,
+// waiting. Writes alone never keep a waiting ask, so the first tests read it paired from every event;
+// the last two read it from the ask an item view kept before the write.
+
+const NOW = 1_800_000_000_000
+const AGENT: BotItemBotActor = { kind: 'bot', botId: 'agent', chatId: 'chat' }
+const OWNER: BotItemOwnerActor = { kind: 'owner' }
+const HOSTS = 'Use these hostnames?'
+const GO = 'Go ahead without a separate OK?'
+
+const stores: BotItemsStore[] = []
+afterEach(() => stores.splice(0).forEach((store) => store.dispose()))
+
+function item() {
+  const db = new SyncDatabase(':memory:')
+  migrateBotItems(db)
+  ensureKeptWaitingAsks(db)
+  const store = new BotItemsStore(db, false)
+  stores.push(store)
+  const { uid } = store.add(
+    {
+      ownerBotId: AGENT.botId,
+      chatId: AGENT.chatId,
+      source: { kind: 'home', title: null },
+      title: 'Ship it',
+      status: 'working',
+      links: []
+    },
+    AGENT,
+    NOW
+  )
+  const ask = (questions: string[], options = [{ label: 'Yes' }, { label: 'No' }]): number => {
+    const asked = { questions: questions.map((prompt) => ({ prompt, options })) }
+    store.set(uid, { status: 'needs_you', ask: asked }, AGENT, NOW)
+    return store.get(uid)!.questionEvent!
+  }
+  const answerFirstLine = (asked: number) =>
+    store.ownerComment(uid, `${HOSTS} → Yes`, OWNER, [], NOW, undefined, asked)
+  // An item view's read, which keeps the waiting ask it works out.
+  const view = () => store.viewRows([uid], true).waitingAsks[uid] ?? null
+  const kept = () =>
+    db.prepare('SELECT ask FROM item_waiting_asks WHERE item_uid = ?').get(uid)?.ask ?? null
+  const plain = (text: string) => {
+    store.markMailSent(
+      store.owedMail(0).mails.flatMap((mail) => mail.changes.map(({ event }) => event.id))
+    )
+    store.ownerComment(uid, text, OWNER, [], NOW, undefined, undefined, true)
+  }
+  const last = (count: number) => store.events(uid, 0, 200).slice(-count)
+  // What the plain comment's one mail carries: each change's kind and, for a move, where it went.
+  const mailed = () =>
+    store
+      .owedMail(0)
+      .mails.map((mail) =>
+        mail.changes.map(({ event }) => [
+          event.kind,
+          event.data.to ?? null,
+          event.data.cause ?? null
+        ])
+      )
+  return { store, uid, ask, answerFirstLine, view, kept, plain, last, mailed }
+}
+
+it('reports owner comments with their mail event and first later bot comment as the reply', () => {
+  const { store, uid } = item()
+  const commented = store.ownerComment(uid, 'How is it going?', OWNER, [], NOW)
+  const reply = store.comment(uid, 'On it.', AGENT, [], NOW + 1)
+  expect(store.ownerCommentDeliveries(uid)).toEqual([
+    {
+      eventId: commented.eventId!,
+      mailEventId: commented.eventId!,
+      mail: 'owed',
+      repliedBy: reply.eventId
+    }
+  ])
+  store.markMailSent(
+    store.owedMail(0).mails.flatMap((mail) => mail.changes.map(({ event }) => event.id))
+  )
+  expect(store.ownerCommentDeliveries(uid)[0]?.mail).toBe('sent')
+})
+
+it('maps batched owner comments to the first mailed event for their own chat', () => {
+  const { store, uid } = item()
+  const secondChat = store.add(
+    {
+      ownerBotId: AGENT.botId,
+      chatId: 'chat-2',
+      source: { kind: 'home', title: null },
+      title: 'Second chat item',
+      status: 'working',
+      links: []
+    },
+    AGENT,
+    NOW
+  ).uid
+  const sameChat = store.add(
+    {
+      ownerBotId: AGENT.botId,
+      chatId: AGENT.chatId,
+      source: { kind: 'home', title: null },
+      title: 'Same chat item',
+      status: 'working',
+      links: []
+    },
+    AGENT,
+    NOW
+  ).uid
+  const result = store.ownerStatus(
+    { uids: [uid, secondChat, sameChat], to: 'working', comment: 'Progress?' },
+    OWNER,
+    NOW
+  )
+  const [firstEvent, secondEvent, thirdEvent] = result.items.map((entry) => entry.eventId)
+  const sent = store.owedMail(0).mails
+  const firstMail = sent.find((mail) => mail.chatId === AGENT.chatId)!
+  const secondMail = sent.find((mail) => mail.chatId === 'chat-2')!
+  expect(sent).toHaveLength(2)
+  expect(store.ownerCommentDeliveries(uid)[0]?.mailEventId).toBe(firstMail.id)
+  expect(store.ownerCommentDeliveries(uid)[0]?.mailEventId).toBe(firstEvent)
+  expect(store.ownerCommentDeliveries(secondChat)[0]?.mailEventId).toBe(secondMail.id)
+  expect(store.ownerCommentDeliveries(secondChat)[0]?.mailEventId).toBe(secondEvent)
+  expect(store.ownerCommentDeliveries(sameChat)[0]?.mailEventId).toBe(firstMail.id)
+  expect(thirdEvent).not.toBeNull()
+})
+
+it('pairs each bot comment only with the nearest preceding owner comment', () => {
+  const { store, uid } = item()
+  const first = store.ownerComment(uid, 'First?', OWNER, [], NOW)
+  const firstReply = store.comment(uid, 'First answer.', AGENT, [], NOW + 1)
+  const second = store.ownerComment(uid, 'Second?', OWNER, [], NOW + 2)
+  const secondReply = store.comment(uid, 'Second answer.', AGENT, [], NOW + 3)
+  expect(store.ownerCommentDeliveries(uid)).toEqual([
+    expect.objectContaining({ eventId: first.eventId, repliedBy: firstReply.eventId }),
+    expect.objectContaining({ eventId: second.eventId, repliedBy: secondReply.eventId })
+  ])
+
+  const other = item()
+  const first_ = other.store.ownerComment(other.uid, 'One?', OWNER, [], NOW)
+  const second_ = other.store.ownerComment(other.uid, 'Two?', OWNER, [], NOW)
+  const reply = other.store.comment(other.uid, 'Both.', AGENT, [], NOW + 1)
+  expect(other.store.ownerCommentDeliveries(other.uid)).toEqual([
+    expect.objectContaining({ eventId: first_.eventId, repliedBy: null }),
+    expect.objectContaining({ eventId: second_.eventId, repliedBy: reply.eventId })
+  ])
+})
+
+it('tracks only the owner’s own comments, not teammate comments', () => {
+  const { store, uid } = item()
+  const teammate = { kind: 'owner' as const, person: { accountId: 'acct-a', name: 'Alice' } }
+  store.ownerComment(uid, 'Teammate question', teammate, [], NOW)
+  expect(store.ownerCommentDeliveries(uid)).toEqual([])
+  const owner = store.ownerComment(uid, 'Owner question', OWNER, [], NOW)
+  expect(store.ownerCommentDeliveries(uid).map((fact) => fact.eventId)).toEqual([owner.eventId])
+})
+
+it.each([
+  {
+    by: 'agent',
+    toNeedsYou: (store: BotItemsStore, uid: string) =>
+      store.set(uid, { status: 'needs_you' }, AGENT, NOW)
+  },
+  {
+    by: 'owner',
+    toNeedsYou: (store: BotItemsStore, uid: string) =>
+      store.ownerStatus({ uids: [uid], to: 'needs_you' }, OWNER, NOW)
+  }
+])(
+  'keeps an ask still open after a partial answer when the $by moves it to Needs you with no question',
+  ({ toNeedsYou }) => {
+    const { store, uid, ask, answerFirstLine, view, plain, last, mailed } = item()
+    const asked = ask([HOSTS, GO])
+    answerFirstLine(asked)
+    toNeedsYou(store, uid)
+    expect(store.get(uid)).toMatchObject({ status: 'needs_you', questionEvent: null })
+    plain('Which hosts did you mean?')
+    expect(store.get(uid)?.status).toBe('needs_you')
+    expect(last(1)[0]).toMatchObject({
+      kind: 'commented',
+      data: { text: 'Which hosts did you mean?', plain: true }
+    })
+    expect(mailed()).toEqual([[['commented', null, null]]])
+    expect(view()).toBe(botItemEventId(asked))
+  }
+)

@@ -4,6 +4,7 @@ import { setImmediate } from 'node:timers/promises'
 import type { MessageRow } from './db/orchestration-records'
 import type { OrchestrationDb } from './db/orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from './db/messages/mailbox-routing-page'
+import type { MailQueuePosition } from './db/messages/message-priority-order'
 import { getMessagesByIds } from './db/messages/messages-by-id'
 import type { MailOwnershipRow } from './db/messages/undelivered-inbox-query'
 import { selectOrchestrationPointerOwnership } from './mailbox/terminal-pointer/mailbox-pointer-eligibility'
@@ -13,7 +14,7 @@ import type { QueuedMessageOwed } from '../../native-chat/agent-session-journal/
 type Owner = Pick<StructuredMailboxPointerHost, 'narrowBatch' | 'mailHeld'>
 type Selection = Omit<
   Parameters<typeof selectOrchestrationPointerOwnership>[0],
-  'waiters' | 'afterSequence'
+  'waiters' | 'after'
 > & {
   sessionId: string
   offerable: (message: MailOwnershipRow) => boolean
@@ -34,13 +35,13 @@ export async function selectOwnedMail(
   { sessionId, offerable, hydratedOfferable, ...selection }: Selection
 ): Promise<MessageRow[] | null> {
   const { mailboxHandle } = selection
-  let afterSequence: number | undefined
+  let after: MailQueuePosition | undefined
   for (;;) {
     if (deps.host.mailHeld?.(sessionId, mailboxHandle)) {
       return []
     }
     const waiters = deps.getMessageWaiters(mailboxHandle)
-    const page = selectOrchestrationPointerOwnership({ ...selection, waiters, afterSequence })
+    const page = selectOrchestrationPointerOwnership({ ...selection, waiters, after })
     const ownershipSelected = page.filter(offerable)
     const last = page.at(-1)
     if (hydratedOfferable) {
@@ -55,7 +56,7 @@ export async function selectOwnedMail(
       const narrowed = deps.host.narrowBatch?.(sessionId, selected, mailboxHandle)
       const { messages, ended, held } = narrowed ?? { messages: selected, ended: [], held: false }
       if (ended.length) {
-        selection.db.markAsDelivered(ended, mailboxHandle)
+        selection.db.inbox.markAsDelivered(ended, mailboxHandle)
       }
       if (messages.length || held || !last || page.length < ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
         return messages
@@ -68,7 +69,7 @@ export async function selectOwnedMail(
         held: false
       }
       if (ended.length) {
-        selection.db.markAsDelivered(ended, mailboxHandle)
+        selection.db.inbox.markAsDelivered(ended, mailboxHandle)
       }
       if (messages.length || held || !last || page.length < ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
         const offered = getMessagesByIds(
@@ -81,7 +82,7 @@ export async function selectOwnedMail(
     if (!last) {
       return []
     }
-    afterSequence = last.sequence
+    after = last
     await setImmediate()
     if (deps.resolveStructuredTarget(mailboxHandle)?.sessionId !== sessionId) {
       return null
@@ -109,7 +110,7 @@ export function ownerAdjustedOwed(
   if (!narrow || !db) {
     return owed
   }
-  const rows = messageIds.flatMap((messageId) => db.getMessageById(messageId) ?? [])
+  const rows = messageIds.flatMap((messageId) => db.inbox.getMessageById(messageId) ?? [])
   if (!rows.length) {
     return owed
   }

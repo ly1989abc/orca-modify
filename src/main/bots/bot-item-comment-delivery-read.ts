@@ -1,7 +1,7 @@
 // Runs inside the bots DB worker: reads owner comment delivery facts without blocking main.
 import type SyncDatabase from '../sqlite/sync-database'
 import type { BotItemOwnerCommentFact } from './bot-item-comment-delivery'
-import { integer, optionalInteger, text } from './bot-items-rows'
+import { integer, optionalInteger, text } from './items/bot-items-rows'
 
 export function readOwnerCommentDeliveries(
   db: SyncDatabase,

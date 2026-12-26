@@ -1,11 +1,11 @@
 import { afterEach, expect, it } from 'vitest'
-import { makeTestBot } from '../../../bots/bot.test-fixture'
-import { BotItemsStore } from '../../../bots/bot-items-store'
-import type { BotItemBotActor } from '../../../bots/bot-items-input'
-import type { BotItemRecord } from '../../../bots/bot-items-schema'
-import { eventViewOf } from '../../../bots/bot-items-rows'
-import { botItemMailIdForEvent } from '../../../../shared/bots/bot-item-note-runs'
-import { botItemEventId } from '../../../../shared/bots/bot-items'
+import { makeTestBot } from '../../../bots/core/bot.test-fixture'
+import { BotItemsStore } from '../../../bots/items/bot-items-store'
+import type { BotItemBotActor } from '../../../bots/items/bot-items-input'
+import type { BotItemRecord } from '../../../bots/items/bot-items-schema'
+import { eventViewOf } from '../../../bots/items/bot-items-rows'
+import { botItemMailIdForEvent } from '../../../../shared/bots/items/bot-item-note-runs'
+import { botItemEventId } from '../../../../shared/bots/items/bot-items'
 import { OrchestrationDb } from '../../../runtime/orchestration/db/orchestration-db'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 import type { RpcContext } from '../core'
@@ -66,7 +66,7 @@ it('reports each owner comment delivery state from the item events and orchestra
   store.markMailSent(
     store.owedMail(0).mails.flatMap((mail) => mail.changes.map(({ event }) => event.id))
   )
-  db.insertMessage({
+  db.messages.insertMessage({
     id: botItemMailIdForEvent(eventId),
     from: 'orca:items',
     to: 'orca_session_id:chat-1',

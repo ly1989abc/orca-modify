@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../../../shared/bots/core/bot.test-fixture'
 import { partitionPersistedBots, type Bot } from '../../../../shared/bot-types'
 import { BotCreateByTlRequest } from '../../../../shared/rpc-contract/bots-lifecycle-params'
 import {
@@ -11,8 +11,8 @@ import {
   type BotCreateParams
 } from '../../../../shared/rpc-contract/bots-params'
 import { BOT_TOKEN_ENDED } from '../../../bots/access/bot-of-caller'
-import type { BotOrigin } from '../../../bots/bot-controller'
-import { newBotRecord } from '../../../bots/bot-new-record'
+import type { BotOrigin } from '../../../bots/core/bot-controller'
+import { newBotRecord } from '../../../bots/create/bot-new-record'
 import { BotTlCreateLedger, botTlCreateLedger } from '../../../bots/bot-tl-create-ledger'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
@@ -22,7 +22,7 @@ import { BOT_CALLER_MISMATCH, BOT_TOKEN_REQUIRED } from './bots-direct-caller'
 import { BOT_CREATE_METHOD } from './bots-create'
 
 const { sendToChat } = vi.hoisted(() => ({ sendToChat: vi.fn() }))
-vi.mock('../../../bots/bot-chat-session', () => ({
+vi.mock('../../../bots/chats/bot-chat-session', () => ({
   runtimeBotChats: () => ({ sendToChat })
 }))
 

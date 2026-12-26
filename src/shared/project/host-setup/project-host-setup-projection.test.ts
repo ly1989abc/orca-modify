@@ -72,7 +72,7 @@ describe('getProjectProviderIdentity / getProjectIdentityKey', () => {
 
     expect(getProjectIdentityKey(folder)).toBe('github:ly1989abc/orca-modify')
     expect(
-      resolveImportedFolderProjectLink(folder, 'github:ly1989abc/orca-modify', endpoint)
+      resolveImportedFolderProjectLink(folder, 'github:ly1989abc/orca-modify', endpoint, false)
     ).toEqual({ upstream: { owner: 'ly1989abc', repo: 'orca-modify' } })
   })
 
@@ -81,7 +81,7 @@ describe('getProjectProviderIdentity / getProjectIdentityKey', () => {
     const parentProject = { provider: 'github' as const, owner: 'stablyai', repo: 'orca' }
 
     expect(() =>
-      resolveImportedFolderProjectLink(folder, 'github:stablyai/orca', parentProject)
+      resolveImportedFolderProjectLink(folder, 'github:stablyai/orca', parentProject, false)
     ).toThrow(/fork/i)
     expect(() => assertImportedFolderRemoteMatchesProject(folder, parentProject)).toThrow(
       /select the fork's own project/i

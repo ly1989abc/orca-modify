@@ -4,8 +4,8 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
-import { BotChatTreeGroup } from './BotChatTreeGroup'
+import type { BotChatTreeChat } from '../../../../shared/bots/chat-tree/bot-chat-tree'
+import { BotChatTreeGroup } from './chat-tree/BotChatTreeGroup'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
 const BOT = { id: 'bot-1', name: 'Builder' } as unknown as Bot

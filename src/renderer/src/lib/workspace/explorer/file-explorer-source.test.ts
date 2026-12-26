@@ -8,7 +8,7 @@ import {
   makeUnifiedTab
 } from '@/store/slices/tabs/tab-group.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../../../../shared/bots/core/bot.test-fixture'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { Worktree } from '../../../../../shared/worktree/types'

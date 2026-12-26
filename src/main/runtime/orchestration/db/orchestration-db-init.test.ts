@@ -70,7 +70,9 @@ it('opens a preinitialized database without rebuilding persistent schema, keepin
     expect(Number(tempNotices?.n)).toBeGreaterThan(0)
     expect(Number(db.db.pragma('auto_vacuum', { simple: true }))).toBe(2)
     expect(String(db.db.pragma('journal_mode', { simple: true }))).toBe('wal')
-    expect(db.rememberRunCoordinatorHandle('run-preinitialized', 'handle-1')).toBe(true)
+    expect(
+      db.runCoordinatorMail.rememberRunCoordinatorHandle('run-preinitialized', 'handle-1')
+    ).toBe(true)
   } finally {
     db.close()
   }

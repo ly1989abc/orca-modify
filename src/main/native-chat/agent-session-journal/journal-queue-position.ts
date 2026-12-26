@@ -1,5 +1,5 @@
 import type Database from '../../sqlite/sync-database'
-import { optionalInteger, optionalText, text } from '../../bots/bot-items-rows'
+import { optionalInteger, optionalText, text } from '../../bots/items/bot-items-rows'
 
 export type QueueInsertPlan = {
   position: number

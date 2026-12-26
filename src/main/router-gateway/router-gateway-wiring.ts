@@ -8,8 +8,7 @@ import {
   readDirectAnthropicBaseUrl,
   routerBaseUrl,
   effectiveRouterGatewayUrl,
-  type RouterHealthMonitor,
-  type RouterHealthSnapshot
+  type RouterHealthMonitor
 } from './router-health'
 import type { RouterGatewayStatus } from '../../shared/settings/router-gateway-settings'
 
@@ -38,11 +37,6 @@ async function directUpstreamUrl(): Promise<string> {
   const value = await readDirectAnthropicBaseUrl(homedir())
   directUrl = { value, readAt: now }
   return value
-}
-
-/** The latest probe's answer; null before the first probe lands or when unconfigured. */
-export function routerHealthSnapshot(): RouterHealthSnapshot | null {
-  return monitor?.snapshot() ?? null
 }
 
 /** Stops polling (tests, shutdown); the next session-env read starts it again. */

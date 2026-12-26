@@ -6,8 +6,8 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync } from 'node:
 import { basename, dirname, join } from 'node:path'
 import type { PersistedState } from '../../shared/orca-profiles/persisted-state-types'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
-import { botsRootFolder } from './bot-home'
-import type { ProfileStatePaths } from './profile-state-root'
+import { botsRootFolder } from './workspaces/bot-home'
+import type { ProfileStatePaths } from './core/profile-state-root'
 
 const comparable = (path: string) => normalizeRuntimePathForComparison(path).toLowerCase()
 

@@ -1,7 +1,7 @@
 // How far an owner's item comment has travelled: owed mail, the chat's queue, the agent, or a bot reply.
-import { botItemEventId } from '../../shared/bots/bot-items'
+import { botItemEventId } from '../../shared/bots/items/bot-items'
 import type { BotItemCommentDelivery } from '../../shared/bots/bot-item-comment-delivery'
-import { botItemMailIdForEvent } from '../../shared/bots/bot-item-note-runs'
+import { botItemMailIdForEvent } from '../../shared/bots/items/bot-item-note-runs'
 
 export type BotItemOwnerCommentFact = {
   eventId: number
