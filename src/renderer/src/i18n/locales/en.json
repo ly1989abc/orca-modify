@@ -1838,17 +1838,7 @@
       "reasoningEffort": "Reasoning effort",
       "search": {
         "duration": "duration"
-      },
-      "memoryHostLocal": "本机",
-      "memoryHost": "记忆主副本",
-      "memoryHostDetail": "项目共享记忆的主副本保存在哪台电脑；选「本机」表示由这台电脑保管。",
-      "routerGatewayChecking": "正在检查…",
-      "routerGatewayOff": "模型路由台：未启用",
-      "routerGatewayOnline": "模型路由台：运行中",
-      "routerGatewayOffline": "模型路由台：未运行（已暂切直连，上线后自动启用）",
-      "routerGateway": "模型路由台",
-      "routerGatewayUrl": "模型路由地址",
-      "routerGatewayUrlDetail": "新会话经此地址使用模型路由台；留空表示不启用路由。"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "symlink",
@@ -2540,24 +2530,6 @@
       "noDiscordBots": "No bots on Discord yet",
       "noTelegramBots": "No bots on Telegram yet",
       "noLarkBots": "No bots on Feishu / Lark yet",
-
-      "tlCreate": {
-        "maxLivePerTl": "Living bots per TL",
-        "maxLivePerTlDetail": "How many bots one TL may have created directly and still keep; deleting a bot frees its place.",
-        "maxPerTlPerDay": "Creations per TL per 24 hours",
-        "maxPerTlPerDayDetail": "Rolling 24-hour count; deleting a bot does not free a slot, and entries older than 24 hours are cleaned up.",
-        "maxTotalBots": "Total bots on this computer",
-        "maxTotalBotsDetail": "All bots on this computer, including those the owner created.",
-        "invalidLimit": "Enter an integer between 1 and 100000.",
-        "title": "Direct bot creation by TLs",
-        "description": "Allow global TLs (root) and project TLs (lead, for their hosted projects only) to create worker bots directly with orca bot create --direct; when off, they can still propose bots with --offer.",
-        "enabled": "Allow TLs to create bots directly",
-        "enabledDescription": "Lets root and lead bots create bots without a card; each creation records its creator and notifies you.",
-        "allowOverQuota": "Temporarily allow over-quota creation",
-        "allowOverQuotaDescription": "When on, quotas are still recorded but do not block; turn off to restore limits.",
-        "reset": "Reset quotas to default"
-      },
-
       "askAgentSwitch": "Ask before switching a bot’s agent",
       "askAgentSwitchDescription": "Switching agents in Home Chat also changes the bot’s default agent.",
       "queueFollowUps": "Queue follow-ups while a bot works",
@@ -3484,8 +3456,6 @@
         "description": "Download a native runtime for faster startup and lower memory use.",
         "copy": "Download Bun AOT (~88 MB) to start background helpers faster and use less memory. Restart to apply. Turn off to switch back to Electron.",
         "active": "Active in this session.",
-        "unavailable": "Bun AOT runtime is not available for this release. Using the standard runtime.",
-        "fallback": "Using the standard runtime until the Bun AOT runtime is ready.",
         "toggleLabel": "Toggle Bun AOT runtime",
         "restartBanner": "Restart Orca to apply the runtime change.",
         "restarting": "Restarting…",
@@ -3669,12 +3639,12 @@
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
-    "openOrca": "Open Yard",
+    "openOrca": "Open Orca",
     "quit": "Quit",
     "minimizeNotice": {
       "body": "Orca is still running in the system tray"
     },
-    "activityWaiting": "Yard - activity waiting",
+    "activityWaiting": "Orca - activity waiting",
     "activityWaitingSuffix": "activity waiting"
   },
   "worktreeJumpPalette": {
@@ -26525,10 +26495,8 @@
           "inactiveDescription_other": "No activity for {{count}} days.",
           "checking": "Checking which workspaces match…",
           "checkFailed": "Couldn't check which workspaces match.",
-
-          "botWorkspaces": "Delete temporary worktrees created by bots",
-          "botWorkspacesDescription": "Removes only temporary worktrees created by bots, automations, or orchestration tasks — not project main workspaces, manual workspaces, or a bot's default working directory. Removed once the task is done and its work is landed, or after 7 idle days; uncommitted changes keep the worktree, and unmerged branches are kept while the worktree folder is removed.",
-
+          "botWorkspaces": "Delete finished bot workspaces",
+          "botWorkspacesDescription": "Delete after the bot’s work lands or after 7 idle days. Keep workspaces with uncommitted changes and retain unmerged branches.",
           "previewRuleAria": "Preview {{rule}}",
           "workspaceCountWithSize_one": "1 workspace · {{size}}",
           "workspaceCountWithSize_other": "{{count}} workspaces · {{size}}",
@@ -26548,11 +26516,9 @@
         "protection": {
           "title": "Protection",
           "keepIgnoredFiles": "Keep workspaces with ignored files",
-
-          "keepIgnoredFilesDescription": "Doesn't apply to the Delete temporary worktrees created by bots rule. Files like .env and local config can't be recovered. node_modules and build output don't count.",
-
+          "keepIgnoredFilesDescription": "Doesn’t protect finished bot workspaces, node_modules or build output. Deleted .env and local config files can’t be recovered.",
           "alwaysKeptLabel": "Always kept",
-          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (temporary bot worktrees on a named branch keep their branch)."
+          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (bot workspaces on a named branch keep their branch)."
         },
         "activity": {
           "loadFailed": "Couldn't load activity: {{error}}",
@@ -26597,7 +26563,7 @@
           "automationRun": "Automation run",
           "orchestrationWorker": "Orchestration worker",
           "mergedNumber": "{{label}} · #{{number}}",
-          "botWorkspace": "Bot temporary worktree"
+          "botWorkspace": "Bot workspace"
         },
         "keep": {
           "pinned": "Pinned",
@@ -26687,7 +26653,7 @@
           "automationRuns": "Automation workspaces",
           "orchestrationWorkers": "Orchestration workers",
           "off": "Off",
-          "botWorkspaces": "Temporary bot worktrees"
+          "botWorkspaces": "Finished bot workspaces"
         },
         "disableIgnoredFiles": {
           "title": "Turn off ignored-file protection?",
@@ -28425,11 +28391,6 @@
     }
   },
   "fileExplorer": {
-    "source": {
-      "label": "Explorer source",
-      "workspace": "Workspace",
-      "botConfig": "Bot config"
-    },
     "root": {
       "label": "Explorer root",
       "full": "Repository root",
@@ -34522,17 +34483,7 @@
       "sharingOn": "On",
       "project": "Project",
       "standaloneBot": "None (standalone)",
-      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs.",
-      "memoryRoot": "全局主持人（Global host）",
-      "memoryRootDetail": "唯一的全局 TL：维护所有项目的共享记忆索引与自己的 MEMORY.md。打开后其他全局主持人降为项目主持人。",
-      "memoryLead": "项目主持人（Project host）",
-      "memoryLeadDetail": "主持人维护所负责项目的共享记忆索引；在下方勾选负责的项目。全局主持人天然负责所有项目。",
-      "hostProjectToggle": "主持 {{name}}",
-      "noHostProjects": "还没有项目；先在左侧添加一个项目再回来勾选",
-      "workspace": "工作区",
-      "workspaceDetail": "留空跟随绑定项目的主仓库；未绑定项目的 bot 留空时在自己的主目录运行",
-      "workspacePlaceholder": "D:\\Works\\project",
-      "changeWorkspace": "变更工作区"
+      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
     },
     "items": {
       "activity": {
@@ -34826,12 +34777,6 @@
         "label": "Search items",
         "placeholder": "Search items…",
         "noMatches": "No items match “{{query}}”."
-      },
-      "commentDelivery": {
-        "queued": "Queued",
-        "delivered": "Delivered / queued",
-        "processing": "Processing",
-        "replied": "Replied"
       },
       "commentWait": {
         "working": "Working on this…",
@@ -35592,13 +35537,6 @@
       "invalidOwner": "Enter an email or a phone number with + and the country code.",
       "sameOwner": "Use a different address from the accounts on this Mac."
     },
-
-    "createdBy": {
-      "line": "Created by {{name}}",
-      "ownerLine": "Created by owner"
-    },
-    "createdByTlNotice": "{{name}} created a new bot: {{bot}}",
-
     "homeAgentSwitch": {
       "title": "Switch {{name}} to {{agent}}?",
       "titleWithModel": "Switch {{name}} to {{agent}} · {{model}}?",

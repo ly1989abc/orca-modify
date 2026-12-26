@@ -2,6 +2,9 @@ import { getSystemLanguageDetection } from './system-language'
 import type { i18n as I18nInstance } from 'i18next'
 
 import { createOrcaI18n } from '../../shared/i18n/orca-i18n-instance'
+import { applyYardLocaleOverlay } from '../../shared/i18n/yard-locale-overlay'
+import zhYardOverlay from '../../renderer/src/i18n/yard-locales/zh.json'
+import zhHantYardOverlay from '../../renderer/src/i18n/yard-locales/zh-Hant.json'
 import {
   DEFAULT_UI_LOCALE,
   resolveUiLocale,
@@ -10,6 +13,12 @@ import {
 import { UI_LANGUAGE_SYSTEM, type UiLanguage } from '../../shared/i18n/ui-language'
 
 let languageGeneration = 0
+
+// Yard-only keys ride on top of the upstream catalog, keeping locales/ byte-identical to upstream.
+const YARD_LOCALE_OVERLAYS: Partial<Record<string, Record<string, unknown>>> = {
+  zh: zhYardOverlay,
+  'zh-Hant': zhHantYardOverlay
+}
 
 // English uses caller fallbacks; load only the selected non-English catalog after startup.
 const LAZY_LOCALE_LOADERS: Record<
@@ -33,7 +42,12 @@ const LAZY_LOCALE_LOADER_MAP = new Map<string, () => Promise<{ default: Record<s
 
 // Initializes synchronously, so startup dialogs can translate before settings load.
 const orcaI18n = createOrcaI18n({
-  loadCatalog: (language) => LAZY_LOCALE_LOADER_MAP.get(language)?.().then((mod) => mod.default),
+  loadCatalog: (language) => {
+    const overlay = YARD_LOCALE_OVERLAYS[language]
+    return LAZY_LOCALE_LOADER_MAP.get(language)?.().then((mod) =>
+      overlay === undefined ? mod.default : applyYardLocaleOverlay(mod.default, overlay)
+    )
+  },
   englishResources: {}
 })
 

@@ -7,6 +7,7 @@ import {
   collectLocalizationReferences,
   reportRawElementTranslationViolations
 } from './verify-localization-catalog.mjs'
+import { readCatalogWithOverlay } from './catalog-file.mjs'
 import { readLocalizationSurface } from './localization-surfaces.mjs'
 
 // i18next resolves CLDR plural suffixes only from catalog, never defaultValue.
@@ -108,9 +109,11 @@ function reportKeys(label, keys) {
 export async function main(root = process.cwd(), argv = process.argv.slice(2), sharedReferences) {
   const fix = argv.includes('--fix')
   const surface = readLocalizationSurface(argv)
-  const catalogEntries = flattenCatalogEntries(
-    JSON.parse(await fs.readFile(path.join(root, surface.localesDir, 'en.json'), 'utf8'))
-  )
+  const enCatalog = await readCatalogWithOverlay(path.join(root, surface.localesDir, 'en.json'))
+  if (enCatalog === undefined) {
+    return 1
+  }
+  const catalogEntries = flattenCatalogEntries(enCatalog)
   const references =
     sharedReferences ?? (await collectLocalizationReferences(root, surface.sourceRoots))
   if (reportRawElementTranslationViolations(references)) {

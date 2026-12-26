@@ -1,8 +1,8 @@
 // Coverage rules for copy the UI shows by key rather than through t() at the string: catalog data
 // that must be a value of the English catalog, and bots UI errors whose message is shown as it is.
-import fs from 'node:fs/promises'
 import path from 'node:path'
 import ts from 'typescript-api'
+import { readCatalogWithOverlay } from '../catalog-validation/catalog-file.mjs'
 import {
   COPY_PRESERVING_BINARY_OPERATORS,
   expressionNameText,
@@ -77,6 +77,10 @@ export function isErrorMessage(relativePath, node) {
 
 /** The English catalog's values, which catalog data must match. */
 export async function readCatalogEnglish(root) {
+  const catalog = await readCatalogWithOverlay(path.resolve(root, ENGLISH_CATALOG_PATH))
+  if (catalog === undefined) {
+    throw new Error(`Could not read the English catalog: ${ENGLISH_CATALOG_PATH}`)
+  }
   const values = new Set()
   const walk = (node) => {
     if (typeof node === 'string') {
@@ -85,6 +89,6 @@ export async function readCatalogEnglish(root) {
       Object.values(node).forEach(walk)
     }
   }
-  walk(JSON.parse(await fs.readFile(path.resolve(root, ENGLISH_CATALOG_PATH), 'utf8')))
+  walk(catalog)
   return values
 }

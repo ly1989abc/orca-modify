@@ -1,0 +1,90 @@
+{
+  "settings": {
+    "general": {
+      "about": {
+        "title": "Yard 更新"
+      }
+    },
+    "updateDelay": {
+      "description": "新版本发布后，Yard 会等待所选天数再提供更新"
+    },
+    "bots": {
+      "tlCreate": {
+        "title": "TL 直接新建 bot",
+        "description": "允许全局 TL（root）和项目 TL（lead，仅其托管项目）通过 orca bot create --direct 直接创建 worker bot；关闭时仍可用 --offer 提案。",
+        "enabled": "允许 TL 直接新建 bot",
+        "enabledDescription": "root 与 lead 无需 owner 点卡片即可新建 bot；每次创建都会记录创建者并通知你。",
+        "maxLivePerTl": "每个 TL 存活的 bot 上限",
+        "maxLivePerTlDetail": "一个 TL 可直接创建并保留的 bot 数；删除 bot 会释放名额。",
+        "maxPerTlPerDay": "每个 TL 每 24 小时的创建次数",
+        "maxPerTlPerDayDetail": "滚动 24 小时计数；删除 bot 不释放名额，超过 24 小时的记录会被清除。",
+        "maxTotalBots": "本机 bot 总数",
+        "maxTotalBotsDetail": "此电脑上的全部 bot，包括 owner 自己创建的。",
+        "allowOverQuota": "临时允许超配额创建",
+        "allowOverQuotaDescription": "开启时仍记录配额但不阻断创建；关闭后恢复限制。",
+        "reset": "重置配额为默认值",
+        "invalidLimit": "请输入 1 到 100000 之间的整数。"
+      }
+    },
+    "automaticUpdates": {
+      "description": "选择 Yard 是关闭自动更新、在后台检查，还是自动安装符合条件的更新。"
+    },
+    "experimental": {
+      "bunAotRuntime": {
+        "unavailable": "本版本未提供 Bun AOT 运行时，已回退使用标准运行时。",
+        "fallback": "Bun AOT 运行时就绪前，当前使用标准运行时。"
+      }
+    }
+  },
+  "auto": {
+    "components": {
+      "settings": {
+        "RepositoryHooksSection": {
+          "d88b6ff88f": "仅 orca.yaml"
+        },
+        "repository": {
+          "search": {
+            "9cad92fe77": "orca.yaml 挂钩"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "settings": {
+      "workspaceCleanup": {
+        "rules": {
+          "botWorkspaces": "删除 bot 创建的临时 worktree",
+          "botWorkspacesDescription": "仅清理 bot、自动化或编排任务自己创建的临时 worktree，不含项目主工作区、人工工作区或 bot 默认工作目录。当任务完成且工作已落地，或闲置 7 天后移除；有未提交更改时保留工作区，未合并的分支保留但 worktree 目录会被移除。"
+        },
+        "protection": {
+          "keepIgnoredFilesDescription": "不适用于“删除 bot 创建的临时 worktree”规则。.env 和本地配置这类文件无法恢复，node_modules 和构建产物不算在内。",
+          "alwaysKeptList": "已固定的工作区、正在运行的智能体或终端、编辑器中未保存的更改、未提交的更改、未推送的提交（具名分支上的 bot 临时 worktree 保留其分支）"
+        },
+        "reason": {
+          "botWorkspace": "bot 临时 worktree"
+        },
+        "summary": {
+          "botWorkspaces": "bot 临时 worktree"
+        }
+      }
+    }
+  },
+  "fileExplorer": {
+    "source": {
+      "label": "浏览器来源",
+      "workspace": "工作区",
+      "botConfig": "Bot 配置"
+    }
+  },
+  "bots": {
+    "items": {
+      "commentDelivery": {
+        "queued": "排队中",
+        "delivered": "已送达/排队中",
+        "processing": "处理中",
+        "replied": "已回复"
+      }
+    }
+  }
+}

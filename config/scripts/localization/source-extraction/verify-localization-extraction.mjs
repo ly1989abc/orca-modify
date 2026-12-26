@@ -5,6 +5,7 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 
 import { collectSourceFiles } from '../catalog-validation/verify-localization-catalog.mjs'
+import { readCatalogWithOverlay } from '../catalog-validation/catalog-file.mjs'
 import { collectSearchKeywordReferences } from '../catalog-validation/verify-localization-catalog-search-keywords.mjs'
 
 const EN_CATALOG_PATH = path.join('src', 'renderer', 'src', 'i18n', 'locales', 'en.json')
@@ -237,9 +238,12 @@ export async function main(root = process.cwd(), { translationCallsOnly = false 
 
   try {
     const [englishCatalog, keyEvidence] = await Promise.all([
-      fs.readFile(path.join(root, EN_CATALOG_PATH), 'utf8').then(JSON.parse),
+      readCatalogWithOverlay(path.join(root, EN_CATALOG_PATH)),
       collectSourceKeyEvidence(root)
     ])
+    if (englishCatalog === undefined) {
+      return 1
+    }
     const compare = async (files) => {
       const extractedCatalog = await extractToTemporaryCatalog(root, tempDir, files)
       const result = compareExtraction(extractedCatalog, englishCatalog, keyEvidence.searchKeywords)

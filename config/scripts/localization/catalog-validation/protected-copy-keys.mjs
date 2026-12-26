@@ -7,6 +7,7 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 
 import { collectSourceFiles, LOCALIZATION_SOURCE_ROOTS } from './verify-localization-catalog.mjs'
+import { readCatalogWithOverlay } from './catalog-file.mjs'
 import { collectKeyLiterals } from '../source-extraction/verify-localization-extraction.mjs'
 
 export const PROTECTED_COPY_KEYS_PATH = path.join(
@@ -206,7 +207,10 @@ async function readSources(root) {
 }
 
 export async function main(root = process.cwd(), args = process.argv.slice(2)) {
-  const english = JSON.parse(await fs.readFile(path.join(root, EN_CATALOG_PATH), 'utf8'))
+  const english = await readCatalogWithOverlay(path.join(root, EN_CATALOG_PATH))
+  if (english === undefined) {
+    return 1
+  }
   const englishPaths = flattenCatalog(english)
   const sources = await readSources(root)
   const generated = collectProtectedCopyKeys(sources, englishPaths)

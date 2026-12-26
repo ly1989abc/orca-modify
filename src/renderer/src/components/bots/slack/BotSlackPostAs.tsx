@@ -154,8 +154,10 @@ export function BotSlackPostAs({
       <Popover open={open} onOpenChange={setOpen}>
         <Trans
           i18n={i18n}
-          i18nKey="bots.slack.postAs.line"
-          defaults="When you reply to a Slack thread from Orca, it posts as <picker>{{name}}</picker>"
+          defaults={t(
+            'bots.slack.postAs.line',
+            'When you reply to a Slack thread from Orca, it posts as <picker>{{name}}</picker>'
+          )}
           values={{ name: posters[current].name }}
           shouldUnescape
           components={{ picker: <PickerName /> }}

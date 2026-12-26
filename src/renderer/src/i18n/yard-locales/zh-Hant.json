@@ -1,0 +1,10 @@
+{
+  "settings": {
+    "experimental": {
+      "bunAotRuntime": {
+        "unavailable": "本版本未提供 Bun AOT 執行環境，已退回使用標準執行環境。",
+        "fallback": "Bun AOT 執行環境就緒前，目前使用標準執行環境。"
+      }
+    }
+  }
+}

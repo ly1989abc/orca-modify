@@ -9,6 +9,7 @@ import i18next, {
 import { withEnglishPluralDefault } from './i18n-plural-family'
 import { installKoreanParticles } from './korean-particles'
 import { isPseudoLocalizationLocale, pseudoLocalizeString } from './pseudo-localization'
+import { renameOrcaBrand } from './yard-locale-overlay'
 import { DEFAULT_UI_LOCALE } from './ui-locale'
 import type { PluginLanguagePackRegistration } from '../plugins/artifacts/plugin-language-pack-artifact'
 import { replacePluginLanguagePackResources } from '../plugins/plugin-language-pack-i18n-resources'
@@ -73,7 +74,9 @@ export function createOrcaI18n(options: {
   return {
     i18n,
     translate: (key, fallback, translateOptions) => {
-      const value = i18n.t(key, withEnglishPluralDefault(fallback, translateOptions))
+      const value = renameOrcaBrand(
+        i18n.t(key, withEnglishPluralDefault(fallback, translateOptions))
+      )
       return isPseudoLocalizationLocale(i18n.language) ? pseudoLocalizeString(value) : value
     },
     setPluginLanguagePacks: (packs) => {
