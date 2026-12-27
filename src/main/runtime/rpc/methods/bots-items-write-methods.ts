@@ -144,9 +144,9 @@ const SET = defineMethod({
     const outcome = await store.set(item.uid, defined, writer.actor)
     const result = await writeResult(context, outcome, writer)
     if (closing && !outcome.unchanged) {
-      void closeBotItemChatOnItemClosed(context.runtime, item.ownerBotId, item.chatId, {
-        itemUids: [item.uid]
-      }).catch((error: unknown) => console.warn('[bots] could not close finished task chat', error))
+      void closeBotItemChatOnItemClosed(context.runtime, item.ownerBotId, item.chatId).catch(
+        (error: unknown) => console.warn('[bots] could not close finished task chat', error)
+      )
     }
     // A tip back to the bot when its ask may be hard to read; the ask is already posted as written.
     const advice =
@@ -218,9 +218,9 @@ async function closeBotItem(
   )
   const result = await writeResult(context, outcome, writer)
   if (!outcome.unchanged) {
-    void closeBotItemChatOnItemClosed(context.runtime, item.ownerBotId, item.chatId, {
-      itemUids: [item.uid]
-    }).catch((error: unknown) => console.warn('[bots] could not close finished task chat', error))
+    void closeBotItemChatOnItemClosed(context.runtime, item.ownerBotId, item.chatId).catch(
+      (error: unknown) => console.warn('[bots] could not close finished task chat', error)
+    )
   }
   return result
 }

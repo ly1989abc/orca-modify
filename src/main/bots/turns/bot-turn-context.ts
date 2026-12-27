@@ -49,11 +49,13 @@ import { type BotMemoryRecord, createBotMemoryRecord } from '../soul-memory/bot-
 
 export type { BotTurnContext } from './bot-turn-context-types'
 
+const NO_FIRST_RUN: BotFirstRun = { active: () => false, turnReplied: () => null }
+
 export function createBotTurnContext(
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
     Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'makeDirectory' | 'fileMissing'>>,
   /** A new bot's first run in a session: its rules ride each turn there, until the owner's turn ends. */
-  firstRun: BotFirstRun = { active: () => false, turnReplied: () => null },
+  firstRun: BotFirstRun = NO_FIRST_RUN,
   /** Any conversation's rows, so a turn end hears of outside turns still running beside it. */
   chats = NO_BOT_CHAT_JOURNAL,
   /** Which worker a turn's conversation handed its code work to. */

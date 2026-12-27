@@ -38,7 +38,9 @@
         "liveWorkDescription": "Stop injecting the “your live work now” summary. Idle-item and Needs you notices stay.",
         "soulUpdate": "Trim SOUL.md update note",
         "soulUpdateDescription": "Stop re-injecting SOUL.md when it changes mid-chat. Memory updates stay."
-      }
+      },
+      "itemChatAutoClose": "Close a finished side chat when its item closes",
+      "itemChatAutoCloseDescription": "When an item is done or canceled, close its chat once it is idle and owes nothing. Pinned chats and chats with live work stay open."
     },
     "experimental": {
       "bunAotRuntime": {

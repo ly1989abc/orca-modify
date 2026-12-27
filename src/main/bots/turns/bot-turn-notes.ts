@@ -104,7 +104,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         activeWorkSlot(botId, audience, { agent, cliCommand: botSessionCliCommand(sessionId) })
       ])
       return {
-        chats: trimmed.otherChats ? undefined : chats,
+        chats,
         work: trimmed.liveWork ? undefined : work?.key === NOTHING_LIVE_KEY ? null : work,
         scope: botItemPeopleOfAudience(audience)?.toSorted()
       }

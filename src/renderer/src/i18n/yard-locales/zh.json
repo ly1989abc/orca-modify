@@ -34,7 +34,9 @@
         "liveWorkDescription": "不再注入「your live work now」摘要；闲置条目与 Needs you 提示保留。",
         "soulUpdate": "裁剪「SOUL.md 已更新」提示",
         "soulUpdateDescription": "对话中途 SOUL.md 变更时不再重新注入；记忆更新提示保留。"
-      }
+      },
+      "itemChatAutoClose": "条目关闭后自动关闭已完成的侧边 chat",
+      "itemChatAutoCloseDescription": "条目完成或取消后，在其空闲且没有任何待办时关闭对应 chat；已置顶或仍有进行中工作的 chat 保持打开。"
     },
     "automaticUpdates": {
       "description": "选择 Yard 是关闭自动更新、在后台检查，还是自动安装符合条件的更新。"

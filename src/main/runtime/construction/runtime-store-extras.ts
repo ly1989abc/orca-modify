@@ -24,6 +24,8 @@ export type StoreExtrasSettings = {
   botInjectionTrimOtherChats?: GlobalSettings['botInjectionTrimOtherChats']
   botInjectionTrimLiveWork?: GlobalSettings['botInjectionTrimLiveWork']
   botInjectionTrimSoulUpdate?: GlobalSettings['botInjectionTrimSoulUpdate']
+  // Read by item-chat auto close: whether closing an item closes its finished side chat.
+  botItemChatAutoClose?: GlobalSettings['botItemChatAutoClose']
   wslDriveLegacyGitRepoIds?: GlobalSettings['wslDriveLegacyGitRepoIds']
   managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']
 }

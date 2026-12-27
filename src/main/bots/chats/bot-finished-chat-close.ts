@@ -34,6 +34,7 @@ import {
   hasQueuedRecoverableSubmission,
   isProtectedBackgroundRun
 } from './bot-finished-chat-eligibility'
+import { closedItemsHaveLiveWork } from './bot-closed-item-work'
 import { sideChatOwesNoRunsOrAutomations } from '../runs/bot-side-chat-handover'
 
 export type FinishedBotChatCloseReason = 'task' | 'quiet'
@@ -222,12 +223,16 @@ export async function closeIdleFinishedChat(
       return false
     }
     try {
-      const { withOpenItems, lastClosedAt } = await itemsStore.chatsHoldingItems(bot.id, chatIds)
+      const { withOpenItems, lastClosedAt, closedItemUids } = await itemsStore.chatsHoldingItems(
+        bot.id,
+        chatIds
+      )
       taskClosedAt = newestItemCloseAt(chatIds, lastClosedAt)
       if (
         withOpenItems.length > 0 ||
         taskClosedAt === null ||
-        (await taskChatInUse(host, store, sessionId, taskClosedAt))
+        (await taskChatInUse(host, store, sessionId, taskClosedAt)) ||
+        (await closedItemsHaveLiveWork(runtime, itemsStore, closedItemUids))
       ) {
         return false
       }
@@ -238,8 +243,14 @@ export async function closeIdleFinishedChat(
     try {
       const itemsStore = await runtime.botItems.existingStore()
       if (itemsStore) {
-        const open = await itemsStore.openInChats(bot.id, chatIds, 1)
-        if (open.total !== 0) {
+        const { withOpenItems, closedItemUids } = await itemsStore.chatsHoldingItems(
+          bot.id,
+          chatIds
+        )
+        if (
+          withOpenItems.length > 0 ||
+          (await closedItemsHaveLiveWork(runtime, itemsStore, closedItemUids))
+        ) {
           return false
         }
       }

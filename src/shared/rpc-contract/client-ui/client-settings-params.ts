@@ -195,7 +195,9 @@ export const SettingsUpdate = lazyZodSchema(() =>
       /** Owner switches trimming optional notes injected into bot turns; off keeps today's behavior. */
       botInjectionTrimOtherChats: z.boolean().optional(),
       botInjectionTrimLiveWork: z.boolean().optional(),
-      botInjectionTrimSoulUpdate: z.boolean().optional()
+      botInjectionTrimSoulUpdate: z.boolean().optional(),
+      /** Close a finished side chat when its item closes; on by default. */
+      botItemChatAutoClose: z.boolean().optional()
     })
     .strict()
     .default({})

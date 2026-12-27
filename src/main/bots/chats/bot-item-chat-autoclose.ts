@@ -6,8 +6,8 @@ import {
   type OrcaSessionId
 } from '../../../shared/agent-session/identity/orca-session-address'
 import { botHomeOfSession } from '../../../shared/bots/chats/bot-home-of'
-import { botItemOpenWork } from '../../../shared/bots/items/bot-item-open-work'
 import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
+import { resolveBotItemChatAutoClose } from '../../../shared/settings/bot-item-chat-autoclose-settings'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
@@ -22,7 +22,7 @@ import {
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { resolveStructuredWorkerIdentityForSession } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
-import type { BotItemLinkRecord } from '../items/bot-items-schema'
+import { closedItemsHaveLiveWork } from './bot-closed-item-work'
 import {
   isThreadLinkedChat,
   newestItemCloseAt,
@@ -30,11 +30,6 @@ import {
   taskChatInUse
 } from './bot-finished-chat-close'
 import { hasQueuedRecoverableSubmission } from './bot-finished-chat-eligibility'
-
-export type BotItemChatCloseOptions = {
-  /** The closed items whose links are checked for live workers or waits. */
-  itemUids?: readonly string[]
-}
 
 type PinnedChatRuntime = Partial<
   Pick<OrcaRuntimeService, 'savedTabsForWorktree' | 'mobileSessionTabsByWorktree'>
@@ -63,49 +58,23 @@ export function isPinnedBotChatTab(
   )
 }
 
-async function linkedItemWorkStillLive(
-  runtime: OrcaRuntimeService,
-  itemUids: readonly string[] | undefined
-): Promise<boolean> {
-  if (!itemUids || itemUids.length === 0) {
-    return false
-  }
-  // Fail closed: if linked work cannot be checked, keep the chat open.
-  try {
-    const store = await runtime.botItems.existingStore?.()
-    if (!store) {
-      return false
-    }
-    const links: BotItemLinkRecord[] = []
-    for (const uid of new Set(itemUids)) {
-      links.push(...(await store.links(uid)))
-    }
-    const workLinks = links.filter((link) => link.kind === 'dispatch' || link.kind === 'automation')
-    if (workLinks.length === 0) {
-      return false
-    }
-    const views = await runtime.botItems.join.readCloseGuardLinkViews(workLinks, {
-      pullRequests: false,
-      openPrOnly: false
-    })
-    const openWork = botItemOpenWork(views)
-    return openWork.workers.length > 0 || openWork.automations.length > 0
-  } catch {
-    return true
-  }
-}
-
 /** Closes the side chat `chatId` after one of its items closed, when it is unpinned, idle and owes nothing. */
 export async function closeBotItemChatOnItemClosed(
   runtime: OrcaRuntimeService,
   botId: string,
-  chatId: string,
-  options: BotItemChatCloseOptions = {}
+  chatId: string
 ): Promise<boolean> {
   const host = getStructuredAgentSessionHost()
-  if (!host || host.deps.store.readOnly || !isOrcaSessionId(chatId)) {
+  if (
+    !host ||
+    host.deps.store.readOnly ||
+    !isOrcaSessionId(chatId) ||
+    !resolveBotItemChatAutoClose(runtime.requireStore?.()?.getSettings())
+  ) {
     return false
   }
+  // Taken before any async item read: a write during the reads below refuses the close.
+  const itemsRev = runtime.botItems?.itemWrites?.value
   const bot = runtime.bots.list().find((entry) => entry.id === botId)
   if (!bot) {
     return false
@@ -140,25 +109,26 @@ export async function closeBotItemChatOnItemClosed(
   ) {
     return false
   }
-  if (await linkedItemWorkStillLive(runtime, options.itemUids)) {
-    return false
-  }
   const items = await runtime.botItems?.existingStore?.().catch(() => null)
   if (!items) {
     return false
   }
-  const { withOpenItems, lastClosedAt } = await items.chatsHoldingItems(bot.id, chatIds)
+  const held = await items.chatsHoldingItems(bot.id, chatIds).catch(() => null)
+  if (!held) {
+    return false
+  }
+  const { withOpenItems, lastClosedAt, closedItemUids } = held
   const closedAt = newestItemCloseAt(chatIds, lastClosedAt)
   if (
     withOpenItems.length > 0 ||
     closedAt === null ||
+    (await closedItemsHaveLiveWork(runtime, items, closedItemUids)) ||
     (await taskChatInUse(host, store, sessionId, closedAt)) ||
     (await hasQueuedRecoverableSubmission(host, sessionId)) ||
     !sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)
   ) {
     return false
   }
-  const itemsRev = runtime.botItems?.itemWrites?.value
   const recheck = (): boolean => {
     const live = resolveLineageRunningSession(store, sessionId)
     return (

@@ -32,6 +32,10 @@ import {
   type HostChatNamingSettings,
   type HostChatNamingUpdate
 } from '../../../../shared/settings/host-chat-naming-settings'
+import {
+  projectRuntimeClientBotForkSettings,
+  type RuntimeClientBotForkSettings
+} from './runtime-client-bot-fork-settings-projection'
 
 /** Which Orca cloud services this host registered; hosts that predate them register none. */
 export type RuntimeSharingServicePresence = {
@@ -107,7 +111,8 @@ export type RuntimeClientSettings = Pick<
   /** Where a phone's Linear account setup goes (the "New projects open on" host); the phone reads it once
    *  when setup starts so a later change cannot move the key. Absent on older hosts. */
   trackerAccountHost: ExecutionHostId
-} & ReportedHostOwnedSettings
+} & ReportedHostOwnedSettings &
+  RuntimeClientBotForkSettings
 
 export function projectRuntimeClientSettingsDefaults(
   settings: Parameters<typeof hostNativeChatDefaults>[0] &
@@ -116,19 +121,22 @@ export function projectRuntimeClientSettingsDefaults(
         GlobalSettings,
         'localWindowsRuntimeDefault' | 'botsEnabled' | 'sourceControlAi' | 'commitMessageAi'
       >
-    >,
+    > &
+    Partial<RuntimeClientBotForkSettings>,
   isHeadless: boolean
 ): Pick<
   RuntimeClientSettings,
   'nativeChatDefaults' | 'localWindowsRuntimeDefault' | 'botsEnabled' | 'chatNaming'
-> {
+> &
+  RuntimeClientBotForkSettings {
   return {
     botsEnabled: isBotsEnabled(settings),
     nativeChatDefaults: hostNativeChatDefaults(settings, isHeadless),
     localWindowsRuntimeDefault: normalizeGlobalWindowsRuntimeDefault(
       settings.localWindowsRuntimeDefault
     ),
-    chatNaming: projectHostChatNamingSettings(settings)
+    chatNaming: projectHostChatNamingSettings(settings),
+    ...projectRuntimeClientBotForkSettings(settings)
   }
 }
 
@@ -253,7 +261,8 @@ export type RuntimeClientSettingsUpdate = Pick<
   workspaceCleanupPolicy?: WorkspaceCleanupRulesInput
   hostNotifications?: Partial<HostNotificationSettings>
   chatNaming?: HostChatNamingUpdate
-} & Partial<HostOwnedSettings>
+} & Partial<HostOwnedSettings> &
+  Partial<RuntimeClientBotForkSettings>
 
 export function projectHostNotificationSettings(
   settings: NotificationSettings = getDefaultNotificationSettings()

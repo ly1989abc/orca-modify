@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { Tab } from '../../../shared/workspace-layout/tab-groups/tab-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -20,8 +20,36 @@ import { BotItemLinkJoin } from '../items/bot-items-link-join'
 import type { BotItemsRemote } from '../items/bot-items-ops'
 import { BotItemWriteRevisions } from '../items/bot-item-write-revisions'
 import { BotItemsStore } from '../items/bot-items-store'
+import type * as WriteSupport from '../../runtime/rpc/methods/bots-items-write-support'
+import type * as CloseActsFor from '../../runtime/rpc/methods/bots-items-close-acts-for'
+import { BOT_ITEMS_WRITE_METHODS } from '../../runtime/rpc/methods/bots-items-write-methods'
+import { BOT_ITEMS_OWNER_METHODS } from '../../runtime/rpc/methods/bots-items-owner-methods'
 import { showBotSessionTab } from './bot-session-tab-show'
 import { closeBotItemChatOnItemClosed, isPinnedBotChatTab } from './bot-item-chat-autoclose'
+
+vi.mock('../../runtime/rpc/methods/bots-items-write-support', async (actual) => ({
+  ...(await actual<typeof WriteSupport>()),
+  writerOf: () => ({
+    bot: { id: 'bot-2100' },
+    actor: {
+      kind: 'bot',
+      botId: 'bot-2100',
+      chatId: '9a1c4c55-1f7e-4c55-9d43-1b1a8c3c2101'
+    },
+    sessionId: '9a1c4c55-1f7e-4c55-9d43-1b1a8c3c2101',
+    source: { kind: 'home', title: 'Home Chat' },
+    actsForAccounts: null
+  }),
+  writeResult: async (_ctx: unknown, outcome: { eventId: number | null }) => ({
+    item: { uid: 'item', number: 1 },
+    eventId: outcome.eventId === null ? null : 'e1'
+  })
+}))
+
+vi.mock('../../runtime/rpc/methods/bots-items-close-acts-for', async (actual) => ({
+  ...(await actual<typeof CloseActsFor>()),
+  closingChatActsFor: async () => [{ kind: 'owner' }]
+}))
 import {
   addOpenItem,
   asRuntime,
@@ -32,6 +60,7 @@ import {
   botLoc,
   HOME,
   HOME_FOLDER_ID,
+  makeAuto,
   makeBot,
   TASK_CHAT
 } from './bot-finished-chat-close.test-fixture'
@@ -47,13 +76,15 @@ describe('closeBotItemChatOnItemClosed', () => {
     await rig?.dispose()
     db?.close()
     items?.dispose()
-    void (dir && rmSync(dir, { recursive: true, force: true }))
+    if (dir) {
+      rmSync(dir, { recursive: true, force: true })
+    }
     rig = db = items = dir = undefined
   })
 
   async function setup() {
     dir = mkdtempSync(join(tmpdir(), 'orca-item-chat-autoclose-'))
-    const orchestration = (db = new OrchestrationDb(join(dir, 'orchestration.db')))
+    const orchestration = (db = new OrchestrationDb(':memory:'))
     const store = (items = BotItemsStore.open(join(dir, 'bot-items.sqlite')))
     const r = (rig = await createQueuedMessageTestRig({
       sessionId: TASK_CHAT,
@@ -72,9 +103,28 @@ describe('closeBotItemChatOnItemClosed', () => {
     const itemWrites = new BotItemWriteRevisions()
     let pinnedTabs: Tab[] = []
     const tabPeople = new Map<string, string[]>()
+    let onItemsRead: (() => void) | undefined
+    let failItemsRead = false
+    let settings: Record<string, unknown> = {}
     const remote = {
       ...asyncItemsRemote(store),
-      links: async (uid: string) => store.links(uid)
+      chatsHoldingItems: async (botId: string, chatIds: readonly string[]) => {
+        if (failItemsRead) {
+          throw new Error('items read failed')
+        }
+        const result = store.chatsHoldingItems(botId, chatIds)
+        onItemsRead?.()
+        return result
+      },
+      links: async (uid: string) => store.links(uid),
+      byNumber: async (number: number) => store.byNumber(number),
+      get: async (uid: string) => store.get(uid),
+      close: async (...args: Parameters<BotItemsStore['close']>) => store.close(...args),
+      set: async (...args: Parameters<BotItemsStore['set']>) => store.set(...args),
+      ownerStatusTargets: async (refs: readonly string[], includeWorkLinks?: boolean) =>
+        store.ownerStatusTargets(refs, includeWorkLinks),
+      ownerStatus: async (...args: Parameters<BotItemsStore['ownerStatus']>) =>
+        store.ownerStatus(...args)
     }
     const linkJoin = new BotItemLinkJoin(
       asStub<ConstructorParameters<typeof BotItemLinkJoin>[0]>({
@@ -90,7 +140,8 @@ describe('closeBotItemChatOnItemClosed', () => {
       requireStore: () => ({
         getFolderWorkspaces: () => [{ id: HOME_FOLDER_ID, folderPath: '/tmp/bots/finish-bot' }],
         getBots: () => [bot],
-        getBotsIncludingPending: () => [bot]
+        getBotsIncludingPending: () => [bot],
+        getSettings: () => settings
       }),
       chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
       chatTabPersonOf: () => 'owner' as const,
@@ -115,14 +166,17 @@ describe('closeBotItemChatOnItemClosed', () => {
       botItems: {
         itemWrites,
         join: linkJoin,
-        existingStore: async () => asStub<BotItemsRemote>(remote)
+        existingStore: async () => asStub<BotItemsRemote>(remote),
+        store: () => asStub<BotItemsRemote>(remote),
+        changed: () => {},
+        sendOwedMail: async () => {}
       }
     })
     const reader = () => readAgentSessionRecordStore()!
     const place = () => sessionTabPlaceCheck(reader())(TASK_CHAT)
     const addItem = (
       status: 'open' | 'done' | 'canceled',
-      options: { chatId?: string; links?: { kind: 'dispatch'; ref: string }[] } = {}
+      options: { chatId?: string; links?: { kind: 'dispatch' | 'automation'; ref: string }[] } = {}
     ) => {
       const actor = { ...BOT_ACTOR, chatId: options.chatId ?? TASK_CHAT }
       const added = store.add(
@@ -152,6 +206,15 @@ describe('closeBotItemChatOnItemClosed', () => {
       reader,
       place,
       addItem,
+      setOnItemsRead: (fn: (() => void) | undefined) => {
+        onItemsRead = fn
+      },
+      setFailItemsRead: (value: boolean) => {
+        failItemsRead = value
+      },
+      setSettings: (next: Record<string, unknown>) => {
+        settings = next
+      },
       setPinned: (value: boolean) => {
         pinnedTabs = value
           ? [
@@ -184,9 +247,7 @@ describe('closeBotItemChatOnItemClosed', () => {
       const uid = addItem(status)
       expect(place()).toBe('tab')
 
-      expect(
-        await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT, { itemUids: [uid] })
-      ).toBe(true)
+      expect(await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT)).toBe(true)
       expect(place()).toBe('closed')
       // The chat record and its conversation still exist after close.
       const record = readAgentSessionRecordStore()!.getRecord(TASK_CHAT)
@@ -207,11 +268,9 @@ describe('closeBotItemChatOnItemClosed', () => {
 
   it('keeps a pinned side chat open', async () => {
     const { bot, runtime, place, addItem, setPinned } = await setup()
-    const uid = addItem('done')
+    addItem('done')
     setPinned(true)
-    expect(
-      await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT, { itemUids: [uid] })
-    ).toBe(false)
+    expect(await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT)).toBe(false)
     expect(place()).toBe('tab')
   })
 
@@ -239,11 +298,9 @@ describe('closeBotItemChatOnItemClosed', () => {
 
   it('keeps the chat open while another item in it is open', async () => {
     const { bot, runtime, place, addItem } = await setup()
-    const uid = addItem('done')
+    addItem('done')
     addOpenItem(items!, bot.id, TASK_CHAT)
-    expect(
-      await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT, { itemUids: [uid] })
-    ).toBe(false)
+    expect(await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT)).toBe(false)
     expect(place()).toBe('tab')
   })
 
@@ -257,10 +314,8 @@ describe('closeBotItemChatOnItemClosed', () => {
       taskId: task.id,
       startOptions: { agent: 'codex' }
     })
-    const workerItem = addItem('done', { links: [{ kind: 'dispatch', ref: dispatch.id }] })
-    expect(
-      await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT, { itemUids: [workerItem] })
-    ).toBe(false)
+    addItem('done', { links: [{ kind: 'dispatch', ref: dispatch.id }] })
+    expect(await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT)).toBe(false)
     expect(place()).toBe('tab')
 
     // The worker finishes; an active Run bound to the chat still keeps it open.
@@ -278,28 +333,166 @@ describe('closeBotItemChatOnItemClosed', () => {
       creator: { kind: 'system' },
       maxDepth: 5
     })
-    const item = addItem('done')
-    expect(
-      await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT, { itemUids: [item] })
-    ).toBe(false)
+    addItem('done')
+    expect(await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT)).toBe(false)
     expect(place()).toBe('tab')
 
     // Once the Run's worker settles, the chat closes.
     db.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE run_id = ?").run(run.id)
     db.db.prepare("UPDATE tasks SET status = 'completed' WHERE run_id = ?").run(run.id)
-    expect(
-      await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT, { itemUids: [item] })
-    ).toBe(true)
+    expect(await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT)).toBe(true)
     expect(place()).toBe('closed')
   })
 
-  it('keeps the chat open while its turn is busy', async () => {
+  it("keeps the chat open when a linked worker is live on a closed item the close wasn't told about", async () => {
+    const { db, bot, runtime, place, addItem } = await setup()
+    const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Work on it' })
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 10,
+      taskId: task.id,
+      startOptions: { agent: 'codex' }
+    })
+    addItem('done', { links: [{ kind: 'dispatch', ref: dispatch.id }] })
+
+    // Same call the turn-end fallback makes: no item uid is passed.
+    expect(await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT)).toBe(false)
+    expect(place()).toBe('tab')
+
+    db.dispatchCompletion.completeDispatch(dispatch.id)
+    expect(await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT)).toBe(true)
+    expect(place()).toBe('closed')
+  })
+
+  it('keeps the chat open while any closed item in it links live work', async () => {
+    const { db, bot, runtime, place, addItem } = await setup()
+    const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Work on it' })
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 10,
+      taskId: task.id,
+      startOptions: { agent: 'codex' }
+    })
+    addItem('done', { links: [{ kind: 'dispatch', ref: dispatch.id }] })
+    addItem('done')
+
+    expect(await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT)).toBe(false)
+    expect(place()).toBe('tab')
+
+    db.dispatchCompletion.completeDispatch(dispatch.id)
+    expect(await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT)).toBe(true)
+    expect(place()).toBe('closed')
+  })
+
+  it('keeps the chat open while a closed item links an active automation wait', async () => {
+    const { bot, runtime, place, addItem, automations } = await setup()
+    automations.push(makeAuto('auto_1', bot.id, TASK_CHAT, true))
+    addItem('done', { links: [{ kind: 'automation', ref: 'auto_1' }] })
+
+    expect(await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT)).toBe(false)
+    expect(place()).toBe('tab')
+
+    automations[0] = makeAuto('auto_1', bot.id, TASK_CHAT, false)
+    expect(await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT)).toBe(true)
+    expect(place()).toBe('closed')
+  })
+
+  it('keeps the chat open when reading its closed item links fails', async () => {
+    const { bot, runtime, place, addItem, setFailItemsRead } = await setup()
+    addItem('done')
+    setFailItemsRead(true)
+
+    expect(await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT)).toBe(false)
+    expect(place()).toBe('tab')
+  })
+
+  it('refuses the close when an item write lands during its async reads', async () => {
+    const { rig: r, bot, runtime, place, addItem, itemWrites, setOnItemsRead } = await setup()
+    const sent = await r.workingSend()
+    await r.settleAccepted(sent, 'Worked on it')
+    addItem('done')
+    setOnItemsRead(() => itemWrites.bump())
+
+    expect(await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT)).toBe(false)
+    expect(place()).toBe('tab')
+
+    setOnItemsRead(undefined)
+    expect(await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT)).toBe(true)
+    expect(place()).toBe('closed')
+  })
+
+  it('keeps the chat open when item chat auto-close is turned off', async () => {
+    const { bot, runtime, place, addItem, setSettings } = await setup()
+    addItem('done')
+    setSettings({ botItemChatAutoClose: false })
+
+    expect(await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT)).toBe(false)
+    expect(place()).toBe('tab')
+
+    setSettings({})
+    expect(await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT)).toBe(true)
+    expect(place()).toBe('closed')
+  })
+
+  const doneMethod = BOT_ITEMS_WRITE_METHODS.find((entry) => entry.name === 'bots.items.done')!
+  const cancelMethod = BOT_ITEMS_WRITE_METHODS.find((entry) => entry.name === 'bots.items.cancel')!
+  const setMethod = BOT_ITEMS_WRITE_METHODS.find((entry) => entry.name === 'bots.items.set')!
+  const ownerStatusMethod = BOT_ITEMS_OWNER_METHODS.find(
+    (entry) => entry.name === 'bots.items.owner.status'
+  )!
+  const methodContext = (runtime: ReturnType<typeof asRuntime>) =>
+    asStub<Parameters<typeof doneMethod.handler>[1]>({ runtime })
+  const useHostClock = () => {
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(HOST_TEST_NOW)
+    onTestFinished(() => spy.mockRestore())
+  }
+
+  it('closes the chat from the bots.items.done write', async () => {
+    const { runtime, place, addItem, store } = await setup()
+    useHostClock()
+    const uid = addItem('open')
+    await doneMethod.handler({ item: String(store.get(uid)!.number) }, methodContext(runtime))
+    await eventually(() => expect(place()).toBe('closed'))
+  })
+
+  it('closes the chat from the bots.items.cancel write', async () => {
+    const { runtime, place, addItem, store } = await setup()
+    useHostClock()
+    const uid = addItem('open')
+    await cancelMethod.handler(
+      { item: String(store.get(uid)!.number), reason: 'Dropped' },
+      methodContext(runtime)
+    )
+    await eventually(() => expect(place()).toBe('closed'))
+  })
+
+  it('closes the chat from the bots.items.set status write', async () => {
+    const { runtime, place, addItem, store } = await setup()
+    useHostClock()
+    const uid = addItem('open')
+    await setMethod.handler(
+      { item: String(store.get(uid)!.number), status: 'done' },
+      methodContext(runtime)
+    )
+    await eventually(() => expect(place()).toBe('closed'))
+  })
+
+  it('closes the chat from the owner status write', async () => {
+    const { runtime, place, addItem, store } = await setup()
+    useHostClock()
+    const uid = addItem('open')
+    await ownerStatusMethod.handler(
+      { items: [String(store.get(uid)!.number)], status: 'done' },
+      asStub<Parameters<typeof ownerStatusMethod.handler>[1]>({ runtime })
+    )
+    await eventually(() => expect(place()).toBe('closed'))
+  })
+
+  it('keeps the chat open when its turn is busy', async () => {
     const { rig: r, bot, runtime, place, addItem } = await setup()
-    const uid = addItem('done')
+    addItem('done')
     await r.workingSend()
-    expect(
-      await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT, { itemUids: [uid] })
-    ).toBe(false)
+    expect(await closeBotItemChatOnItemClosed(runtime, bot.id, TASK_CHAT)).toBe(false)
     expect(place()).toBe('tab')
   })
 })

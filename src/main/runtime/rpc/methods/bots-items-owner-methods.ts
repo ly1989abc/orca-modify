@@ -141,22 +141,18 @@ const STATUS = defineMethod({
     botItems.changed(items)
     await botItems.sendOwedMail()
     if (params.status === 'done' || params.status === 'canceled') {
-      const targets = new Map<string, { botId: string; chatId: string; itemUids: string[] }>()
+      const targets = new Map<string, { botId: string; chatId: string }>()
       items.forEach((item, index) => {
         if (result.items[index]?.eventId !== null) {
-          const key = `${item.ownerBotId}:${item.chatId}`
-          const target = targets.get(key) ?? {
+          targets.set(`${item.ownerBotId}:${item.chatId}`, {
             botId: item.ownerBotId,
-            chatId: item.chatId,
-            itemUids: []
-          }
-          target.itemUids.push(item.uid)
-          targets.set(key, target)
+            chatId: item.chatId
+          })
         }
       })
-      for (const { botId, chatId, itemUids } of targets.values()) {
-        void closeBotItemChatOnItemClosed(context.runtime, botId, chatId, { itemUids }).catch(
-          (error: unknown) => console.warn('[bots] could not close finished task chat', error)
+      for (const { botId, chatId } of targets.values()) {
+        void closeBotItemChatOnItemClosed(context.runtime, botId, chatId).catch((error: unknown) =>
+          console.warn('[bots] could not close finished task chat', error)
         )
       }
     }
