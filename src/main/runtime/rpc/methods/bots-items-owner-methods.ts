@@ -17,7 +17,7 @@ import {
 import { botItemCommentMail } from '../../../bots/items/bot-item-comment-mail'
 import { BotItemError } from '../../../bots/items/bot-item-error'
 import { readOwnerStatusCloseInputs } from '../../../bots/items/bot-item-passive-wake'
-import { closeFinishedBotChat } from '../../../bots/chats/bot-finished-chat-close'
+import { closeBotItemChatOnItemClosed } from '../../../bots/chats/bot-item-chat-autoclose'
 import {
   BOT_ITEM_ACTIVITY_MARKS_PER_BOT,
   mergeBotItemActivityMarks
@@ -141,18 +141,22 @@ const STATUS = defineMethod({
     botItems.changed(items)
     await botItems.sendOwedMail()
     if (params.status === 'done' || params.status === 'canceled') {
-      const targets = new Map<string, { botId: string; chatId: string }>()
+      const targets = new Map<string, { botId: string; chatId: string; itemUids: string[] }>()
       items.forEach((item, index) => {
         if (result.items[index]?.eventId !== null) {
-          targets.set(`${item.ownerBotId}:${item.chatId}`, {
+          const key = `${item.ownerBotId}:${item.chatId}`
+          const target = targets.get(key) ?? {
             botId: item.ownerBotId,
-            chatId: item.chatId
-          })
+            chatId: item.chatId,
+            itemUids: []
+          }
+          target.itemUids.push(item.uid)
+          targets.set(key, target)
         }
       })
-      for (const { botId, chatId } of targets.values()) {
-        void closeFinishedBotChat(context.runtime, botId, chatId, 'task').catch((error: unknown) =>
-          console.warn('[bots] could not close finished task chat', error)
+      for (const { botId, chatId, itemUids } of targets.values()) {
+        void closeBotItemChatOnItemClosed(context.runtime, botId, chatId, { itemUids }).catch(
+          (error: unknown) => console.warn('[bots] could not close finished task chat', error)
         )
       }
     }

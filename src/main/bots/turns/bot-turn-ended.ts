@@ -11,13 +11,14 @@ import { createBotTurnAudience } from './bot-turn-audience'
 import { type BotTurnNotes, createBotTurnNotes } from './bot-turn-notes'
 import type { Bot } from '../../../shared/bot-types'
 import { createBotLookupIndex } from '../../../shared/bots/core/bot-lookup-index'
+import { resolveBotInjectionTrimSettings } from '../../../shared/settings/bot-injection-trim-settings'
 import type { BotChatRow } from '../../../shared/bots/chats/bot-chat-row'
 import type { BotItemMail } from '../items/bot-items-schema'
 import type { TurnEndedVerdict } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { StructuredAgentSessionRequestFailure } from '../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { closeFinishedBotChat } from '../chats/bot-finished-chat-close'
+import { closeBotItemChatOnItemClosed } from '../chats/bot-item-chat-autoclose'
 import { botOfSession } from '../chats/bot-session-tabs'
 import { createBotIdleItemChatRouter } from '../chats/bot-idle-item-chat'
 import { botSessionAgent } from './bot-preamble'
@@ -36,7 +37,7 @@ export function botTurnEnded(
     .finally(() => {
       const bot = botOfSession(runtime.bots, sessionId, getStructuredAgentSessionHost())
       if (bot) {
-        void closeFinishedBotChat(runtime, bot.id, sessionId, 'task').catch((error: unknown) =>
+        void closeBotItemChatOnItemClosed(runtime, bot.id, sessionId).catch((error: unknown) =>
           console.warn('[bots] could not close finished task chat', error)
         )
       }
@@ -167,7 +168,8 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         : undefined
     },
     isLookOpening: (botId, sessionId, clientMessageId) =>
-      isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId)
+      isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId),
+    injectionTrim: () => resolveBotInjectionTrimSettings(runtime.requireStore?.()?.getSettings())
   })
   return {
     turnEnded: (sessionId, turnId, ended) => botTurnEnded(runtime, sessionId, turnId, ended),

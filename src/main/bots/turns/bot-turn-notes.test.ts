@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotAgent } from '../../../shared/bot-types'
 import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
+import type { ResolvedBotInjectionTrimSettings } from '../../../shared/settings/bot-injection-trim-settings'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { readBotActiveWork } from '../work/bot-active-work-read'
 import type { BotItemRecord } from '../items/bot-items-schema'
@@ -90,7 +91,15 @@ const runtime = () =>
 async function turnText(
   sessionId: string,
   typedBy?: AgentJournalMessageItem['typedBy'],
-  { agent, recentTitle = 'Owner debugging chat' }: { agent?: BotAgent; recentTitle?: string } = {}
+  {
+    agent,
+    recentTitle = 'Owner debugging chat',
+    trim
+  }: {
+    agent?: BotAgent
+    recentTitle?: string
+    trim?: ResolvedBotInjectionTrimSettings
+  } = {}
 ): Promise<string> {
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
@@ -122,7 +131,8 @@ async function turnText(
     activeWork: (botId, scope, turn) => readBotActiveWork(runtime(), botId, scope, turn),
     bot: () => ({ shares: [KIM_SHARE] }),
     // Each fixture chat is its own session.
-    routeIdleItems: () => (chatId) => chatId
+    routeIdleItems: () => (chatId) => chatId,
+    ...(trim ? { injectionTrim: () => trim } : {})
   })
   const context = createBotTurnContext(
     localBotHomeFilesystem,
@@ -132,7 +142,11 @@ async function turnText(
     undefined,
     undefined,
     notes.recentChats,
-    notes.turnNote
+    notes.turnNote,
+    undefined,
+    undefined,
+    undefined,
+    trim ? () => trim : undefined
   )
   context.launched(
     sessionId,
@@ -211,4 +225,93 @@ it.each([
   expect(text.includes('Owner debugging chat')).toBe(row.hearsOwnerChats)
   expect(text.includes('Owner reply')).toBe(row.hearsOwnerChats)
   expect(text.includes('a teammate your owner shared you with')).toBe(viaAccount !== undefined)
+})
+
+it('trims other chats and live work notes independently and together, keeping idle work notes', async () => {
+  const all = { otherChats: false, liveWork: false, soulUpdate: false }
+  const base = await turnText(OWNER_CHAT, undefined, { trim: all })
+  expect(base).toContain('Owner debugging chat')
+  expect(base).toContain('[Orca: your live work now')
+  expect(base).toContain('Owner invite delay')
+  expect(base).toMatch(/\[Orca: Item \d+ is In progress with no live worker or wake-up linked\./)
+
+  const noChats = await turnText(OWNER_CHAT, undefined, {
+    trim: { ...all, otherChats: true }
+  })
+  expect(noChats).not.toContain('Owner debugging chat')
+  expect(noChats).toContain('[Orca: your live work now')
+  expect(noChats).toMatch(/\[Orca: Item \d+ is In progress with no live worker or wake-up linked\./)
+
+  const noLiveWork = await turnText(OWNER_CHAT, undefined, {
+    trim: { ...all, liveWork: true }
+  })
+  expect(noLiveWork).toContain('Owner debugging chat')
+  expect(noLiveWork).not.toContain('[Orca: your live work now')
+  expect(noLiveWork).toMatch(
+    /\[Orca: Item \d+ is In progress with no live worker or wake-up linked\./
+  )
+
+  const none = await turnText(OWNER_CHAT, undefined, {
+    trim: { otherChats: true, liveWork: true, soulUpdate: true }
+  })
+  expect(none).not.toContain('Owner debugging chat')
+  expect(none).not.toContain('[Orca: your live work now')
+  expect(none).toMatch(/\[Orca: Item \d+ is In progress with no live worker or wake-up linked\./)
+})
+
+it('trims SOUL.md update notes while memory updates still inject, and delivers the SOUL update once untrimmed', async () => {
+  writeFileSync(join(directory, 'SOUL.md'), '# Bot\n')
+  writeFileSync(join(directory, 'MEMORY.md'), '# Memory\n')
+  let trim: ResolvedBotInjectionTrimSettings = {
+    otherChats: false,
+    liveWork: false,
+    soulUpdate: false
+  }
+  const context = createBotTurnContext(
+    localBotHomeFilesystem,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    async () => null,
+    async () => null,
+    undefined,
+    undefined,
+    undefined,
+    () => trim
+  )
+  context.launched(
+    OWNER_CHAT,
+    BOT,
+    directory,
+    { soul: '# Bot\n', memory: '# Memory\n' },
+    true,
+    { block: '', name: 'Bot', delivered: true, rebuilt: false, recorded: null },
+    false
+  )
+  const send = async (text: string): Promise<string> => {
+    const plan = await context.plan(
+      OWNER_CHAT,
+      { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+      undefined
+    )
+    plan?.given?.({ instructionsRecorded: true })
+    return plan?.text ?? ''
+  }
+  expect(await send('first')).toBe('')
+
+  writeFileSync(join(directory, 'SOUL.md'), '# Bot v2\n')
+  writeFileSync(join(directory, 'MEMORY.md'), '# Memory v2\n')
+  trim = { ...trim, soulUpdate: true }
+  const trimmed = await send('second')
+  expect(trimmed).not.toContain('Your SOUL.md was updated')
+  expect(trimmed).not.toContain('# Bot v2')
+  expect(trimmed).toContain('Your MEMORY.md changed')
+
+  trim = { ...trim, soulUpdate: false }
+  const restored = await send('third')
+  expect(restored).toContain('Your SOUL.md was updated')
+  expect(restored).toContain('# Bot v2')
+  expect(restored).not.toContain('Your MEMORY.md changed')
 })

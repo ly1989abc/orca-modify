@@ -219,10 +219,12 @@ export function botTurnHomeUpdate(
   files: BotTurnHomeFiles,
   topicsRead: BotMemoryTopics,
   memoryRecord: number,
-  personTurn: boolean
+  personTurn: boolean,
+  options: { soulUpdate?: boolean } = {}
 ) {
   const topics = files.memory === undefined ? entry.topics : topicsRead
-  const soul = files.soul === undefined ? entry.soul : fingerprint(files.soul)
+  const soul =
+    files.soul === undefined || options.soulUpdate === true ? entry.soul : fingerprint(files.soul)
   const memory = files.memory === undefined ? entry.memory : fingerprint(files.memory)
   const memoryNow =
     memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory ?? null) : null

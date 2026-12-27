@@ -1,6 +1,7 @@
 import type { GlobalSettings } from './global-settings-types'
 import { DEFAULT_ROUTER_GATEWAY_URL } from './router-gateway-settings'
 import { DEFAULT_BOTS_TL_CREATE_SETTINGS } from './bots-tl-create-settings'
+import { DEFAULT_BOT_INJECTION_TRIM_SETTINGS } from './bot-injection-trim-settings'
 import { DEFAULT_YARD_MEMORY_SETTINGS } from './yard-memory-settings'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
 import { DEFAULT_LINK_OPENING_SETTINGS } from './default-link-opening-settings'
@@ -283,6 +284,7 @@ export function buildDefaultSettings(args: {
     mobileEmulatorEnabled: true,
     botsEnabled: true,
     ...DEFAULT_BOTS_TL_CREATE_SETTINGS,
+    ...DEFAULT_BOT_INJECTION_TRIM_SETTINGS,
     mobileEmulatorDefaultDeviceUdid: null,
     androidSdkPath: null,
     mobileEmulatorAndroidClipboardSync: true,

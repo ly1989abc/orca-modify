@@ -2,6 +2,10 @@
 // turn lists only its own person's items, the owner's other chats, workers and questions go only
 // where the owner may hear them, and a teammate's turn is told who is asking.
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import {
+  NO_BOT_INJECTION_TRIM_SETTINGS,
+  type ResolvedBotInjectionTrimSettings
+} from '../../../shared/settings/bot-injection-trim-settings'
 import { type BotActiveWorkSection, NOTHING_LIVE_KEY } from '../chats/bot-active-work'
 import { botIdleItemsNote, type BotTurnNoteRead } from '../items/bot-idle-items-note'
 import { lookAroundIdleItemFacts } from '../look-around/bot-look-around-prompt'
@@ -44,6 +48,8 @@ export type BotTurnNoteSources = {
   ) => Parameters<typeof botIdleItemsNote>[3] | undefined
   /** Whether this turn is a registered Look-around opening message. */
   isLookOpening?: (botId: string, sessionId: string, clientMessageId: string) => boolean
+  /** Owner switches trimming optional turn notes; absent keeps today's behavior. */
+  injectionTrim?: () => ResolvedBotInjectionTrimSettings
 }
 
 export type BotTurnNotes = {
@@ -79,24 +85,27 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
   const personTurns = new Map<string, number>()
   const idleSaid = new Map<string, Map<number, string>>()
   const needsYouSaid = new Map<string, string>()
+  const trim = (): ResolvedBotInjectionTrimSettings =>
+    sources.injectionTrim?.() ?? NO_BOT_INJECTION_TRIM_SETTINGS
   return {
     // A stalled read never holds a message back: past the bound, this turn goes without it.
     recentChats: async (botId, sessionId) => {
       const audience = sources.audience(sessionId)
       const agent = sources.agent(botId, sessionId)
+      const trimmed = trim()
       const [chats, work] = await Promise.all([
-        botTurnScope(audience).ownerChats
-          ? withTimeout(
+        trimmed.otherChats || !botTurnScope(audience).ownerChats
+          ? undefined
+          : withTimeout(
               sources.recentChats(botId, sessionId, agent),
               BOT_WORK_NOTE_TIMEOUT_MS,
               undefined
-            )
-          : undefined,
+            ),
         activeWorkSlot(botId, audience, { agent, cliCommand: botSessionCliCommand(sessionId) })
       ])
       return {
-        chats,
-        work: work?.key === NOTHING_LIVE_KEY ? null : work,
+        chats: trimmed.otherChats ? undefined : chats,
+        work: trimmed.liveWork ? undefined : work?.key === NOTHING_LIVE_KEY ? null : work,
         scope: botItemPeopleOfAudience(audience)?.toSorted()
       }
     },

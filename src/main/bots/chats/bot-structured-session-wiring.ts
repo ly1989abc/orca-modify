@@ -24,6 +24,7 @@ import {
 } from '../../mcp-servers/session-mcp-launch'
 import { sessionHostMcpDelivered } from '../../mcp-servers/session-host-mcp-delivery'
 import { createBotTurnContext } from '../turns/bot-turn-context'
+import { resolveBotInjectionTrimSettings } from '../../../shared/settings/bot-injection-trim-settings'
 import type { TurnEndedVerdict } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from '../turns/bot-turn-rows'
 import { createBotOwnSkillsTurnSync } from '../skills/bot-own-skills-turn-sync'
@@ -192,7 +193,8 @@ export function botStructuredSessionWiring(
     deps.unansweredQuestionNote,
     (botId) => botById(botId) ?? null,
     undefined,
-    botTurnChatApps(botById, deps.imessageBotId)
+    botTurnChatApps(botById, deps.imessageBotId),
+    () => resolveBotInjectionTrimSettings(deps.store().getSettings?.())
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {

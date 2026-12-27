@@ -97,6 +97,7 @@
 4 src/main/bots/chats/bot-finished-chat-close.ts
 1 src/main/bots/chats/bot-finished-chat-eligibility.ts
 5 src/main/bots/chats/bot-finished-chat-sweeps.ts
+2 src/main/bots/chats/bot-item-chat-autoclose.ts # Yard #19 A1: same synchronous side-chat debt check (sideChatOwesNothingSync) as bot-finished-chat-close.ts, on item close only
 1 src/main/bots/chats/bot-launch-sync.ts
 1 src/main/bots/chats/bot-mail-chat.ts
 1 src/main/bots/chats/bot-own-chat-panes.ts
@@ -137,7 +138,6 @@
 4 src/main/bots/tools/bot-tools-removal.ts
 4 src/main/bots/tools/bot-tools-sign-in.ts
 1 src/main/bots/tools/bot-tools-snapshot.ts # moved from bot-tools-file.ts with the snapshot read of the credential store
-1 src/main/bots/turns/bot-turn-ended.ts
 1 src/main/bots/turns/bot-turn-for.ts
 1 src/main/bots/work/bot-work-runtime.ts
 2 src/main/bots/yard-bots-root-migration.ts
@@ -1372,8 +1372,7 @@
 2 src/main/runtime/rpc/methods/bots-chat-tree.ts
 1 src/main/runtime/rpc/methods/bots-delete-cleanup.ts
 1 src/main/runtime/rpc/methods/bots-items-add.ts
-1 src/main/runtime/rpc/methods/bots-items-owner-methods.ts
-3 src/main/runtime/rpc/methods/bots-items-write-methods.ts
+1 src/main/runtime/rpc/methods/bots-items-write-methods.ts
 1 src/main/runtime/rpc/methods/bots-list-facts.ts
 1 src/main/runtime/rpc/methods/bots-list.ts
 1 src/main/runtime/rpc/methods/bots-request-outcome.ts

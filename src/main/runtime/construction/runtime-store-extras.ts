@@ -20,6 +20,10 @@ export type StoreExtrasSettings = {
   botsTlCreateMaxPerTlPerDay?: GlobalSettings['botsTlCreateMaxPerTlPerDay']
   botsTlCreateMaxTotalBots?: GlobalSettings['botsTlCreateMaxTotalBots']
   botsTlCreateAllowOverQuota?: GlobalSettings['botsTlCreateAllowOverQuota']
+  // Read by the bot turn wiring: switches trimming optional turn notes.
+  botInjectionTrimOtherChats?: GlobalSettings['botInjectionTrimOtherChats']
+  botInjectionTrimLiveWork?: GlobalSettings['botInjectionTrimLiveWork']
+  botInjectionTrimSoulUpdate?: GlobalSettings['botInjectionTrimSoulUpdate']
   wslDriveLegacyGitRepoIds?: GlobalSettings['wslDriveLegacyGitRepoIds']
   managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']
 }
