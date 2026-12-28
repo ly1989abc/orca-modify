@@ -191,7 +191,13 @@ export const SettingsUpdate = lazyZodSchema(() =>
       /** Host-wide bot cap. */
       botsTlCreateMaxTotalBots: BotsTlCreateLimitParam.optional(),
       /** Allow TL direct creation past the quotas above; still recorded. */
-      botsTlCreateAllowOverQuota: z.boolean().optional()
+      botsTlCreateAllowOverQuota: z.boolean().optional(),
+      /** Owner switches trimming optional notes injected into bot turns; off keeps today's behavior. */
+      botInjectionTrimOtherChats: z.boolean().optional(),
+      botInjectionTrimLiveWork: z.boolean().optional(),
+      botInjectionTrimSoulUpdate: z.boolean().optional(),
+      /** Close a finished side chat when its item closes; on by default. */
+      botItemChatAutoClose: z.boolean().optional()
     })
     .strict()
     .default({})

@@ -46,6 +46,8 @@ import { normalizeAllowedUncHosts } from '../../../../shared/file-access/unc-hos
 import { normalizePausedAccounts } from '../../../../shared/settings/paused-accounts'
 import { normalizeWorkspaceDirHistory } from '../../../../shared/worktree/paths/orca-workspace-layout'
 import { normalizeLoadedBotsTlCreateSettings } from '../../../../shared/settings/bots-tl-create-settings'
+import { normalizeLoadedBotInjectionTrimSettings } from '../../../../shared/settings/bot-injection-trim-settings'
+import { normalizeLoadedBotItemChatAutoCloseSettings } from '../../../../shared/settings/bot-item-chat-autoclose-settings'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
@@ -251,7 +253,9 @@ export function normalizeLoadedGlobalSettings(
     ),
     voice: { ...voice, sttModel: replaceRetiredSpeechModelId(voice.sttModel) },
     voiceDictationModeDefaultedToAuto: true,
-    ...normalizeLoadedBotsTlCreateSettings(parsed.settings)
+    ...normalizeLoadedBotsTlCreateSettings(parsed.settings),
+    ...normalizeLoadedBotInjectionTrimSettings(parsed.settings),
+    ...normalizeLoadedBotItemChatAutoCloseSettings(parsed.settings)
   }
 }
 

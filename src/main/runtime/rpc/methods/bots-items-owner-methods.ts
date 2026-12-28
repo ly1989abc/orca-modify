@@ -17,7 +17,7 @@ import {
 import { botItemCommentMail } from '../../../bots/items/bot-item-comment-mail'
 import { BotItemError } from '../../../bots/items/bot-item-error'
 import { readOwnerStatusCloseInputs } from '../../../bots/items/bot-item-passive-wake'
-import { closeFinishedBotChat } from '../../../bots/chats/bot-finished-chat-close'
+import { closeBotItemChatOnItemClosed } from '../../../bots/chats/bot-item-chat-autoclose'
 import {
   BOT_ITEM_ACTIVITY_MARKS_PER_BOT,
   mergeBotItemActivityMarks
@@ -151,7 +151,7 @@ const STATUS = defineMethod({
         }
       })
       for (const { botId, chatId } of targets.values()) {
-        void closeFinishedBotChat(context.runtime, botId, chatId, 'task').catch((error: unknown) =>
+        void closeBotItemChatOnItemClosed(context.runtime, botId, chatId).catch((error: unknown) =>
           console.warn('[bots] could not close finished task chat', error)
         )
       }

@@ -79,16 +79,16 @@ export function readOpenChatBotItems(
   return { items: db.prepare(pageSql).all(botId, cj, limit).map(itemRecordOf), total }
 }
 
-/** Which of `chatIds` hold an open item of `botId`'s (by `idx_items_owner_chat`), and when each
- *  one's newest closed item closed. */
+/** Which of `chatIds` hold an open item of `botId`'s (by `idx_items_owner_chat`), when each
+ *  one's newest closed item closed, and which closed items they hold. */
 export function readChatsHoldingItems(
   db: SyncDatabase,
   canMutate: boolean,
   botId: string,
   chatIds: readonly string[]
-): { withOpenItems: string[]; lastClosedAt: Record<string, number> } {
+): { withOpenItems: string[]; lastClosedAt: Record<string, number>; closedItemUids: string[] } {
   if (chatIds.length === 0) {
-    return { withOpenItems: [], lastClosedAt: {} }
+    return { withOpenItems: [], lastClosedAt: {}, closedItemUids: [] }
   }
   const cj = JSON.stringify(chatIds)
   const openSql = ensureOpenChatItems(db, canMutate)
@@ -111,6 +111,12 @@ export function readChatsHoldingItems(
       .prepare(openSql)
       .all(botId, cj)
       .map((row) => text(row, 'chat_id')),
-    lastClosedAt
+    lastClosedAt,
+    closedItemUids: db
+      .prepare(
+        `SELECT uid FROM items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?)) AND status IN ('done', 'canceled')`
+      )
+      .all(botId, cj)
+      .map((row) => text(row, 'uid'))
   }
 }

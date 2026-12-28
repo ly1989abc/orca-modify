@@ -28,7 +28,19 @@
         "allowOverQuota": "Temporarily allow over-quota creation",
         "allowOverQuotaDescription": "When on, quotas are still recorded but do not block; turn off to restore limits.",
         "reset": "Reset quotas to default"
-      }
+      },
+      "turnInjectionTrim": {
+        "title": "Turn note injection trimming",
+        "description": "Hide optional notes Orca adds to bot turns. Off keeps today’s behavior; turn one on to compare context use.",
+        "otherChats": "Trim other chats note",
+        "otherChatsDescription": "Stop injecting the list of the bot’s other chats active in the last 48 h.",
+        "liveWork": "Trim live work note",
+        "liveWorkDescription": "Stop injecting the “your live work now” summary. Idle-item and Needs you notices stay.",
+        "soulUpdate": "Trim SOUL.md update note",
+        "soulUpdateDescription": "Stop re-injecting SOUL.md when it changes mid-chat. Memory updates stay."
+      },
+      "itemChatAutoClose": "Close a finished side chat when its item closes",
+      "itemChatAutoCloseDescription": "When an item is done or canceled, close its chat once it is idle and owes nothing. Pinned chats and chats with live work stay open."
     },
     "experimental": {
       "bunAotRuntime": {

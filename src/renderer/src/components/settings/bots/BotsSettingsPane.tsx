@@ -15,6 +15,8 @@ import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceClea
 import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
 import { useBotSettingsAccounts, useBotSettingsComputers } from './bot-settings-computers'
 import { BotTlCreateSettings } from './BotTlCreateSettings'
+import { BotTurnInjectionTrimSettings } from './BotTurnInjectionTrimSettings'
+import { BotItemChatAutoCloseSetting } from './BotItemChatAutoCloseSetting'
 import { BotAccountGroup, BotComputerGroup } from './BotSettingsGroups'
 
 /** The bots switch and this computer's bot settings, then each Orca account and each computer with bots. */
@@ -102,6 +104,12 @@ export function BotsSettingsPane({
         ) : null}
         {!blocked ? (
           <BotTlCreateSettings settings={settings} updateSettings={updateSettings} />
+        ) : null}
+        {!blocked ? (
+          <BotTurnInjectionTrimSettings settings={settings} updateSettings={updateSettings} />
+        ) : null}
+        {!blocked ? (
+          <BotItemChatAutoCloseSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
       </SettingsGroup>
       {showCleanup ? (

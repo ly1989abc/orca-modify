@@ -148,7 +148,7 @@ async function finishedBotChatsByLastUse(
             })
             return null
           })
-      : { withOpenItems: [], lastClosedAt: {} }
+      : { withOpenItems: [], lastClosedAt: {}, closedItemUids: [] }
     if (!held) {
       continue
     }

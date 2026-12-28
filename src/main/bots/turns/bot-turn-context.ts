@@ -76,7 +76,8 @@ export function createBotTurnContext(
   currentBot: (botId: string) => BotRulesOwner | null = () => null,
   turnEndWaitMs?: number,
   /** Current connected chat apps, so connection changes refresh an already-running chat on its next turn. */
-  currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null
+  currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null,
+  trim?: () => { soulUpdate?: boolean }
 ): BotTurnContext {
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
@@ -171,7 +172,7 @@ export function createBotTurnContext(
       personTurn ? recentChats(stored.botId, sessionId).catch(() => null) : null,
       turnNote(sessionId, stored.botId, message, noteId, recorded).catch(() => null)
     ])
-    const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, personTurn)
+    const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, personTurn, trim?.())
     update(sessionId, home.atStart)
     const skillsNow = skillsUpdate(entry)
     const rules = carriesBotFirstRunRules(message)

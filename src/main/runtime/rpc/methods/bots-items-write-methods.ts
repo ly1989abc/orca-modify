@@ -17,7 +17,7 @@ import { defineMethod, type RpcContext } from '../core'
 import { addItem } from './bots-items-add'
 import { admitBotItemFiles } from './bots-items-bot-files'
 import { BotItemError } from '../../../bots/items/bot-item-error'
-import { closeFinishedBotChat } from '../../../bots/chats/bot-finished-chat-close'
+import { closeBotItemChatOnItemClosed } from '../../../bots/chats/bot-item-chat-autoclose'
 import { assertBotItemSetInput, assertBotItemVersion } from '../../../bots/items/bot-items-edits'
 import { assertBotItemAttach, assertBotItemOwnerWrite } from '../../../bots/items/bot-items-tables'
 import {
@@ -144,7 +144,7 @@ const SET = defineMethod({
     const outcome = await store.set(item.uid, defined, writer.actor)
     const result = await writeResult(context, outcome, writer)
     if (closing && !outcome.unchanged) {
-      void closeFinishedBotChat(context.runtime, item.ownerBotId, item.chatId, 'task').catch(
+      void closeBotItemChatOnItemClosed(context.runtime, item.ownerBotId, item.chatId).catch(
         (error: unknown) => console.warn('[bots] could not close finished task chat', error)
       )
     }
@@ -218,7 +218,7 @@ async function closeBotItem(
   )
   const result = await writeResult(context, outcome, writer)
   if (!outcome.unchanged) {
-    void closeFinishedBotChat(context.runtime, item.ownerBotId, item.chatId, 'task').catch(
+    void closeBotItemChatOnItemClosed(context.runtime, item.ownerBotId, item.chatId).catch(
       (error: unknown) => console.warn('[bots] could not close finished task chat', error)
     )
   }
