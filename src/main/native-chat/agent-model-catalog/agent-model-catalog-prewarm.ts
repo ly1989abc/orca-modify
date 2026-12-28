@@ -4,6 +4,7 @@ import type {
   AgentModelCatalogServiceDeps
 } from './agent-model-catalog-service-contract'
 import { agentModelCatalogFingerprint } from './agent-model-catalog-fingerprint'
+import { staggeredPrewarmRead } from './agent-model-catalog-prewarm-stagger'
 
 export async function newChatCatalogKey(
   deps: Pick<AgentModelCatalogServiceDeps, 'resolveAccountHome'>,
@@ -21,8 +22,6 @@ export async function newChatCatalogKey(
     accountHome
   }
 }
-
-const PREWARM_CONCURRENCY = 1
 
 async function runBounded<T>(
   items: readonly T[],
@@ -55,14 +54,6 @@ export async function prewarmAgentModelCatalog(
       !deps.listsOnDemand?.has(agent) &&
       (deps.store.hasEntryForAgent(agent) || deps.hasChatRecords?.(agent) === true)
   )
-  await runBounded(used, PREWARM_CONCURRENCY, signal, async (agent) => {
-    // A stale entry answers the first read while its listing runs; follow until it settles so the
-    // next agent does not start another probe beside it.
-    for (;;) {
-      const answer = await read({ agent, waitForListing: true })
-      if (signal.aborted || answer.waitExpired || !answer.listingInProgress) {
-        return
-      }
-    }
-  })
+  const staggered = staggeredPrewarmRead(read, signal)
+  await runBounded(used, staggered.limit, signal, staggered.read)
 }

@@ -2,8 +2,8 @@
 
 import { acpListingNeedsChatFolder } from '../../../acp/discovery/acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
-import type { AcpModelCatalogProbeDeps } from '../../../acp/discovery/acp-model-catalog-probe-deps'
-import type { ClaudeModelCatalogProbeDeps } from '../../../claude/model-catalog/claude-model-catalog-listing'
+import type { AcpModelCatalogProbeDeps } from '../../../acp/discovery/acp-model-catalog-probe'
+import type { ClaudeModelCatalogProbeDeps } from '../../../claude/model-catalog/claude-model-catalog-probe'
 import type { CodexModelCatalogProbeDeps } from '../../../codex/structured/catalog/codex-model-catalog-probe'
 import type { AgentModelCatalogDiscovery } from '../../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { StructuredAgentModelCatalogContext } from '../installation/structured-agent-runtime-registration-types'

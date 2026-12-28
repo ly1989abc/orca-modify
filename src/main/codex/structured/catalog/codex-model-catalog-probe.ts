@@ -10,13 +10,7 @@ import {
 } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { AgentModelCatalogUnavailableError } from '../../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
-import { AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS } from '../../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
-import {
-  bundledCatalogSourceHome,
-  CODEX_BUNDLED_FALLBACK_AFTER_MS,
-  raceCodexModelCatalogProbeWithFallback,
-  runCodexBundledModelCatalogFallback
-} from './codex-model-catalog-bundled-fallback'
+import { codexCatalogProbeSession } from './codex-model-catalog-probe-env'
 import { isMissingProviderExecutable } from '../../../provider-process/provider-executable-missing'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import {
@@ -30,12 +24,11 @@ import {
   readCodexModelsCacheStat,
   type CodexAccountReadKind
 } from './codex-models-cache-freshness'
-import { codexProbeCatalogSuccess } from './codex-model-catalog-probe-success'
-import { codexCatalogSessionRunner, definedEnv } from './codex-model-catalog-probe-env'
 import {
   codexProjectConfigIsolationArgs,
   createCodexCatalogInputStamper
 } from './codex-project-config-isolation'
+import { applyCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
 import {
   resolveCodexStructuredInvocation,
   type CodexStructuredInvocationDeps
@@ -61,6 +54,12 @@ export type CodexModelCatalogProbeDeps = CodexStructuredInvocationDeps & {
   now?: () => number
   /** Test seam for the delay before the isolated bundled catalog fallback starts. */
   bundledFallbackAfterMs?: number
+}
+
+function definedEnv(env: NodeJS.ProcessEnv | undefined): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(env ?? {}).filter((entry): entry is [string, string] => entry[1] !== undefined)
+  )
 }
 
 // Share launch invocation resolution so probes list models with the session's binary, environment and account.
@@ -113,7 +112,6 @@ export function createCodexModelCatalogProbe(
         : definedEnv(environment)),
       CODEX_HOME: accountHomePath
     }
-    const sourceHome = bundledCatalogSourceHome(accountHomePath)
     const stamper = await createCodexCatalogInputStamper({
       command,
       prefixArgs,
@@ -150,22 +148,50 @@ export function createCodexModelCatalogProbe(
           }
           checkActive()
         }
-        const run = codexCatalogSessionRunner(deps.runSession)
+        const { run, primaryStopped } = codexCatalogProbeSession({
+          runSession: deps.runSession,
+          command,
+          args,
+          env,
+          ...(cwd ? { cwd } : {}),
+          ...(listIn ? { listIn } : {}),
+          accountHomePath,
+          fallbackAfterMs: deps.bundledFallbackAfterMs,
+          operation: runOperation,
+          signal
+        })
+        const successFromListing = (
+          listing: Awaited<ReturnType<typeof fetchCodexModelCatalogListing>>,
+          unavailable: AgentModelCatalogSuccess['unavailable']
+        ): AgentModelCatalogSuccess => ({
+          models: cwd
+            ? listing.models
+            : applyCodexConfiguredLaunchDefaults(listing.models, {
+                model: listing.configured?.model ?? null,
+                effort: listing.configured?.effort ?? null,
+                ...(listing.configured?.serviceTier
+                  ? { serviceTier: listing.configured.serviceTier }
+                  : {})
+              }),
+          complete: listing.complete !== false,
+          ...(listing.canPersistVerification === false || configMirrorIncomplete
+            ? { canPersistVerification: false }
+            : {}),
+          ...(cwd && listing.configured ? { configured: listing.configured } : {}),
+          origin: 'probe',
+          ...(unavailable ? { unavailable } : {})
+        })
         const cacheBefore = await readCodexModelsCacheStat(accountHomePath)
         checkActive()
-        const primaryStop = new AbortController()
-        const primarySignal = signal
-          ? AbortSignal.any([signal, primaryStop.signal])
-          : primaryStop.signal
-        const primary = run(
+        const { listing, unavailable, accountKnown, accountRead } = await run(
           {
             command,
             args,
             ...(listIn ? { cwd: listIn } : {}),
             cliPath: command,
             env,
-            timeoutMs: AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS,
-            signal: primarySignal
+            timeoutMs: null,
+            ...(signal ? { signal } : {})
           },
           async (rpc) => {
             observeCodexCatalogCliVersion(
@@ -177,27 +203,16 @@ export function createCodexModelCatalogProbe(
             let accountRead: CodexAccountReadKind = 'unknown'
             let unavailable: AgentModelCatalogSuccess['unavailable']
             const observe = (next: NonNullable<typeof latest>) => {
-              if (primaryStop.signal.aborted) {
+              if (primaryStopped()) {
                 return
               }
               assertStructuredAgentResolutionCurrent(runOperation)
               latest = next
               // Keep progress incomplete until account/read and models_cache.json settle.
-              publish?.(
-                {
-                  ...codexProbeCatalogSuccess({
-                    listing: next,
-                    unavailable,
-                    cwd,
-                    configMirrorIncomplete
-                  }),
-                  complete: false
-                },
-                accountKnown
-              )
+              publish?.({ ...successFromListing(next, unavailable), complete: false }, accountKnown)
             }
             const account = rpc
-              .request('account/read', { refreshToken: false }, { timeoutMs: 3_000 })
+              .request('account/read', { refreshToken: false }, { timeoutMs: null })
               .then(
                 (response: unknown) => {
                   assertStructuredAgentResolutionCurrent(runOperation)
@@ -227,7 +242,7 @@ export function createCodexModelCatalogProbe(
               connection: rpc,
               cwd,
               operation: runOperation,
-              timeoutMs: AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS,
+              timeoutMs: null,
               publish: observe
             }).catch(async (error: unknown) => {
               await account
@@ -245,25 +260,6 @@ export function createCodexModelCatalogProbe(
           }
           throw error
         })
-        const { listing, unavailable, accountKnown, accountRead } =
-          await raceCodexModelCatalogProbeWithFallback({
-            primary,
-            stopPrimary: () => primaryStop.abort(),
-            signal,
-            afterMs: deps.bundledFallbackAfterMs ?? CODEX_BUNDLED_FALLBACK_AFTER_MS,
-            runFallback: (fallbackSignal) =>
-              runCodexBundledModelCatalogFallback({
-                runSession: run,
-                command,
-                args,
-                env,
-                sourceHome,
-                ...(cwd ? { cwd } : {}),
-                ...(listIn ? { listIn } : {}),
-                operation: runOperation,
-                signal: fallbackSignal
-              })
-          })
         assertStructuredAgentResolutionCurrent(runOperation)
         if (listing.models.length === 0) {
           if (unavailable) {
@@ -281,7 +277,7 @@ export function createCodexModelCatalogProbe(
           now: (deps.now ?? Date.now)()
         })
         return {
-          ...codexProbeCatalogSuccess({ listing, unavailable, cwd, configMirrorIncomplete }),
+          ...successFromListing(listing, unavailable),
           accountKnown,
           ...(offlineFallback ? { offlineFallback: true as const } : {})
         }

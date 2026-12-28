@@ -2,7 +2,7 @@ import type { AgentSessionSlashCommand } from '../../../shared/agent-session/age
 import {
   runClaudeListing,
   type ClaudeModelCatalogProbeDeps
-} from '../model-catalog/claude-model-catalog-listing'
+} from '../model-catalog/claude-model-catalog-probe'
 import { ClaudeSlashCommandCatalog } from './claude-slash-command-catalog'
 import { readClaudeControlResponses } from '../sdk-transport/claude-control-responses'
 import type { ClaudeCliLaunch } from '../cli-capabilities/claude-cli-flag-support'

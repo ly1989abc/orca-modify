@@ -5,6 +5,8 @@ import { createAgentModelCatalogService } from './agent-model-catalog-service'
 import { AgentModelCatalogStore, type AgentModelCatalogProbe } from './agent-model-catalog-store'
 import type { AgentModelCatalogSuccess } from './agent-model-catalog-entry'
 import { AgentModelCatalogUnavailableError } from './agent-model-catalog-unavailable'
+import { emptyAgentModelCatalogListingError } from './agent-model-catalog-empty-listing'
+import { staggeredPrewarmRead } from './agent-model-catalog-prewarm-stagger'
 
 const HOME = { variable: 'CODEX_HOME', path: '/account' }
 const now = () => 1_000
@@ -214,4 +216,44 @@ it('an uninstalled CLI failure holds without re-probing until its TTL expires', 
   expect(store.probeDue(key)).toBe(false)
   clock.now += AGENT_MODEL_CATALOG_FAILURE_TTL_MS
   expect(store.probeDue(key)).toBe(true)
+})
+
+it('staggered prewarm follows a listing until it settles and stops once aborted', async () => {
+  const calls: string[] = []
+  let callsUntilSettle = 2
+  const staggered = staggeredPrewarmRead(async ({ agent }) => {
+    calls.push(agent)
+    return calls.length < callsUntilSettle
+      ? { origin: 'unknown', listingInProgress: true }
+      : { origin: 'unknown' }
+  }, new AbortController().signal)
+  expect(staggered.limit).toBe(1)
+  await staggered.read('opencode')
+  expect(calls).toEqual(['opencode', 'opencode'])
+
+  const controller = new AbortController()
+  const abortedCalls: string[] = []
+  callsUntilSettle = 10
+  const aborted = staggeredPrewarmRead(async ({ agent }) => {
+    abortedCalls.push(agent)
+    controller.abort()
+    return { origin: 'unknown', listingInProgress: true }
+  }, controller.signal)
+  await aborted.read('opencode')
+  expect(abortedCalls).toEqual(['opencode'])
+})
+
+it('empty catalog listings throw unavailable reasons or an agent-named failure', () => {
+  const plain = emptyAgentModelCatalogListingError('opencode', {})
+  expect(plain).not.toBeInstanceOf(AgentModelCatalogUnavailableError)
+  expect(plain.message).toBe('opencode listed no models')
+
+  const unavailable = emptyAgentModelCatalogListingError('opencode', {
+    unavailable: { reason: 'cliMissing' }
+  })
+  expect(unavailable).toBeInstanceOf(AgentModelCatalogUnavailableError)
+  if (!(unavailable instanceof AgentModelCatalogUnavailableError)) {
+    throw new Error('expected an unavailable catalog error')
+  }
+  expect(unavailable.unavailable).toEqual({ reason: 'cliMissing' })
 })
