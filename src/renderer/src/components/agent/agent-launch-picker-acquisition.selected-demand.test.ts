@@ -373,3 +373,67 @@ it('re-reads a selected agent fully while its saved-only read is still in flight
   expect(modelOf('codex')).toBe('codex-fresh')
   stop()
 })
+
+it('selects a filtered-over agent fully after an unsupported entry shifts jobs', async () => {
+  const unsupported: AgentPickerEntry = { ...ENTRY, surfaces: [], catalogRead: 'unsupported' }
+  const claude: AgentPickerEntry = { ...ENTRY, agent: 'claude', label: 'Claude' }
+  const codex: AgentPickerEntry = { ...ENTRY, agent: 'codex', label: 'Codex' }
+  const calls: [string, boolean | undefined][] = []
+  let shown: AgentPickerEntry[] = []
+  const stop = observeAgentPickerAcquisition(
+    'filtered-select-demand',
+    [unsupported, claude, codex],
+    {
+      catalog: async (entry, _wait, _signal, _relist, _model, savedOnly = false) => {
+        calls.push([entry.agent, savedOnly])
+        return savedOnly ? catalog(`${entry.agent}-saved`) : catalog(`${entry.agent}-fresh`)
+      },
+      support: async () => undefined
+    },
+    { publish: (entries) => (shown = entries), selected: () => 'claude' }
+  )
+  await settle()
+  expect(calls).toEqual([
+    ['claude', false],
+    ['codex', true]
+  ])
+
+  selectAgentPickerCatalog('filtered-select-demand', 'codex')
+  await settle()
+  expect(calls).toContainEqual(['codex', false])
+  const modelOf = (agent: string): string | undefined => {
+    const entry = shown.find((row) => row.agent === agent)
+    return entry && entry.catalog.origin !== 'unknown' ? entry.catalog.models[0]?.id : undefined
+  }
+  expect(modelOf('codex')).toBe('codex-fresh')
+  stop()
+})
+
+it('retries a filtered-over agent fully after an unsupported entry shifts jobs', async () => {
+  const unsupported: AgentPickerEntry = { ...ENTRY, surfaces: [], catalogRead: 'unsupported' }
+  const claude: AgentPickerEntry = { ...ENTRY, agent: 'claude', label: 'Claude' }
+  const codex: AgentPickerEntry = { ...ENTRY, agent: 'codex', label: 'Codex' }
+  const calls: [string, boolean | undefined][] = []
+  const stop = observeAgentPickerAcquisition(
+    'filtered-retry-demand',
+    [unsupported, claude, codex],
+    {
+      catalog: async (entry, _wait, _signal, _relist, _model, savedOnly = false) => {
+        calls.push([entry.agent, savedOnly])
+        return savedOnly ? catalog(`${entry.agent}-saved`) : catalog(`${entry.agent}-fresh`)
+      },
+      support: async () => undefined
+    },
+    { publish: () => {}, selected: () => 'claude' }
+  )
+  await settle()
+  expect(calls).toEqual([
+    ['claude', false],
+    ['codex', true]
+  ])
+
+  retryAgentPickerCatalog('filtered-retry-demand', 'codex')
+  await settle()
+  expect(calls).toContainEqual(['codex', false])
+  stop()
+})

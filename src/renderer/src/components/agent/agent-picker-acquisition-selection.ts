@@ -80,9 +80,9 @@ export function createAgentPickerAcquisition<T extends YardAcquisitionBase>(
     retry(agent: string, relist = false) {
       if (this.observers.size) {
         const host = acquisitionInternals(this)
-        host.jobs.forEach((job, index) => {
+        host.jobs.forEach((job) => {
           if (host.entries[job.index]?.agent === agent) {
-            full.add(index)
+            full.add(job.index)
           }
         })
       }
@@ -95,13 +95,13 @@ export function createAgentPickerAcquisition<T extends YardAcquisitionBase>(
       }
       const host = acquisitionInternals(this)
       let changed = false
-      host.jobs.forEach((job, index) => {
+      host.jobs.forEach((job) => {
         const view = host.entries[job.index]
         if (view?.agent !== agent) {
           return
         }
-        if (!full.has(index) || view.catalogRead === 'failed') {
-          full.add(index)
+        if (!full.has(job.index) || view.catalogRead === 'failed') {
+          full.add(job.index)
           changed = true
         }
       })
