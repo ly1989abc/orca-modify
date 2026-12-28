@@ -7,6 +7,7 @@ import {
 } from '../../app-server/codex-app-server-session'
 import { AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS } from '../../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { modelCatalogWorkerSpawner } from '../../../native-chat/agent-model-catalog/agent-model-catalog-worker-spawn'
+import { CONFIG_READ_TIMEOUT_MS } from '../launch/codex-configured-launch-defaults'
 import {
   bundledCatalogSourceHome,
   CODEX_BUNDLED_FALLBACK_AFTER_MS,
@@ -40,13 +41,15 @@ function boundedCodexProbeRpc(rpc: CodexAppServerRpc, stopped: AbortSignal): Cod
         options?.timeoutMs ??
         (method === 'account/read'
           ? CODEX_MODEL_CATALOG_ACCOUNT_READ_TIMEOUT_MS
-          : AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS)
+          : method === 'config/read'
+            ? CONFIG_READ_TIMEOUT_MS
+            : AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS)
       return rpc.request(method, params, { ...options, timeoutMs })
     }
   }
 }
 
-export type CodexModelCatalogProbeRun = (
+type CodexModelCatalogProbeRun = (
   invocation: CodexAppServerInvocation,
   body: (rpc: CodexAppServerRpc) => Promise<CodexModelCatalogSessionOutcome>
 ) => Promise<CodexModelCatalogSessionOutcome>

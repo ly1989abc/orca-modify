@@ -2,7 +2,6 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS } from '../../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { createCodexModelCatalogProbe } from './codex-model-catalog-probe'
 
 const tempDirs: string[] = []
@@ -61,13 +60,10 @@ describe('codex-model-catalog-probe bounds and bundled fallback', () => {
 
     expect(success.models.map((model) => model.id)).toEqual(['gpt-6-astra'])
     expect(invocations).toHaveLength(1)
-    expect(invocations[0]?.timeoutMs).toBeTypeOf('number')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies the fields the code under test reads.
-    expect(invocations[0]?.timeoutMs as number).toBeLessThanOrEqual(
-      AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS
-    )
-    expect(requestTimeouts['account/read']).toBeTypeOf('number')
-    expect(requestTimeouts['model/list']).toBeTypeOf('number')
+    expect(invocations[0]?.timeoutMs).toBe(15_000)
+    expect(requestTimeouts['account/read']).toBe(3_000)
+    expect(requestTimeouts['config/read']).toBe(3_000)
+    expect(requestTimeouts['model/list']).toBe(15_000)
   })
 
   // Spawning the alternate probe plus the temporary home setup can exceed Vitest's default timeout on CI.

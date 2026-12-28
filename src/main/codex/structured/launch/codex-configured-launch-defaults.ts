@@ -12,7 +12,7 @@ import { isFastServiceTier } from '../../../../shared/agent-session/options/mode
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 
 // Bound config reads so a slow app-server cannot hold the model listing.
-const CONFIG_READ_TIMEOUT_MS = 3_000
+export const CONFIG_READ_TIMEOUT_MS = 3_000
 
 type CodexConfiguredLaunchDefaults = {
   model: string | null

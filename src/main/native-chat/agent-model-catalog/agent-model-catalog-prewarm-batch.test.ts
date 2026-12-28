@@ -241,6 +241,14 @@ it('staggered prewarm follows a listing until it settles and stops once aborted'
   }, controller.signal)
   await aborted.read('opencode')
   expect(abortedCalls).toEqual(['opencode'])
+
+  const expiredCalls: string[] = []
+  const expired = staggeredPrewarmRead(async ({ agent }) => {
+    expiredCalls.push(agent)
+    return { origin: 'unknown', listingInProgress: true, waitExpired: true }
+  }, new AbortController().signal)
+  await expired.read('opencode')
+  expect(expiredCalls).toEqual(['opencode'])
 })
 
 it('empty catalog listings throw unavailable reasons or an agent-named failure', () => {

@@ -188,7 +188,7 @@ export async function withClaudeRouterSettingsArgs(
   return next
 }
 
-export type ClaudeRouterSettingsApplier = (args: readonly string[]) => Promise<string[]>
+type ClaudeRouterSettingsApplier = (args: readonly string[]) => Promise<string[]>
 
 /** Resolves the router overlay once; callers reuse the applier for identity args and each attempt. */
 export async function claudeRouterApplier(
