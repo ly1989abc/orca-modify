@@ -6,10 +6,8 @@ import type { Bot } from '../../shared/bot-types'
 import type { Project } from '../../shared/project/project-types'
 import { memoryKeyOfProject } from '../../shared/project/project-memory-key'
 import type { Repo } from '../../shared/repository/repo-types'
-import {
-  botMemoryRoleForProject,
-  type BotProjectRuntimeEnvStore
-} from './workspaces/bot-project-runtime-env'
+import { botMemoryRoleForProject } from './bot-session-env-wiring'
+import type { BotProjectRuntimeEnvStore } from './workspaces/bot-project-runtime-env'
 import { projectOfLaunchDirectory } from './bot-workspace-directory'
 import { appendBotBoundProjectInstructions } from './workspaces/bot-project-session-context'
 import { projectMemoryFolder, readYardMemoryIndex } from './bot-project-memory-io'

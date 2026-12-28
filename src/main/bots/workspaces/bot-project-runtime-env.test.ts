@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { ProjectSecretResolver } from '../../credentials/project-secrets/project-secret-resolver'
@@ -6,7 +9,8 @@ import type {
   ProjectRuntimeContextStore,
   ResolveProjectRuntimeContextArgs
 } from '../../runtime/project-context/project-runtime-context-resolver'
-import { resolveBotProjectRuntimeEnv, resolveBotSessionEnv } from './bot-project-runtime-env'
+import { resolveBotSessionEnvForRecord } from '../bot-session-env-wiring'
+import { resolveBotProjectRuntimeEnv } from './bot-project-runtime-env'
 
 const sampleProject: Project = {
   id: 'proj_bot',
@@ -69,6 +73,22 @@ function makeSecretResolver(): NonNullable<ResolveProjectRuntimeContextArgs['res
     })
 }
 
+type EnvRecord = Parameters<typeof resolveBotSessionEnvForRecord>[0]['record']
+
+function envRecord(
+  overrides: {
+    launchDirectory?: string
+    executionHostId?: string
+    provider?: string
+  } = {}
+): EnvRecord {
+  return {
+    launchDirectory: overrides.launchDirectory,
+    provider: overrides.provider ?? 'claude',
+    location: { executionHostId: overrides.executionHostId }
+  }
+}
+
 describe('resolveBotProjectRuntimeEnv', () => {
   it('injects granted secrets only on owner turns and fails closed when a granted secret is unbound', async () => {
     const store = makeStore()
@@ -126,8 +146,11 @@ describe('resolveBotSessionEnv：模型路由台', () => {
 
   it('带 routerEnv 时 bot 会话注入 ANTHROPIC_BASE_URL', async () => {
     await expect(
-      resolveBotSessionEnv(bot(), undefined, undefined, {
-        ANTHROPIC_BASE_URL: 'http://127.0.0.1:19974'
+      resolveBotSessionEnvForRecord({
+        bot: bot(),
+        store: undefined,
+        record: envRecord(),
+        routerEnv: async () => ({ ANTHROPIC_BASE_URL: 'http://127.0.0.1:19974' })
       })
     ).resolves.toMatchObject({
       ANTHROPIC_BASE_URL: 'http://127.0.0.1:19974',
@@ -136,18 +159,26 @@ describe('resolveBotSessionEnv：模型路由台', () => {
   })
 
   it('routerEnv 为空或未传时不注入路由台变量', async () => {
-    await expect(resolveBotSessionEnv(bot(), undefined, undefined, {})).resolves.not.toHaveProperty(
-      'ANTHROPIC_BASE_URL'
-    )
-    await expect(resolveBotSessionEnv(bot(), undefined, undefined)).resolves.not.toHaveProperty(
-      'ANTHROPIC_BASE_URL'
-    )
+    await expect(
+      resolveBotSessionEnvForRecord({
+        bot: bot(),
+        store: undefined,
+        record: envRecord(),
+        routerEnv: async () => ({})
+      })
+    ).resolves.not.toHaveProperty('ANTHROPIC_BASE_URL')
+    await expect(
+      resolveBotSessionEnvForRecord({ bot: bot(), store: undefined, record: envRecord() })
+    ).resolves.not.toHaveProperty('ANTHROPIC_BASE_URL')
   })
 
   it('非 bot 会话（bot 为 null）不受 routerEnv 影响', async () => {
     await expect(
-      resolveBotSessionEnv(null, undefined, undefined, {
-        ANTHROPIC_BASE_URL: 'http://127.0.0.1:19974'
+      resolveBotSessionEnvForRecord({
+        bot: null,
+        store: undefined,
+        record: envRecord(),
+        routerEnv: async () => ({ ANTHROPIC_BASE_URL: 'http://127.0.0.1:19974' })
       })
     ).resolves.toEqual({})
   })
@@ -186,26 +217,48 @@ describe('resolveBotSessionEnv：共享记忆角色', () => {
 
   it('root 注入 root；未设置角色读作 worker；不是 bot 的会话不注入', async () => {
     await expect(
-      resolveBotSessionEnv(bot({ memoryRole: 'root' }), undefined)
+      resolveBotSessionEnvForRecord({
+        bot: bot({ memoryRole: 'root' }),
+        store: undefined,
+        record: envRecord()
+      })
     ).resolves.toMatchObject({
       YARD_BOT_ROLE: 'root'
     })
-    await expect(resolveBotSessionEnv(bot({}), undefined)).resolves.toMatchObject({
+    await expect(
+      resolveBotSessionEnvForRecord({ bot: bot({}), store: undefined, record: envRecord() })
+    ).resolves.toMatchObject({
       YARD_BOT_ROLE: 'worker'
     })
-    await expect(resolveBotSessionEnv(null, undefined)).resolves.toEqual({})
+    await expect(
+      resolveBotSessionEnvForRecord({ bot: null, store: undefined, record: envRecord() })
+    ).resolves.toEqual({})
   })
 
   it('lead 在其 hostProjects 项目的仓库里注入 lead，别的目录读作 worker', async () => {
     const store = roleStore('/work/api')
     const lead = bot({ memoryRole: 'lead', hostProjects: ['proj_bot'] })
-    await expect(resolveBotSessionEnv(lead, store, '/work/api/src')).resolves.toMatchObject({
+    await expect(
+      resolveBotSessionEnvForRecord({
+        bot: lead,
+        store,
+        record: envRecord({ launchDirectory: '/work/api/src' })
+      })
+    ).resolves.toMatchObject({
       YARD_BOT_ROLE: 'lead'
     })
-    await expect(resolveBotSessionEnv(lead, store, '/work/elsewhere')).resolves.toMatchObject({
+    await expect(
+      resolveBotSessionEnvForRecord({
+        bot: lead,
+        store,
+        record: envRecord({ launchDirectory: '/work/elsewhere' })
+      })
+    ).resolves.toMatchObject({
       YARD_BOT_ROLE: 'worker'
     })
-    await expect(resolveBotSessionEnv(lead, store)).resolves.toMatchObject({
+    await expect(
+      resolveBotSessionEnvForRecord({ bot: lead, store, record: envRecord() })
+    ).resolves.toMatchObject({
       YARD_BOT_ROLE: 'worker'
     })
   })
@@ -213,11 +266,23 @@ describe('resolveBotSessionEnv：共享记忆角色', () => {
   it('lead 没认领该项目、或认领了别的不相干项目，都读作 worker', async () => {
     const store = roleStore('/work/api')
     const unclaimed = bot({ memoryRole: 'lead', hostProjects: ['proj_other'] })
-    await expect(resolveBotSessionEnv(unclaimed, store, '/work/api')).resolves.toMatchObject({
+    await expect(
+      resolveBotSessionEnvForRecord({
+        bot: unclaimed,
+        store,
+        record: envRecord({ launchDirectory: '/work/api' })
+      })
+    ).resolves.toMatchObject({
       YARD_BOT_ROLE: 'worker'
     })
     const bareLead = bot({ memoryRole: 'lead' })
-    await expect(resolveBotSessionEnv(bareLead, store, '/work/api')).resolves.toMatchObject({
+    await expect(
+      resolveBotSessionEnvForRecord({
+        bot: bareLead,
+        store,
+        record: envRecord({ launchDirectory: '/work/api' })
+      })
+    ).resolves.toMatchObject({
       YARD_BOT_ROLE: 'worker'
     })
   })
@@ -226,7 +291,13 @@ describe('resolveBotSessionEnv：共享记忆角色', () => {
     const store = roleStore('/work/api')
     const lead = bot({ memoryRole: 'lead', hostProjects: ['proj_bot'] })
     for (const launchDirectory of [undefined, '', '/bots/yard']) {
-      await expect(resolveBotSessionEnv(lead, store, launchDirectory)).resolves.toMatchObject({
+      await expect(
+        resolveBotSessionEnvForRecord({
+          bot: lead,
+          store,
+          record: envRecord({ launchDirectory })
+        })
+      ).resolves.toMatchObject({
         YARD_BOT_ROLE: 'worker'
       })
     }
@@ -235,7 +306,11 @@ describe('resolveBotSessionEnv：共享记忆角色', () => {
   it('root 不看目录，处处都是 root', async () => {
     const store = roleStore('/work/api')
     await expect(
-      resolveBotSessionEnv(bot({ memoryRole: 'root' }), store, '/work/elsewhere')
+      resolveBotSessionEnvForRecord({
+        bot: bot({ memoryRole: 'root' }),
+        store,
+        record: envRecord({ launchDirectory: '/work/elsewhere' })
+      })
     ).resolves.toMatchObject({ YARD_BOT_ROLE: 'root' })
   })
 
@@ -243,14 +318,74 @@ describe('resolveBotSessionEnv：共享记忆角色', () => {
     const store = roleStore('/work/api', '/home/dev/api')
     const lead = bot({ memoryRole: 'lead', hostProjects: ['proj_bot'] })
     await expect(
-      resolveBotSessionEnv(lead, store, '/home/dev/api/src', undefined, 'ssh:conn-a')
+      resolveBotSessionEnvForRecord({
+        bot: lead,
+        store,
+        record: envRecord({ launchDirectory: '/home/dev/api/src', executionHostId: 'ssh:conn-a' })
+      })
     ).resolves.toMatchObject({ YARD_BOT_ROLE: 'lead' })
-    await expect(resolveBotSessionEnv(lead, store, '/home/dev/api/src')).resolves.toMatchObject({
+    await expect(
+      resolveBotSessionEnvForRecord({
+        bot: lead,
+        store,
+        record: envRecord({ launchDirectory: '/home/dev/api/src' })
+      })
+    ).resolves.toMatchObject({
       YARD_BOT_ROLE: 'worker'
     })
     // 本地会话不受远端 repo 影响，本地 repo 路径照旧。
     await expect(
-      resolveBotSessionEnv(lead, store, '/work/api/src', undefined, 'local')
+      resolveBotSessionEnvForRecord({
+        bot: lead,
+        store,
+        record: envRecord({ launchDirectory: '/work/api/src', executionHostId: 'local' })
+      })
     ).resolves.toMatchObject({ YARD_BOT_ROLE: 'lead' })
+  })
+})
+
+describe('resolveBotSessionEnv：auto-memory 与角色、路由台共存', () => {
+  let root: string
+  let launch: { cwd: string; configDir: string }
+
+  beforeEach(async () => {
+    root = await realpath(await mkdtemp(join(tmpdir(), 'orca-bot-memory-')))
+    launch = { cwd: join(root, 'bots', 'bot-1'), configDir: join(root, 'claude') }
+    await mkdir(launch.cwd, { recursive: true })
+    await mkdir(launch.configDir)
+    vi.stubEnv('CLAUDE_CODE_MANAGED_SETTINGS_PATH', join(root, 'managed'))
+  })
+
+  afterEach(async () => {
+    vi.unstubAllEnvs()
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it('Claude bot 同时保留项目 env、路由台变量、共享记忆角色与 auto-memory 守卫', async () => {
+    await expect(
+      resolveBotSessionEnvForRecord({
+        bot: { id: 'bot-1', projectId: 'proj_bot', memoryRole: 'root' },
+        store: makeStore(),
+        record: envRecord({ provider: 'claude' }),
+        launch,
+        routerEnv: async () => ({ ANTHROPIC_BASE_URL: 'http://127.0.0.1:19974' })
+      })
+    ).resolves.toEqual({
+      APP_ENV: 'staging',
+      ANTHROPIC_BASE_URL: 'http://127.0.0.1:19974',
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+      YARD_BOT_ROLE: 'root'
+    })
+  })
+
+  it('非 Claude bot 不注入 auto-memory 守卫，但角色照旧注入', async () => {
+    await expect(
+      resolveBotSessionEnvForRecord({
+        bot: { id: 'bot-1', memoryRole: 'root' },
+        store: undefined,
+        record: envRecord({ provider: 'codex' }),
+        launch
+      })
+    ).resolves.toEqual({ YARD_BOT_ROLE: 'root' })
   })
 })

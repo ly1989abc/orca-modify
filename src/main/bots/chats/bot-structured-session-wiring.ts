@@ -52,8 +52,9 @@ import {
   mergeBotEffectiveSkillRepoIds,
   type BotProjectRuntimeEnvStore
 } from '../workspaces/bot-project-runtime-env'
-import { resolveBotSessionEnvForRecord } from '../bot-session-env-wiring'
+import { botSessionEnvResolver } from '../bot-session-env-wiring'
 import { appendBotProjectMemoryForRecord } from '../bot-project-memory'
+import type { YardBotWiringOptions, YardBotWiringStore } from '../yard-bot-wiring-types'
 import { getBotMcpWorkspaceKey } from '../workspaces/bot-project-session-context'
 import { syncBotLinkedSkills } from '../bot-linked-skills-sync'
 import type { SessionPartyReader } from '../../runtime/orchestration/addressing/session-party-reader'
@@ -71,8 +72,9 @@ export function botStructuredSessionWiring(
       getBots?: () => readonly Bot[]
       getRepos: () => readonly Repo[]
       getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0] &
-        NewChatPermissionSettings & { memoryHost?: string | null }
-    } & BotProjectRuntimeEnvStore
+        NewChatPermissionSettings
+    } & BotProjectRuntimeEnvStore &
+      YardBotWiringStore
     /** First-run setup's end, each bot's MEMORY.md, and what a Home Chat's switch or clear saves. */
     bots: Pick<BotController, 'endFirstRun' | 'memory' | 'setHome' | 'homeCleared'>
     /** The bot's chats as a turn end reads them. */
@@ -100,11 +102,9 @@ export function botStructuredSessionWiring(
     scrubToolSecrets?: (bot: Bot, agent?: BotAgent) => Promise<void>
     /** Connected iMessage bot id on this host, if paired. */
     imessageBotId?: () => string | null
-    /** The model-router gateway's env for a bot's sessions; absent injects nothing. */
-    routerEnv?: () => Promise<Record<string, string>>
     /** The orchestration database, once one exists: it names the workers started in a bot's home. */
     orchestrationDb?: () => SessionPartyReader | null
-  }
+  } & YardBotWiringOptions
 ): Required<
   Pick<
     StructuredAgentSessionRuntimeDeps,
@@ -210,14 +210,11 @@ export function botStructuredSessionWiring(
       const base = await sessionInstructions(bot, record, launchDirectory, linkedSkills, eachStart)
       return appendBotProjectMemoryForRecord(base, bot, deps.store(), record, launchDirectory)
     },
-    resolveSessionEnv: (record, launch) =>
-      resolveBotSessionEnvForRecord({
-        bot: botOfRecord(record),
-        store: deps.store(),
-        record,
-        launch,
-        ...(deps.routerEnv ? { routerEnv: deps.routerEnv } : {})
-      }),
+    resolveSessionEnv: botSessionEnvResolver({
+      botOfRecord,
+      store: deps.store,
+      routerEnv: deps.routerEnv
+    }),
     // The agent turned its roots down after launch: its next turn gets the list.
     reportSessionLinkedSkills: (sessionId, linkedSkills) => {
       // Later links reach it as a list with paths; an empty folder left it nothing to resend.
