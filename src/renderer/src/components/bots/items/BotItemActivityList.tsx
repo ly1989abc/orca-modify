@@ -16,12 +16,12 @@ import {
   botItemWorkerStopReason,
   type BotItemActivityEntry
 } from '../../../../../shared/bots/items/bot-item-activity'
-import { showsBotItemSenderHeader } from '../../../../../shared/bots/items/bot-item-actor-name'
 import { BotItemCommentCard } from './BotItemCommentCard'
+import { BotItemCommentDeliveryList } from './BotItemCommentDeliveryList'
+import { botItemActivityRows, botItemActivitySlots } from './bot-item-activity-slots'
 import { useBotItemOffline } from './bot-item-offline-context'
 import { WorkerStateIcon } from '../chat-tree/BotChatTreeWorkerRow'
 import { botItemWorkerState } from '../../../../../shared/bots/items/bot-item-link-rows'
-import { BotItemWaitCard } from './BotItemWaitCard'
 import { BotItemCommentWaitCard } from './BotItemCommentWaitCard'
 import {
   botItemAnswerTo,
@@ -29,18 +29,13 @@ import {
 } from '../../../../../shared/bots/items/bot-item-comment-wait'
 import {
   BOT_ITEM_RAIL_FADES,
-  BOT_ITEM_RAIL_GAP,
   BOT_ITEM_RAIL_ICON,
   BOT_ITEM_RAIL_OVER,
   BOT_ITEM_RAIL_ROW,
   BOT_ITEM_RAIL_UNDER
 } from './bot-item-activity-rail'
 import { revealBotItemComment } from './bot-item-comment-reveal'
-import {
-  BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE,
-  BOT_ITEM_COMMENT_SLOT_ATTRIBUTE,
-  useBotItemActivityWindow
-} from './use-bot-item-activity-window'
+import { useBotItemActivityWindow } from './use-bot-item-activity-window'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 import {
   BotItemActivityCard,
@@ -54,33 +49,6 @@ import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../shared/native-cha
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 
 type WorkerEntry = Extract<BotItemActivityEntry, { kind: 'worker' }>
-
-type ActivitySlot =
-  | { kind: 'entry'; key: string; at: number; entry: BotItemActivityEntry }
-  | { kind: 'wait'; key: string; at: number; text: string }
-
-/** The Waiting card takes its own place in time rather than trailing later comments. */
-function botItemActivitySlots(
-  entries: readonly BotItemActivityEntry[],
-  wait: { text: string; at: number } | null,
-  waitKey: string | null,
-  waitFallbackKey: string
-): ActivitySlot[] {
-  const slots: ActivitySlot[] = entries
-    .filter((entry) => !wait || entry.key !== waitKey)
-    .map((entry) => ({ kind: 'entry', key: entry.key, at: entry.at, entry }))
-  if (wait) {
-    const waitSlot: ActivitySlot = {
-      kind: 'wait',
-      key: waitKey ?? waitFallbackKey,
-      at: wait.at,
-      text: wait.text
-    }
-    const index = slots.findIndex((slot) => slot.at > wait.at)
-    slots.splice(index === -1 ? slots.length : index, 0, waitSlot)
-  }
-  return slots
-}
 
 function workerAgentMonogram(agent: string): string {
   const parts = agent
@@ -192,11 +160,6 @@ function WorkerFinishBody({ entry }: { entry: WorkerEntry }): React.JSX.Element 
   )
 }
 
-// Guessed heights of rows not drawn yet: a clamped comment, a one-line row, an event's card.
-const COMMENT_HEIGHT = 150
-const LINE_HEIGHT = 28
-const EVENT_HEIGHT = 64
-
 export function BotItemActivityList({
   bot,
   item,
@@ -230,28 +193,10 @@ export function BotItemActivityList({
   const askId = item.waitingAsk ?? item.question?.eventId
   const wait = item.status === 'waiting' ? item.wait : null
   const slots = botItemActivitySlots(entries, wait, waitKey, `wait:${item.uid}`)
-  const rows = slots.map((slot) => {
-    if (slot.kind === 'wait') {
-      return { key: slot.key, estimate: EVENT_HEIGHT, keep: true }
-    }
-    const entry = slot.entry
-    return {
-      key: slot.key,
-      estimate:
-        entry.kind === 'comment'
-          ? COMMENT_HEIGHT
-          : (entry.kind === 'worker' && entry.phase === 'started') ||
-              (entry.kind === 'event' && !showsBotItemSenderHeader(entry.event.actor))
-            ? LINE_HEIGHT
-            : EVENT_HEIGHT,
-      // The ask the item opens on and the one being answered hold what the owner picked.
-      keep:
-        entry.kind === 'comment' &&
-        (entry.waiting ||
-          entry.event.id === askId ||
-          entry.event.id === liveAskId ||
-          entry.event.id === quickReplies?.steps?.askId)
-    }
+  const rows = botItemActivityRows(slots, {
+    askId,
+    liveAskId,
+    quickReplyAskId: quickReplies?.steps?.askId
   })
   const {
     listRef: list,
@@ -284,19 +229,7 @@ export function BotItemActivityList({
       (at < lastAt || waitShown) && BOT_ITEM_RAIL_UNDER,
       at === lastAt && unanswered && BOT_ITEM_RAIL_FADES
     )
-  const activityRow = (slot: ActivitySlot): React.JSX.Element => {
-    if (slot.kind === 'wait') {
-      return (
-        <BotItemWaitCard
-          bot={bot}
-          item={item}
-          event={waitEntry?.kind === 'event' ? waitEntry.event : undefined}
-          text={slot.text}
-          at={slot.at}
-        />
-      )
-    }
-    const entry = slot.entry
+  const activityRow = (entry: BotItemActivityEntry): React.JSX.Element => {
     if (entry.kind === 'comment') {
       return (
         <BotItemCommentCard
@@ -350,24 +283,17 @@ export function BotItemActivityList({
         onClickCapture={keepTouched}
         className="@container/item-activity relative flex flex-col"
       >
-        {slots.map((slot, index) => {
-          const row = rows[index]!
-          const drawn = isDrawn(row, index)
-          return (
-            <div
-              key={slot.key}
-              {...{ [BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE]: slot.key }}
-              {...(slot.kind === 'entry' && slot.entry.kind === 'comment'
-                ? { [BOT_ITEM_COMMENT_SLOT_ATTRIBUTE]: slot.entry.event.id }
-                : null)}
-              // Not drawn: the slot itself is the gap, so the reader anchor holds a node that stays.
-              style={drawn ? undefined : { height: gapHeight(row) }}
-              className={cn(rail(index), !drawn && BOT_ITEM_RAIL_GAP)}
-            >
-              {drawn ? activityRow(slot) : null}
-            </div>
-          )
-        })}
+        <BotItemCommentDeliveryList
+          bot={bot}
+          item={item}
+          waitEvent={waitEntry?.kind === 'event' ? waitEntry.event : undefined}
+          slots={slots}
+          rows={rows}
+          isDrawn={isDrawn}
+          gapHeight={gapHeight}
+          rail={rail}
+          renderEntry={activityRow}
+        />
         {/* Last, as sent: never placed by this machine's clock among the host's events. */}
         {pending?.shown.map((comment, index) => {
           const row = botItemPendingCommentRow(comment, {

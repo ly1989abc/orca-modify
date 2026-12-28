@@ -6,19 +6,14 @@ import type {
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { escapeRegex } from '../../../../../shared/text/regex-escaping'
 import { defaultFileSearchState } from '../editor/search/file-search-state'
-import { readBots } from '@/lib/bot-catalog-snapshot'
-import { selectBotsEnabled } from '@/lib/bots-enabled'
-import {
-  resolveFileExplorerSourceWorktreeId,
-  type FileExplorerSourceTab
-} from '@/lib/workspace/explorer/file-explorer-source'
+import * as yardFileExplorerSource from './yard-file-explorer-source'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
 // Why: never reset or reused, so a scan admitted before any seed can always tell it is stale,
 // even after the seed is consumed or the workspace's search state is purged and recreated.
 let lastFileSearchRevision = 0
 
-export type RightSidebarState = {
+export type RightSidebarState = yardFileExplorerSource.YardFileExplorerSourceState & {
   rightSidebarOpen: boolean
   /** In memory, set only on a bot page: the workspace choice its panel stands in for, which is what persists. */
   rightSidebarOpenBeforeBots: boolean | null
@@ -37,9 +32,6 @@ export type RightSidebarState = {
   /** Explicit folder choices for this session, retained when Settings unmounts the sidebar. */
   rightSidebarTabByWorktree: Record<string, ActiveRightSidebarTab>
   rightSidebarExplorerViewByWorktree: Record<string, RightSidebarExplorerView>
-  /** In memory: the Explorer/search source each bot chat chose; absent defaults to its workspace. */
-  fileExplorerSourceByChatTabId: Record<string, FileExplorerSourceTab>
-  setFileExplorerSource: (chatTabId: string, source: FileExplorerSourceTab) => void
   /** In memory: the tab the mounted sidebar renders, which differs from rightSidebarTab when that tab is hidden here. */
   rightSidebarEffectiveTab: ActiveRightSidebarTab | null
   activityBarOrder: string[]
@@ -81,7 +73,6 @@ export function createRightSidebarState(set: AppStoreSet, _get: AppStoreGet): Ri
     aiVaultSearchFocusRequested: false,
     rightSidebarTabByWorktree: {},
     rightSidebarExplorerViewByWorktree: {},
-    fileExplorerSourceByChatTabId: {},
     rightSidebarEffectiveTab: null,
     activityBarPosition: 'top',
     activityBarOrder: [],
@@ -124,7 +115,7 @@ export function createRightSidebarState(set: AppStoreSet, _get: AppStoreGet): Ri
       ),
     showRightSidebarFiles: () =>
       set((s) => {
-        const id = resolveFileExplorerSourceWorktreeId(s, selectBotsEnabled(s) ? readBots() : [])
+        const id = yardFileExplorerSource.resolveWorktreeId(s)
         const search = id ? s.fileSearchStateByWorktree[id] : undefined
         const revision = ++lastFileSearchRevision
         return {
@@ -164,7 +155,7 @@ export function createRightSidebarState(set: AppStoreSet, _get: AppStoreGet): Ri
       }),
     showRightSidebarSearch: (payload) =>
       set((s) => {
-        const id = resolveFileExplorerSourceWorktreeId(s, selectBotsEnabled(s) ? readBots() : [])
+        const id = yardFileExplorerSource.resolveWorktreeId(s)
         const next = {
           rightSidebarOpen: true,
           rightSidebarTab: 'explorer' as const,
@@ -238,17 +229,7 @@ export function createRightSidebarState(set: AppStoreSet, _get: AppStoreGet): Ri
     clearAiVaultSearchFocusRequest: () => set({ aiVaultSearchFocusRequested: false }),
     setRightSidebarEffectiveTab: (tab) =>
       set((s) => (s.rightSidebarEffectiveTab === tab ? {} : { rightSidebarEffectiveTab: tab })),
-    setFileExplorerSource: (chatTabId, source) =>
-      set((s) =>
-        s.fileExplorerSourceByChatTabId[chatTabId] === source
-          ? {}
-          : {
-              fileExplorerSourceByChatTabId: {
-                ...s.fileExplorerSourceByChatTabId,
-                [chatTabId]: source
-              }
-            }
-      ),
-    setActivityBarPosition: (position) => set({ activityBarPosition: position })
+    setActivityBarPosition: (position) => set({ activityBarPosition: position }),
+    ...yardFileExplorerSource.createYardFileExplorerSource(set)
   }
 }
