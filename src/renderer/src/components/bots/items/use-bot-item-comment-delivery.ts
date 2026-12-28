@@ -1,9 +1,17 @@
 import { type Dispatch, type SetStateAction, useEffect } from 'react'
 import type { BotItemCommentDelivery } from '../../../../../shared/bots/bot-item-comment-delivery'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
-import { mergeBotItemEvents } from '../../../../../shared/bots/items/bot-item-merge'
+import type { BotItemShow } from './use-bot-items'
 
-export function mergeBotItemCommentDelivery(
+export type BotItemViewLoaded = {
+  item: BotItem
+  events: BotItemEvent[]
+  earlierCursor: string | null
+  eventsRead: boolean
+  commentDelivery?: Readonly<Record<string, BotItemCommentDelivery>>
+}
+
+export function merge(
   previous: Readonly<Record<string, BotItemCommentDelivery>>,
   incoming: Readonly<Record<string, BotItemCommentDelivery>> | undefined
 ): Readonly<Record<string, BotItemCommentDelivery>> {
@@ -11,7 +19,7 @@ export function mergeBotItemCommentDelivery(
 }
 
 /** Polls while any owner comment's delivery is not terminal (replied). */
-export function useBotItemCommentDeliveryPolling(
+export function usePolling(
   commentDelivery: Readonly<Record<string, BotItemCommentDelivery>> | undefined,
   attempt: number,
   bumpAttempt: Dispatch<SetStateAction<number>>
@@ -28,34 +36,24 @@ export function useBotItemCommentDeliveryPolling(
   }, [attempt, bumpAttempt, pending])
 }
 
-export type BotItemViewLoaded = {
-  item: BotItem
-  events: BotItemEvent[]
-  earlierCursor: string | null
-  eventsRead: boolean
-  commentDelivery: Readonly<Record<string, BotItemCommentDelivery>>
-}
-
-/** A re-read that changed nothing keeps the shown state, so the open item doesn't redraw. */
-export function withBotItemChanges(
-  prev: BotItemViewLoaded | null,
-  item: BotItem,
-  added: BotItemEvent[],
+/** Adds the latest delivery state to a shown load, keeping it when neither delivery nor load changed. */
+export function withDelivery(
+  loaded: BotItemViewLoaded | null,
   commentDelivery: Readonly<Record<string, BotItemCommentDelivery>>
 ): BotItemViewLoaded | null {
-  if (!prev) {
-    return prev
+  if (!loaded) {
+    return loaded
   }
-  const events = added.length > 0 ? mergeBotItemEvents(prev.events, added) : prev.events
-  const sameItem = JSON.stringify(item) === JSON.stringify(prev.item)
-  const sameDelivery = JSON.stringify(commentDelivery) === JSON.stringify(prev.commentDelivery)
-  if (sameItem && events.length === prev.events.length && sameDelivery) {
-    return prev
+  if (JSON.stringify(commentDelivery) === JSON.stringify(loaded.commentDelivery)) {
+    return loaded
   }
-  return {
-    ...prev,
-    item: sameItem ? prev.item : item,
-    events,
-    commentDelivery: sameDelivery ? prev.commentDelivery : commentDelivery
-  }
+  return { ...loaded, commentDelivery }
+}
+
+/** The delivery state an earlier page adds to the shown owner comment states. */
+export function mergeEarlier(
+  prev: BotItemViewLoaded,
+  page: BotItemShow
+): Readonly<Record<string, BotItemCommentDelivery>> {
+  return merge(prev.commentDelivery ?? {}, page.commentDelivery)
 }

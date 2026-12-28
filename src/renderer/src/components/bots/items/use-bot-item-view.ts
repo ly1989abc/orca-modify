@@ -17,19 +17,13 @@ import {
 } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
-import type { BotItemCommentDelivery } from '../../../../../shared/bots/bot-item-comment-delivery'
 import { mergeBotItemEvents } from '../../../../../shared/bots/items/bot-item-merge'
 import {
   addBotItemViewReread,
   rereadBotItemViews
 } from '../../../../../shared/bots/items/bot-item-view-rereads'
 import { showBotItem, type BotItemShow } from './use-bot-items'
-import {
-  mergeBotItemCommentDelivery,
-  type BotItemViewLoaded,
-  useBotItemCommentDeliveryPolling,
-  withBotItemChanges
-} from './use-bot-item-comment-delivery'
+import * as deliveries from './use-bot-item-comment-delivery'
 
 export type OwnerCheckResult = 'present' | 'deleted' | 'forbidden' | 'failed'
 
@@ -55,14 +49,20 @@ export type BotItemViewRead = {
   /** The host has no such item any more; the last read, if any, stays up. */
   deleted: boolean
   /** Each owner comment event's delivery state, by event id. */
-  commentDelivery?: Readonly<Record<string, BotItemCommentDelivery>>
+  commentDelivery?: deliveries.BotItemViewLoaded['commentDelivery']
   /** The host refused access to the item. */
   forbidden?: boolean
   loadEarlier: () => void
   retry: () => void
 }
 
-type Loaded = BotItemViewLoaded
+type Loaded = {
+  item: BotItem
+  events: BotItemEvent[]
+  earlierCursor: string | null
+  eventsRead: boolean
+  commentDelivery?: deliveries.BotItemViewLoaded['commentDelivery']
+}
 
 // The items shown last, so reopening one (Back, then the same row; a step back) paints at once.
 const SHOWN_LIMIT = 20
@@ -93,8 +93,8 @@ const loadedFrom = (page: BotItemShow): Loaded => ({
   item: page.item,
   events: page.events,
   earlierCursor: page.earlierCursor ?? null,
-  eventsRead: true,
-  commentDelivery: page.commentDelivery ?? {}
+  commentDelivery: page.commentDelivery ?? {},
+  eventsRead: true
 })
 
 /** Re-reads what changed on the item in each of its open views, as a host's change notice does. */
@@ -110,9 +110,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
   const [loaded, setLoaded] = useState<Loaded | null>(
     () =>
       shown.get(key) ??
-      (listed
-        ? { item: listed, events: [], earlierCursor: null, eventsRead: false, commentDelivery: {} }
-        : null)
+      (listed ? { item: listed, events: [], earlierCursor: null, eventsRead: false } : null)
   )
   const [failed, setFailed] = useState(false)
   const [earlierFailed, setEarlierFailed] = useState(false)
@@ -169,12 +167,12 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
           // Changes since: only the events after the newest one shown.
           let after = known.events.at(-1)?.id
           let item = known.item
-          let commentDelivery = known.commentDelivery
+          let delivery = known.commentDelivery ?? {}
           const added: BotItemEvent[] = []
           for (;;) {
             const page = await showBotItem(ref, uid, after ? { after } : { newest: true })
             item = page.item
-            commentDelivery = mergeBotItemCommentDelivery(commentDelivery, page.commentDelivery)
+            delivery = deliveries.merge(delivery, page.commentDelivery)
             added.push(...page.events.filter((event) => event.id !== after))
             if (!page.nextCursor || !after) {
               break
@@ -182,7 +180,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
             after = page.nextCursor
           }
           if (live) {
-            setLoaded((prev) => withBotItemChanges(prev, item, added, commentDelivery))
+            setLoaded((prev) => deliveries.withDelivery(withChanges(prev, item, added), delivery))
           }
         }
         if (live) {
@@ -240,7 +238,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     retry?.()
   }, [hostId, id, uid])
 
-  useBotItemCommentDeliveryPolling(loaded?.commentDelivery, attempt, setAttempt)
+  deliveries.usePolling(loaded?.commentDelivery, attempt, setAttempt)
 
   const loadEarlier = useCallback(() => {
     const before = current.current.loaded?.earlierCursor
@@ -265,10 +263,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
             ? {
                 ...prev,
                 events: mergeBotItemEvents(page.events, prev.events),
-                commentDelivery: mergeBotItemCommentDelivery(
-                  prev.commentDelivery,
-                  page.commentDelivery
-                ),
+                commentDelivery: deliveries.mergeEarlier(prev, page),
                 earlierCursor: page.earlierCursor ?? null
               }
             : prev
@@ -309,6 +304,19 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     loadEarlier,
     retry: earlierFailed ? loadEarlier : () => setAttempt((value) => value + 1)
   }
+}
+
+/** A re-read that changed nothing keeps the shown state, so the open item doesn't redraw. */
+function withChanges(prev: Loaded | null, item: BotItem, added: BotItemEvent[]): Loaded | null {
+  if (!prev) {
+    return prev
+  }
+  const events = added.length > 0 ? mergeBotItemEvents(prev.events, added) : prev.events
+  const sameItem = JSON.stringify(item) === JSON.stringify(prev.item)
+  if (sameItem && events.length === prev.events.length) {
+    return prev
+  }
+  return { ...prev, item: sameItem ? prev.item : item, events }
 }
 
 function isItemGone(error: unknown): boolean {
