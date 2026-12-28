@@ -24,6 +24,7 @@ const HOUR = 60 * MINUTE
 type SetupOptions = {
   thresholdTokens?: number
   minIntervalMs?: number
+  omitThresholdSetting?: boolean
   asleep?: boolean
   promptCacheClock?: () => AgentSessionPromptCacheClock | null
 }
@@ -45,8 +46,12 @@ async function setup(options: SetupOptions = {}) {
       logger: logging.logger,
       idleCompaction: {
         enabled: () => true,
-        contextThresholdTokens: () =>
-          options.thresholdTokens ?? DEFAULT_CONTEXT_THRESHOLD_COMPACTION_TOKENS,
+        ...(options.omitThresholdSetting
+          ? {}
+          : {
+              contextThresholdTokens: () =>
+                options.thresholdTokens ?? DEFAULT_CONTEXT_THRESHOLD_COMPACTION_TOKENS
+            }),
         ...(options.minIntervalMs !== undefined
           ? { contextThresholdMinIntervalMs: () => options.minIntervalMs! }
           : {})
@@ -223,6 +228,25 @@ it('compacts an idle chat once its context reaches the threshold and audits the 
       thresholdTokens: 250_000
     })
     await eventually(() => expect(ctx.audit('compaction request completed')).toHaveLength(1))
+  } finally {
+    await ctx.rig.dispose()
+  }
+})
+
+it('defaults the threshold to 250k tokens and the cooldown to two hours', async () => {
+  const ctx = await setup({ omitThresholdSetting: true })
+  try {
+    await ctx.startTurn('turn-default-below')
+    await ctx.completeTurn('turn-default-below', 200_000)
+    await ctx.waitForSkip('belowThreshold')
+    await ctx.startTurn('turn-default-high')
+    await ctx.completeTurn('turn-default-high', 250_000)
+    await eventually(() => expect(ctx.rig.compact).toHaveBeenCalledTimes(1))
+    ctx.clock.now = NOW + HOUR
+    await ctx.startTurn('turn-default-cooldown')
+    await ctx.completeTurn('turn-default-cooldown', 300_000)
+    await ctx.waitForSkip('cooldown')
+    expect(ctx.rig.compact).toHaveBeenCalledTimes(1)
   } finally {
     await ctx.rig.dispose()
   }
