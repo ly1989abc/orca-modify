@@ -22,7 +22,6 @@ import {
 import { subscribeModelMenuInvalidation } from '@/runtime/native-chat/model-catalogs/model-menu-invalidation'
 import { parseStructuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { hostReadsSavedModelCatalogsOnly } from '../../../../shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -37,7 +36,6 @@ export function agentPickerModelCatalogReads(
   const { target, cliDiscoveryRuntime } = input
   const canDiscoverEfforts =
     input.hostCapabilities?.includes(AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY) === true
-  const canReadSavedOnly = hostReadsSavedModelCatalogsOnly(input.hostCapabilities)
   const pendingRelist = new Map<string, number>()
   let nextRelistToken = 1
   return {
@@ -46,10 +44,8 @@ export function agentPickerModelCatalogReads(
       waitForListing: boolean,
       signal: AbortSignal,
       relist = false,
-      selectedModel?: string,
-      savedOnly = false
+      selectedModel?: string
     ) => {
-      const readSavedOnly = savedOnly && canReadSavedOnly
       if (cliDiscoveryRuntime && agentPickerListsCliModels(entry)) {
         return readAgentPickerCliModelCatalog(entry.agent, cliDiscoveryRuntime)
       }
@@ -80,7 +76,6 @@ export function agentPickerModelCatalogReads(
                   ...(input.worktree ? { worktree: input.worktree } : {}),
                   agent: entry.agent,
                   ...(waitForListing ? { waitForListing } : {}),
-                  ...(readSavedOnly ? { savedOnly: true } : {}),
                   // The catalog this read answers from, on its host, lists again.
                   ...(supportsRelist ? { relist: true } : {})
                 }
@@ -95,7 +90,6 @@ export function agentPickerModelCatalogReads(
                   usesModelSpecificAcpEfforts(entry.agent)
                     ? { selectedModel }
                     : {}),
-                  ...(readSavedOnly ? { savedOnly: true } : {}),
                   ...(supportsRelist ? { relist: true } : {})
                 },
                 waitForListing,

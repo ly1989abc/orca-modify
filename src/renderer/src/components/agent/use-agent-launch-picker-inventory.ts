@@ -24,8 +24,7 @@ import {
   selectWorktreesByRepo,
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { useEffect, useMemo } from 'react'
-import { useLatestValue } from '@/lib/use-latest-handler'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { readHostAgentLaunchDefaults } from '../../runtime/agent-launch-settings/agent-launch-settings-transport'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { buildRouteInputForStatuses } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
@@ -36,10 +35,8 @@ import { readHostStructuredAgentsForRuntime } from '@/runtime/native-chat/agent-
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { resolveWorktreeModelDiscoveryRuntime } from '../native-chat/session/options/catalog/native-chat-session-option-discovery'
 import { agentPickerListsCliModels } from './agent-launch-picker-cli-model-catalog'
-import {
-  agentPickerModelCatalogReads,
-  readAgentPickerLaunchSupport
-} from './agent-launch-picker-host-reads'
+import { agentPickerModelCatalogReads } from './agent-picker-model-catalog-reads'
+import { readAgentPickerLaunchSupport } from './agent-launch-picker-host-reads'
 import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import {
@@ -81,7 +78,10 @@ export function useAgentLaunchPickerInventorySource(
     readLocalRuntimeCapabilityObservation,
     readLocalRuntimeCapabilityObservation
   )
-  const selectedRef = useLatestValue(selected)
+  const selectedRef = useRef(selected)
+  useLayoutEffect(() => {
+    selectedRef.current = selected
+  }, [selected])
   const context = model.state === 'settled' ? model.pickerContext : undefined
   const state = store.getState()
   const settings = context ? context.settings : state.settings

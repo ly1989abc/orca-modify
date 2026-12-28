@@ -33,7 +33,7 @@ export function requeueAgentPickerCatalogs(
   jobs: AgentPickerCatalogJob[],
   queued: { catalog: Set<number>; refresh: Set<number> },
   matches: (view: AgentPickerEntry) => boolean,
-  mode?: 'relist' | 'invalidate' | 'demand'
+  mode?: 'relist' | 'invalidate'
 ): AgentPickerEntry[] {
   return jobs.reduce((next, job, index) => {
     const view = next[job.index]
@@ -41,7 +41,7 @@ export function requeueAgentPickerCatalogs(
       return next
     }
     jobs[index] =
-      mode === 'invalidate' || mode === 'demand'
+      mode === 'invalidate'
         ? resetAgentPickerJob(job)
         : mode === 'relist'
           ? { index: job.index, relist: true }

@@ -2,9 +2,9 @@ import { expect, it } from 'vitest'
 import {
   demandAgentPickerModelEfforts,
   observeAgentPickerAcquisition,
-  retryAgentPickerCatalog,
-  selectAgentPickerCatalog
+  retryAgentPickerCatalog
 } from './agent-launch-picker-acquisition'
+import { selectAgentPickerCatalog } from './agent-picker-acquisition-selection'
 import { agentLaunchSetupState } from './agent-launch-setup-state'
 import {
   agentPickerDraft,
@@ -304,7 +304,7 @@ it('reads only the selected agent with demand and leaves other agents saved-only
     'lazy-selected-demand',
     [claude, codex],
     {
-      catalog: async (entry, _wait, _signal, _relist, _model, savedOnly) => {
+      catalog: async (entry, _wait, _signal, _relist, _model, savedOnly = false) => {
         calls.push([entry.agent, savedOnly])
         return savedOnly ? catalog(`${entry.agent}-saved`) : catalog(`${entry.agent}-fresh`)
       },
@@ -326,6 +326,50 @@ it('reads only the selected agent with demand and leaves other agents saved-only
   selectAgentPickerCatalog('lazy-selected-demand', 'codex')
   await settle()
   expect(calls).toContainEqual(['codex', false])
+  expect(modelOf('codex')).toBe('codex-fresh')
+  stop()
+})
+
+it('re-reads a selected agent fully while its saved-only read is still in flight', async () => {
+  const claude: AgentPickerEntry = { ...ENTRY, agent: 'claude', label: 'Claude' }
+  const codex: AgentPickerEntry = { ...ENTRY, agent: 'codex', label: 'Codex' }
+  const calls: [string, boolean | undefined][] = []
+  let shown: AgentPickerEntry[] = []
+  let resolveSaved: ((result: AgentPickerEntry['catalog']) => void) | undefined
+  const stop = observeAgentPickerAcquisition(
+    'selected-during-saved-read',
+    [claude, codex],
+    {
+      catalog: (entry, _wait, _signal, _relist, _model, savedOnly = false) => {
+        calls.push([entry.agent, savedOnly])
+        if (entry.agent === 'codex' && savedOnly) {
+          return new Promise((resolve) => {
+            resolveSaved = resolve
+          })
+        }
+        return Promise.resolve(
+          savedOnly ? catalog(`${entry.agent}-saved`) : catalog(`${entry.agent}-fresh`)
+        )
+      },
+      support: async () => undefined
+    },
+    { publish: (entries) => (shown = entries), selected: () => 'claude' }
+  )
+  await settle()
+  expect(calls).toEqual([
+    ['claude', false],
+    ['codex', true]
+  ])
+
+  selectAgentPickerCatalog('selected-during-saved-read', 'codex')
+  await settle()
+  expect(calls).toContainEqual(['codex', false])
+  resolveSaved?.(catalog('codex-saved'))
+  await settle()
+  const modelOf = (agent: string): string | undefined => {
+    const entry = shown.find((row) => row.agent === agent)
+    return entry && entry.catalog.origin !== 'unknown' ? entry.catalog.models[0]?.id : undefined
+  }
   expect(modelOf('codex')).toBe('codex-fresh')
   stop()
 })

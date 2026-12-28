@@ -8,10 +8,8 @@ vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
   callStructuredAgentSession
 }))
 
-import {
-  agentPickerModelCatalogReads,
-  readAgentPickerLaunchSupport
-} from './agent-launch-picker-host-reads'
+import { agentPickerModelCatalogReads } from './agent-picker-model-catalog-reads'
+import { readAgentPickerLaunchSupport } from './agent-launch-picker-host-reads'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { AGENT_SESSION_MODEL_CATALOG_SAVED_ONLY_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 
@@ -90,6 +88,31 @@ describe('agentPickerModelCatalogReads saved-only reads', () => {
       TARGET,
       'agentSession.modelCatalog',
       { agent: 'antigravity', worktree: 'id:wt-1' }
+    )
+  })
+
+  it('sends savedOnly for non-selected rows of other agents through the shared menu read', async () => {
+    callStructuredAgentSession.mockResolvedValue({ origin: 'unknown' })
+    const signal = new AbortController().signal
+    const reads = agentPickerModelCatalogReads({
+      target: TARGET,
+      worktree: 'id:wt-1',
+      hostCapabilities: [AGENT_SESSION_MODEL_CATALOG_SAVED_ONLY_RUNTIME_CAPABILITY]
+    })
+
+    await reads.catalog(
+      { ...entry, agent: 'claude', label: 'Claude' },
+      false,
+      signal,
+      false,
+      undefined,
+      true
+    )
+    expect(callStructuredAgentSession).toHaveBeenLastCalledWith(
+      TARGET,
+      'agentSession.modelCatalog',
+      { agent: 'claude', worktree: 'id:wt-1', savedOnly: true },
+      { beforeSend: expect.any(Function) }
     )
   })
 })
