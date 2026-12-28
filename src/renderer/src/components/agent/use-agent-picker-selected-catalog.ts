@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react'
-import { selectAgentPickerCatalog } from './agent-launch-picker-acquisition'
+import { selectAgentPickerCatalog } from './agent-picker-acquisition-selection'
 
 /** Non-selected agents read saved catalogs only; selecting one may start its listing. */
 export function useAgentPickerSelectedCatalog(
