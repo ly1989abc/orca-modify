@@ -21,7 +21,12 @@ function callUpdate(
   } = {}
 ) {
   const update = vi.fn(async (updates: Record<string, unknown>) => updates)
-  const runtime = { clientSettings: { update }, getClientSettings: () => ({}) }
+  const runtime = {
+    parts: {
+      commands: { clientSettings: { update } },
+      host: { getClientSettings: () => ({}) }
+    }
+  }
   const result =
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard runs before reading the typed params or runtime; test supplies a minimal context.
     (settingsUpdate.handler as unknown as (p: unknown, c: unknown) => Promise<unknown>)(
