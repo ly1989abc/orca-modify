@@ -258,12 +258,22 @@ describe('closeBotItemChatOnItemClosed', () => {
     }
   }
 
+  async function settleWorking(r: QueuedMessageTestRig) {
+    const sent = await r.workingSend()
+    await r.settleAccepted(sent, 'Worked on it')
+    await eventually(async () => {
+      const { runtimeState } = r.host.collaboratorsForTests()
+      expect(runtimeState.hasDeliveryWork(TASK_CHAT)).toBe(false)
+      expect(runtimeState.hasPendingIngress(TASK_CHAT)).toBe(false)
+      expect((await r.host.currentWork(TASK_CHAT))?.working()).toBe(false)
+    })
+  }
+
   it.each(['done', 'canceled'] as const)(
     'closes a visible unpinned side chat when its item is %s, keeps its history, and reopens it',
     async (status) => {
       const { rig: r, bot, runtime, place, addItem, store } = await setup()
-      const sent = await r.workingSend()
-      await r.settleAccepted(sent, 'Worked on it')
+      await settleWorking(r)
       const before = readAgentSessionRecordStore()!.getRecord(TASK_CHAT)!
       const uid = addItem(status)
       expect(place()).toBe('tab')
@@ -443,8 +453,7 @@ describe('closeBotItemChatOnItemClosed', () => {
 
   it('refuses the close when an item write lands during its async reads', async () => {
     const { rig: r, bot, runtime, place, addItem, itemWrites, setOnItemsRead } = await setup()
-    const sent = await r.workingSend()
-    await r.settleAccepted(sent, 'Worked on it')
+    await settleWorking(r)
     addItem('done')
     setOnItemsRead(() => itemWrites.bump())
 
