@@ -120,6 +120,7 @@ const {
   getWindowsInstallerArtifactName,
   getWindowsUpdateChannelPublishOptions
 } = require('./windows-package-architecture.cjs')
+const { resolveYardBuilderOverrides } = require('./yard-builder-overrides.cjs')
 
 applyWindowsInstallerArchiveFilter()
 const {
@@ -159,40 +160,6 @@ const {
 } = require('./scripts/desktop-distribution/macos/thin-macos-fat-binaries.cjs')
 const { generateNodeCompileCache } = require('./scripts/generate-node-compile-cache.cjs')
 
-// Yard release signing identities only. Unset while releases are unsigned so app-update.yml omits
-// publisherName instead of trusting upstream Orca subjects; set ORCA_WIN_PUBLISHER_NAMES to one
-// name/CN/DN or a JSON array once Yard owns a signing identity.
-function parseWindowsPublisherNames(raw) {
-  const value = raw?.trim()
-  if (!value) {
-    return null
-  }
-  if (!value.startsWith('[')) {
-    return [value]
-  }
-  const invalid = () =>
-    new Error('ORCA_WIN_PUBLISHER_NAMES must be a publisher name or a JSON array of names')
-  let names
-  try {
-    names = JSON.parse(value)
-  } catch {
-    throw invalid()
-  }
-  if (
-    !Array.isArray(names) ||
-    names.length === 0 ||
-    names.some((name) => typeof name !== 'string' || name.trim().length === 0)
-  ) {
-    throw invalid()
-  }
-  return names.map((name) => name.trim())
-}
-
-const WINDOWS_RELEASE_PUBLISHER_NAMES = parseWindowsPublisherNames(
-  process.env.ORCA_WIN_PUBLISHER_NAMES
-)
-const LINUX_MAINTAINER = process.env.ORCA_LINUX_MAINTAINER?.trim() || 'ly1989abc'
-
 // Dev channels need release bundle ID/signature/notarization so Squirrel.Mac accepts updates and macOS retains app identity.
 const isMacHourly = process.env.ORCA_MAC_HOURLY === '1'
 const isMacAdhoc = process.env.ORCA_MAC_ADHOC === '1'
@@ -228,7 +195,8 @@ const extraMetadata = buildElectronBuilderExtraMetadata({
 })
 // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
 const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
-const appId = 'com.lyhack.yard'
+const yardBuilderOverrides = resolveYardBuilderOverrides({ isWinDevChannel, devChannelRepo })
+const appId = yardBuilderOverrides.appId
 const featureWallResources = {
   from: 'resources/onboarding/feature-wall',
   to: 'onboarding/feature-wall'
@@ -392,7 +360,7 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId,
-  productName: 'Yard',
+  productName: yardBuilderOverrides.productName,
   protocols: [{ name: 'Orca', schemes: ['orca'] }],
   releaseInfo: createUpdateManifestReleaseInfo(),
   toolsets: { appimage: '1.0.3' },
@@ -983,17 +951,13 @@ module.exports = {
     })
   },
   win: {
-    executableName: 'Yard',
-    // SignPath signs Windows installers after packaging, so set release publisherName only from
-    // Yard's own ORCA_WIN_PUBLISHER_NAMES; unsigned builds omit it so app-update.yml never trusts
-    // upstream Orca subjects. Release keeps electron-updater's default Authenticode check.
-    // Unsigned dev channels omit it too, or updater signature checks reject dev updates and return to stable.
+    executableName: yardBuilderOverrides.winExecutableName,
+    // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
+    // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
     // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
     signtoolOptions: {
       sign: signWindowsUninstallerViaSignPath,
-      ...(isWinDevChannel || WINDOWS_RELEASE_PUBLISHER_NAMES == null
-        ? {}
-        : { publisherName: WINDOWS_RELEASE_PUBLISHER_NAMES })
+      ...yardBuilderOverrides.windowsPublisherOption
     },
     ...(isWinDevChannel ? { verifyUpdateCodeSignature: false } : {}),
     extraResources: [
@@ -1218,7 +1182,7 @@ module.exports = {
     ],
     // Keep local artifacts aligned with the release pipeline.
     target: ['AppImage', 'deb', 'rpm'],
-    maintainer: LINUX_MAINTAINER,
+    maintainer: yardBuilderOverrides.linuxMaintainer,
     category: 'Development;IDE'
   },
   appImage: {
@@ -1275,9 +1239,7 @@ module.exports = {
   npmRebuild: true,
   publish: {
     provider: 'github',
-    // Fork: app-update.yml points at our own releases so updates never come from upstream stablyai/orca.
-    owner: 'ly1989abc',
-    repo: devChannelRepo ?? 'orca-modify',
+    ...yardBuilderOverrides.publishTarget,
     // Keep main-repo releases draft until release-cut verifies all assets; early --publish always would expose missing Windows installers.
     releaseType: devChannelRepo ? 'prerelease' : 'draft',
     ...getWindowsUpdateChannelPublishOptions()
