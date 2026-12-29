@@ -1698,7 +1698,7 @@
 2 src/main/workspaces/catalog/provisioned-root-ssh-adoption.ts
 2 src/main/workspaces/catalog/repo-worktree-catalog-owner.ts
 5 src/main/workspaces/catalog/repo-worktrees.ts
-3 src/main/workspaces/cleanup/chat-history/deleted-bot-home-paths.ts
+3 src/main/workspaces/cleanup/chat-history/deleted-bot-home-tracking.ts
 1 src/main/workspaces/cleanup/chat-history/deleted-workspace-chat-history-host.ts
 1 src/main/workspaces/cleanup/chat-history/deleted-workspace-chat-history-sweep.ts
 1 src/main/workspaces/cleanup/chat-history/deleted-workspace-native-chats.ts
