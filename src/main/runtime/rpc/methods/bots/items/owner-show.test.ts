@@ -171,7 +171,9 @@ describe('bots.items.owner.show', () => {
         commentDelivery: { [key]: { state: 'delivered' } }
       })
 
-      db.db.prepare(`UPDATE messages SET read = 1 WHERE id = ?`).run(`${BOT_ITEM_MAIL_ID_PREFIX}${key}`)
+      db.db
+        .prepare(`UPDATE messages SET read = 1 WHERE id = ?`)
+        .run(`${BOT_ITEM_MAIL_ID_PREFIX}${key}`)
       expect(await callOwnerShow(host, params, db)).toMatchObject({
         commentDelivery: { [key]: { state: 'handled' } }
       })

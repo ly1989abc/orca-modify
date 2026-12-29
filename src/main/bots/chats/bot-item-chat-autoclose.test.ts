@@ -169,9 +169,7 @@ describe('closeBotItemChatOnItemClosed', () => {
           chatTabPersonOf: () => 'owner' as const,
           teammateChatTabSessionIds: () =>
             new Set(
-              [...tabPeople].flatMap(([id, held]) =>
-                held.some((p) => p !== 'owner') ? [id] : []
-              )
+              [...tabPeople].flatMap(([id, held]) => (held.some((p) => p !== 'owner') ? [id] : []))
             ),
           captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
           currentLocalStructuredSessionPresentation: () => null,

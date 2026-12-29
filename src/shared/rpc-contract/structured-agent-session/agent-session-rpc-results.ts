@@ -17,6 +17,7 @@ import type {
 } from '../../agent-session/agent-session-attachments'
 import type { AgentSessionWorkflowAgentTranscript } from '../../agent-session/background-tasks/agent-session-workflow-agent-transcript'
 import type { OrcaChatDeleteResult } from '../../agent-session/chat-deletion/orca-chat-delete'
+import type { AgentSessionCompactionResult } from '../../agent-session/conversation-context/agent-session-compaction-result'
 import type { AgentSessionConversationCommandResult } from '../../agent-session/conversation-context/agent-session-conversation-command'
 import type { AgentSessionAccountUsage } from '../../agent-session/lifecycle/accounts/agent-session-account-usage'
 import type { AgentSessionSignInEnv } from '../../agent-session/lifecycle/launch/agent-session-setup-commands'
@@ -90,6 +91,7 @@ export type AgentSessionRpcResults = {
   'agentSession.cancelUsageLimitContinue': { ok: true }
   'agentSession.close': { ok: true }
   'agentSession.commands': AgentSessionCommandsResult
+  'agentSession.compact': AgentSessionCompactionResult
   'agentSession.continuationContext': AgentSessionContinuationContext
   'agentSession.continueInterrupted': {
     sessionId: string

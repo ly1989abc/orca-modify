@@ -180,7 +180,8 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
     mailItemUids: (from) => mailItemUids(runtime.parts.orchestration.getOrchestrationDb(), from),
     isLookOpening: (botId, sessionId, clientMessageId) =>
       isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId),
-    injectionTrim: () => resolveBotInjectionTrimSettings(runtime.parts.host.requireStore().getSettings())
+    injectionTrim: () =>
+      resolveBotInjectionTrimSettings(runtime.parts.host.requireStore().getSettings())
   })
   return {
     turnEnded: (sessionId, turnId, ended) => botTurnEnded(runtime, sessionId, turnId, ended),

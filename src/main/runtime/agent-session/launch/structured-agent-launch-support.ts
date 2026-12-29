@@ -225,7 +225,7 @@ export async function structuredAgentHostLaunchSources(
     resolveShellEnvironmentPolicy: () => policy,
     resolveAgentLaunchEnv: () => overlay,
     resolveRouterEnv: () =>
-        routerSessionEnv(runtime.parts.host.requireStore().getSettings().routerGatewayUrl)
+      routerSessionEnv(runtime.parts.host.requireStore().getSettings().routerGatewayUrl)
   })
   const release = environment.bindCatalogSources([agent])
   signal.addEventListener('abort', release, { once: true })

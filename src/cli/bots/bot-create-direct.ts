@@ -1,7 +1,6 @@
 // `orca bot create --direct`: root/lead bots (with the owner's switch on) or the owner's terminal
 // create a bot now, instead of proposing a card with --offer.
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import type { Bot } from '../../shared/bot-types'
 import { BOTS_CREATE_BY_TL_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/create/bot-templates'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -114,7 +113,7 @@ export async function directCreate({
     ...(botToken ? { botToken } : {}),
     ...callerChat()
   }
-  const result = await client.call<{ bot: Bot }>('bots.createByTl', params, {
+  const result = await client.call('bots.createByTl', params, {
     requestSelection: {
       paramsForStatus: (raw) => {
         const capabilities = parseHostStatusCapabilities(raw)

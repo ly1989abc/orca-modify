@@ -185,6 +185,7 @@ export type BotRpcResults = {
   'bots.connector.offer': { offered: boolean; message: string }
   'bots.connectors': BotConnectorsView
   'bots.create': { bot: Bot }
+  'bots.createByTl': { bot: Bot }
   'bots.createOffer': { offered: boolean; message: string }
   'bots.delete': { deleted: boolean }
   'bots.discord.state': BotSlackResult<ConnectorDiscordState>

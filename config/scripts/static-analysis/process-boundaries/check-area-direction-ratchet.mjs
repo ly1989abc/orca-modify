@@ -68,6 +68,11 @@ const EXCEPTIONS = [
     why: 'translations are data that main reads too'
   },
   {
+    from: 'src/main/i18n/main-i18n.ts',
+    to: 'src/renderer/src/i18n/yard-locales/',
+    why: 'Yard locale overlay JSON is data that main and the renderer both read'
+  },
+  {
     from: 'src/renderer/src/runtime/usage-analytics/runtime-usage-provider-api.ts',
     to: 'src/preload/usage/usage-provider-api',
     why: 'builds the same API over RPC, for the web client and for remote hosts'

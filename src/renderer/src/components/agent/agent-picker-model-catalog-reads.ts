@@ -1,5 +1,4 @@
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
 import { usesModelSpecificAcpEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { hostReadsSavedModelCatalogsOnly } from '../../../../shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
@@ -31,16 +30,12 @@ export function agentPickerModelCatalogReads(input: CatalogReadsInput) {
       }
       // Saved-only reads never relist or wait, so they skip refresh tracking.
       if (entry.agent === 'antigravity') {
-        return callStructuredAgentSession<AgentSessionModelCatalogResult>(
-          target,
-          'agentSession.modelCatalog',
-          {
-            ...(input.worktree ? { worktree: input.worktree } : {}),
-            agent: entry.agent,
-            ...(waitForListing ? { waitForListing } : {}),
-            savedOnly: true
-          }
-        )
+        return callStructuredAgentSession(target, 'agentSession.modelCatalog', {
+          ...(input.worktree ? { worktree: input.worktree } : {}),
+          agent: entry.agent,
+          ...(waitForListing ? { waitForListing } : {}),
+          savedOnly: true
+        })
       }
       return readModelMenuCatalog(
         {

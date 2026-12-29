@@ -5,7 +5,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import type { AgentSessionCompactionResult } from '#shared/agent-session/conversation-context/agent-session-compaction-result'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 function chatSessionId(
   flags: Map<string, string | boolean>,
@@ -34,11 +34,9 @@ export const CHAT_COMPACT_HANDLER: CommandHandler = async ({ flags, client, json
     sessionId,
     ...(flags.get('idle') === true ? { idle: true } : {})
   }
-  const response = await client
-    .call<AgentSessionCompactionResult>('agentSession.compact', params)
-    .catch((error: unknown) => {
-      throw throwCompactRefusal(error, sessionId, client)
-    })
+  const response = await client.call('agentSession.compact', params).catch((error: unknown) => {
+    throw throwCompactRefusal(error, sessionId, client)
+  })
   const result = response.result
   if (result.state === 'skipped' && result.alreadyCompacted === true) {
     printResult(
@@ -79,7 +77,7 @@ function throwCompactRefusal(
   }
   if (
     error.message === 'structured_agent_session_unsupported' ||
-    error.code === 'method_not_found'
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_321)
   ) {
     const host = client.environmentSelector ?? 'this computer'
     return new RuntimeClientError(
