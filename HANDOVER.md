@@ -4,7 +4,7 @@
 
 ## 1. 项目定位
 
-Yard 是 [stablyai/orca](https://github.com/stablyai/orca) 的 fork（品牌 Yard，appId `com.lyhack.yard`，见 `config/electron-builder.config.cjs:187`）。两层架构：
+Yard 是 [stablyai/orca](https://github.com/stablyai/orca) 的 fork（品牌 Yard，appId `com.lyhack.yard`，见 `config/yard-builder-overrides.cjs`）。两层架构：
 
 - **编排节点**（本机 Yard 应用）：bot、chat、工作区、编排引擎；
 - **执行环境**（execution host，三种，见 `src/shared/execution-host/execution-host.ts`）：`local`（本机）、`ssh:<target>`（SSH 目标机）、`runtime:<environmentId>`（配对的 Orca server）。**远程执行 = paired environment，不只是 SSH**。
@@ -15,7 +15,7 @@ Yard 是 [stablyai/orca](https://github.com/stablyai/orca) 的 fork（品牌 Yar
 - 分支：`main`（上游镜像，只 fast-forward）、`fork/stable`（上游 main + 我们的补丁，发版只从这里出）、`feat/bot-workspace`（当前功能分支，领先 `fork/stable` 约 22 个提交，待并入）。
 - 构建（Windows）：`E:\works\build-yard2.bat` —— 调 `vcvars64`（VS 2022 C++ 工作负载）、`~/.cargo/bin` 入 PATH（Rust/MSVC），设 npmmirror 镜像，`pnpm run build:win`。依赖 Node 24 + pnpm 12 + Python 3（`docs/development.md`）。
 - 安装/升级：**覆盖安装**，先退出 Yard 再 `yard-windows-setup.exe /S`；不要卸载重装（丢快捷方式与关联）。
-- 更新通道：自有 fork 仓库（`config/electron-builder.config.cjs` 的 `publish` 与 `src/shared/updater/release-channel.ts` 的 `MAIN_RELEASE_REPO` 都指向 `ly1989abc/orca-modify`）。`--publish always` 出的是 **draft release，要手动点 Publish** 才对存量安装可见。
+- 更新通道：自有 fork 仓库（`config/yard-builder-overrides.cjs` 的 `publishTarget`，经 `config/electron-builder.config.cjs` 接入，与 `src/shared/updater/release-channel.ts` 的 `MAIN_RELEASE_REPO` 都指向 `ly1989abc/orca-modify`）。`--publish always` 出的是 **draft release，要手动点 Publish** 才对存量安装可见。
 
 ## 3. 已实现功能与代码落点（补丁清单见 FORK.md，此处列入口）
 
