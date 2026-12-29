@@ -20,7 +20,7 @@ import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routin
 import { closeFinishedBotChat, QUIET_BOT_CHAT_CLOSE_MS } from './bot-finished-chat-close'
 import { closeFinishedBotChatsOnStart, closeQuietBotChats } from './bot-finished-chat-sweeps'
 import { BotItemWriteRevisions } from '../items/bot-item-write-revisions'
-import { rememberDeletedBotHome } from '../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
+import { rememberDeletedBotHome } from '../../workspaces/cleanup/chat-history/deleted-bot-home-tracking'
 import { BotItemsStore } from '../items/bot-items-store'
 import type { TabPerson } from '../team-share/teammate-rules'
 import {

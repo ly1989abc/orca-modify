@@ -15,7 +15,8 @@ import { forgetHostChatFiles } from '../../../native-chat/chat-files/chat-file-c
 import { agentSessionRecordLastUsedAt } from '../../../runtime/agent-session/records/agent-session-record-forget'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import type { ChatHistoryCleanupAgentTotals } from '../../../telemetry/deleted-chats-telemetry'
-import { botHomeWorkspaceFolders, isLocalBotHomeDirectory } from './deleted-bot-home-paths'
+import { isLocalBotHomeDirectory } from './deleted-bot-home-paths'
+import { botHomeWorkspaceFolders } from './deleted-bot-home-tracking'
 import type { ListedFolders } from './deleted-workspace-folders'
 import {
   sweepGoneWorkspaceFolderGroups,

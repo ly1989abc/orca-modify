@@ -466,7 +466,7 @@
 3 src/main/workspace-hooks/hooks.ts
 3 src/main/workspace-hooks/issue-command-file.ts
 2 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
-3 src/main/workspaces/cleanup/chat-history/deleted-bot-home-paths.ts # deleted bot home marker reads/writes during explicit chat cleanup
+3 src/main/workspaces/cleanup/chat-history/deleted-bot-home-tracking.ts # deleted bot home marker reads/writes during explicit chat cleanup
 2 src/main/workspaces/creation/local/create-local-worktree.ts
 3 src/main/workspaces/execution-host/project-runtime-git-router.ts
 1 src/main/workspaces/space-analysis/workspace-space-scan-worker-client.ts

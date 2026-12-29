@@ -15,7 +15,7 @@ import type {
 import { profileStateWriterFailureOutcome } from '../../../persistence/profile-state/writer/profile-state-writer-errors'
 import { reportChatHistoryCleanupRun } from '../../../telemetry/deleted-chats-telemetry'
 import { listHostNativeChats, nativeWorkspaceChats } from './deleted-workspace-native-chats'
-import { botHomeWorkspaceFolders } from './deleted-bot-home-paths'
+import { botHomeWorkspaceFolders } from './deleted-bot-home-tracking'
 import { readListedFolders, readWorkspaceParents } from './deleted-workspace-folders'
 import { groupChatsByGoneFolder } from './gone-workspace-folder-groups'
 import { hasNewCleanupEntry } from '../workspace-cleanup-enabled-rules'

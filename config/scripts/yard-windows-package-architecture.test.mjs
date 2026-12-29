@@ -12,6 +12,10 @@ const {
   getWindowsInstallerArtifactName,
   getWindowsUpdateChannelPublishOptions
 } = require('../windows-package-architecture.cjs')
+const {
+  parseWindowsPublisherNames,
+  resolveYardBuilderOverrides
+} = require('../yard-builder-overrides.cjs')
 
 function loadBuilderConfigWithEnv(overrides) {
   const configPath = require.resolve('../electron-builder.config.cjs')
@@ -127,6 +131,83 @@ describe('Windows package architecture', () => {
       loadBuilderConfigWithEnv({ ORCA_LINUX_MAINTAINER: 'Yard Maintainer <yard@example.com>' })
         .linux.maintainer
     ).toBe('Yard Maintainer <yard@example.com>')
+  })
+
+  it('keeps the fork update feed, executable names and NSIS hooks wired', () => {
+    const releaseConfig = loadBuilderConfigWithEnv({})
+    expect(releaseConfig.appId).toBe('com.lyhack.yard')
+    expect(releaseConfig.productName).toBe('Yard')
+    expect(releaseConfig.win.executableName).toBe('Yard')
+    expect(releaseConfig.publish).toEqual({
+      provider: 'github',
+      owner: 'ly1989abc',
+      repo: 'orca-modify',
+      releaseType: 'draft'
+    })
+    expect(releaseConfig.nsis.include).toBe(
+      resolve(import.meta.dirname, '../nsis/orca-installer-hooks.nsh')
+    )
+
+    const hourlyConfig = loadBuilderConfigWithEnv({
+      ORCA_WIN_HOURLY: '1',
+      ORCA_HOURLY_BUILD_VERSION: '1.4.306-hourly.202612110100'
+    })
+    expect(hourlyConfig.publish).toMatchObject({
+      provider: 'github',
+      owner: 'ly1989abc',
+      repo: 'orca-hourly',
+      releaseType: 'prerelease'
+    })
+  })
+
+  it('parses configured Windows publisher identities and rejects malformed values', () => {
+    expect(parseWindowsPublisherNames(undefined)).toBeNull()
+    expect(parseWindowsPublisherNames('   ')).toBeNull()
+    expect(parseWindowsPublisherNames(' Yard Signer ')).toEqual(['Yard Signer'])
+    expect(parseWindowsPublisherNames(' ["Yard Signer", " CN=Yard "] ')).toEqual([
+      'Yard Signer',
+      'CN=Yard'
+    ])
+    for (const invalid of ['[]', '[bad', '["Yard", ""]', '[42]']) {
+      expect(() => parseWindowsPublisherNames(invalid)).toThrow(
+        'ORCA_WIN_PUBLISHER_NAMES must be a publisher name or a JSON array of names'
+      )
+    }
+  })
+
+  it('resolves publisher gating, maintainer and feed repo from one override', () => {
+    const release = resolveYardBuilderOverrides({
+      isWinDevChannel: false,
+      devChannelRepo: null,
+      env: { ORCA_WIN_PUBLISHER_NAMES: 'Yard Signer' }
+    })
+    expect(release).toEqual({
+      appId: 'com.lyhack.yard',
+      productName: 'Yard',
+      winExecutableName: 'Yard',
+      windowsPublisherOption: { publisherName: ['Yard Signer'] },
+      linuxMaintainer: 'ly1989abc',
+      publishTarget: { owner: 'ly1989abc', repo: 'orca-modify' }
+    })
+
+    const unsignedDevChannel = resolveYardBuilderOverrides({
+      isWinDevChannel: true,
+      devChannelRepo: 'orca-hourly',
+      env: { ORCA_WIN_PUBLISHER_NAMES: 'Yard Signer', ORCA_LINUX_MAINTAINER: ' Yard <y@e> ' }
+    })
+    expect(unsignedDevChannel.windowsPublisherOption).toEqual({})
+    expect(unsignedDevChannel.linuxMaintainer).toBe('Yard <y@e>')
+    expect(unsignedDevChannel.publishTarget).toEqual({
+      owner: 'ly1989abc',
+      repo: 'orca-hourly'
+    })
+
+    const noPublisher = resolveYardBuilderOverrides({
+      isWinDevChannel: false,
+      devChannelRepo: null,
+      env: {}
+    })
+    expect(noPublisher.windowsPublisherOption).toEqual({})
   })
 
   it('serializes updater signature JSON without PowerShell 7 depth warnings', () => {

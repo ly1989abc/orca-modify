@@ -10,7 +10,7 @@ import { seedRecordedWslMove } from '../../../persistence/__fixtures__/wsl-mover
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import { JournalIndeterminateWriteError } from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-owner-worker'
 import { ChatHistorySweepSchedule } from './chat-history-sweep-schedule'
-import { rememberDeletedBotHome } from './deleted-bot-home-paths'
+import { rememberDeletedBotHome } from './deleted-bot-home-tracking'
 import {
   deleteChatHistoryOfDeletedWorkspaces,
   sweepDeletedWorkspaceChatHistory

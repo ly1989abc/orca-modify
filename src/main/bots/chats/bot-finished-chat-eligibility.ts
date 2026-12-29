@@ -28,9 +28,9 @@ import {
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   isLocalBotHomeDirectory,
-  lookupFolderWorkspace,
-  readDeletedBotHomes
+  lookupFolderWorkspace
 } from '../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
+import { readDeletedBotHomes } from '../../workspaces/cleanup/chat-history/deleted-bot-home-tracking'
 import type { LookAroundRun } from '../automations/bot-background-run-history'
 import {
   isBotBackgroundRun,
