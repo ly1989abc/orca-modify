@@ -1,3 +1,4 @@
+// @orca-isolated-worker -- Fake process clock and process.kill stub must not observe other files' daemon probes.
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -153,7 +154,12 @@ describe('on macOS', () => {
         entryArgs: ['node']
       })
       let killed = false
-      const kill = vi.spyOn(process, 'kill').mockImplementation(() => (killed = true))
+      const kill = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+        if (pid === owner.pid && signal === 'SIGKILL') {
+          killed = true
+        }
+        return true
+      })
       let nodeOwner = { ...owner }
       vi.spyOn(DaemonClient.prototype, 'getDaemonIdentity').mockImplementation(() => nodeOwner)
       vi.spyOn(launchJob, 'buildMacDaemonLaunchJob').mockImplementation((options, bundle) => {
@@ -183,7 +189,9 @@ describe('on macOS', () => {
 
       expect(result.kind).toBe('launched')
       expect(runtimes).toEqual(['bun-jit', 'node'])
-      expect(kill.mock.calls).toEqual([[4242, 'SIGKILL']])
+      expect(kill.mock.calls.filter(([, signal]) => signal === 'SIGKILL')).toEqual([
+        [4242, 'SIGKILL']
+      ])
       await expect(readFile(getDaemonPidPath(directory))).rejects.toThrow('ENOENT')
       expect(callsTo('bootout')).toHaveLength(1)
       expect(callsTo('bootstrap')).toHaveLength(2)
