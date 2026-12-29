@@ -152,6 +152,7 @@ export type RuntimeStore = StoreExtrasMethods & {
     codexManagedAccounts?: GlobalSettings['codexManagedAccounts']
     automaticAccountSwitchHistory?: GlobalSettings['automaticAccountSwitchHistory']
     automaticAccountSwitchFloors?: GlobalSettings['automaticAccountSwitchFloors']
+    managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']
     codexSessionSourceHome?: GlobalSettings['codexSessionSourceHome']
     workspaceDir: string
     nestWorkspaces: boolean

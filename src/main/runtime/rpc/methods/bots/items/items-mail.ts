@@ -285,7 +285,7 @@ export async function sendBotItemMail(
     noteQuestionEdge({ kind: 'mail', ids: [id] })
     runtime.parts.mail.notifyMessageArrived(to, 'status')
     if (ownerComment) {
-      runtime.parts.bots.botItems.changed(owed.changes.map(({ item }) => item))
+      runtime.parts.bots.botItems.changed?.(owed.changes.map(({ item }) => item))
     }
   }
   // Only mailed asks show in the chat; comments and status moves stay in the item's Activity, and

@@ -88,6 +88,8 @@ const SHARED_PACKAGE_PREFIXES = [
   'resources/skills/',
   // The packaged CLI ships tsc output beside node_modules, so any CLI module's imports can break it (#48778).
   'src/cli/',
+  // The CLI and RPC result contracts import these shared worker views.
+  'src/shared/orchestration/workers/orchestration-worker-view-results.ts',
   // The MCP SDK is a bundled devDependency here: `orca mcp connect`'s bridge and the shared server
   // processes import it, and only the packaged app checks what that pulls in (#48770 shipped ajv).
   'src/main/mcp-servers/',

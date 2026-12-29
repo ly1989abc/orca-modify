@@ -86,3 +86,11 @@ pnpm run typecheck && pnpm test
 ```
 
 合并后锚点 grep（`workspace`、`memoryRole`、`yardMemory`、`routerGatewayUrl`、`~/.yard` 等关键词）确认补丁未被上游改动冲掉，再覆盖安装新构建。
+
+### v1.4.326 同步后的新机制（PR #34）
+
+- `OrcaRuntimeService` 已拆为 `runtime.parts.*`（`bots`/`host`/`mail`/`orchestration`/`recovery`/`chats`/`chatHost`/`workers` 等）；fork 代码与测试 stub 统一按 parts 访问。
+- RPC 方法在源码 `defineMethod` 内声明 `callers: { phone, teammate }`；`teammate-method-classes.json` 已删除，`declared-rpc-callers.generated.ts` 由 `pnpm generate:rpc-params-catalog` 生成（禁止手改）。fork 独有方法的声明见 FORK.md。
+- 新增 `check-ipc-rpc-twin-ratchet.mjs`：PR base 无 `declared-rpc-callers.generated.ts` 时回退读取 base 的 `rpc-params-catalog.generated.ts` 方法名，避免旧 base 误报。
+- Windows Bun AOT 采用上游 #86615 安全口径：只运行安装包内签名的 bundled runtime，不识别/不运行 userData 未签名下载副本；macOS/Linux 保留 Yard 无资产 `unavailable` 回退与显式重试。
+- 已知残差：`bun-aot-runtime-lifecycle.test.ts` 2 条上游 Windows-only 测试本机失败（Linux CI 通过）；`teammate-connectors.test.ts` Windows `afterAll` 临时目录 `EBUSY`。

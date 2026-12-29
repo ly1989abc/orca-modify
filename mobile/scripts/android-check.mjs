@@ -24,7 +24,7 @@ async function listenForConsole() {
     socket.setTimeout(5000, () => socket.destroy())
     socket.on('error', () => socket.destroy())
     socket.on('data', (chunk) => {
-      port += chunk
+      port += chunk.toString()
       if (port.length > 8) {
         socket.destroy()
       }

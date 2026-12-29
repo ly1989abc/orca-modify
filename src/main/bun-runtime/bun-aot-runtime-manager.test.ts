@@ -12,6 +12,7 @@ import {
 } from '../../shared/runtime/desktop-bun-aot-runtime'
 import type { BunAotRuntimeStatus } from '../../shared/runtime/bun-aot-runtime-contract'
 import { BunAotRuntimeManager, bunAotRuntimeInstallPath } from './bun-aot-runtime-manager'
+import { canDownloadBunAotRuntime } from './bun-aot-runtime-download'
 import { initializeInstalledBunAotRuntime } from './bun-aot-runtime-boot'
 
 const PAYLOAD = Buffer.from('#!/bin/sh\necho runtime\n')
@@ -54,7 +55,7 @@ function okChecksum(res: ServerResponse): void {
   res.end(`${PAYLOAD_SHA256}  orca-runtime\n`)
 }
 
-describe('BunAotRuntimeManager asset-missing fallback', () => {
+describe.skipIf(!canDownloadBunAotRuntime())('BunAotRuntimeManager asset-missing fallback', () => {
   const cleanups: (() => Promise<void>)[] = []
 
   afterEach(async () => {

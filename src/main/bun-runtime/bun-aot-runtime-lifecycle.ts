@@ -14,6 +14,7 @@ import {
 import {
   bunAotRuntimeDownloadUrl,
   bunAotRuntimeInstallPath,
+  canDownloadBunAotRuntime,
   downloadAndVerifyBunAotBinary,
   isUsableBundledBunAotBinary,
   isUsableBunAotBinary,
@@ -105,7 +106,8 @@ export function createBunAotRuntimeLifecycleController(options: {
       selfHealTimer !== null ||
       !options.isEnabled() ||
       process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1' ||
-      !resolveBunAotTarget()
+      !resolveBunAotTarget() ||
+      !canDownloadBunAotRuntime()
     ) {
       return
     }
@@ -151,7 +153,8 @@ export function createBunAotRuntimeLifecycleController(options: {
       !isRolloutEnabled() ||
       process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1' ||
       inFlightPrestageVersion === nextVersion ||
-      !target
+      !target ||
+      !canDownloadBunAotRuntime()
     ) {
       return
     }
@@ -253,12 +256,15 @@ export function createBunAotRuntimeLifecycleController(options: {
     const pruneChannel = options.isExplicitOptOut?.()
       ? undefined
       : (releaseAssetPolicyChannelForAppVersion(options.appVersion) ?? undefined)
-    const keepsPrestaged = rolloutEnabled && (!options.bundled || daemonJitSelection() === 'on')
+    const canDownload = canDownloadBunAotRuntime()
+    const keepsPrestaged =
+      canDownload && rolloutEnabled && (!options.bundled || daemonJitSelection() === 'on')
     const pruneRun = pruneBunAotRuntimes({
       userDataPath: options.userDataPath,
       keepVersions,
       keepNewerThanVersion: keepsPrestaged ? normalizedAppVersion : undefined,
       pruneTempFiles: !downloadActive,
+      pruneDownloadedBinary: !canDownload,
       pruneChannel
     }).catch(() => {})
     activePrune = activePrune.then(() => pruneRun)

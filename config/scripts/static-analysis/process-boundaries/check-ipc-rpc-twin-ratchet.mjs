@@ -14,12 +14,13 @@ import {
 
 const PRELOAD = 'src/preload/'
 const METHODS = 'src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts'
+const PARAMS = 'src/shared/rpc-contract/rpc-params-catalog.generated.ts'
 const SENDER = /^(?:invoke|send)/
 const CHANNEL = /^[\w-]+:[\w:-]+$/
 const METHOD_KEY = /^ {2}'([\w-]+\.[\w.-]+)':/gm
 
 const isNamingSource = (file) =>
-  file === METHODS || (file.startsWith(PRELOAD) && isProductTypeScriptPath(file))
+  file === METHODS || file === PARAMS || (file.startsWith(PRELOAD) && isProductTypeScriptPath(file))
 
 function twinKey(name) {
   const [group, ...rest] = name.toLowerCase().replaceAll('-', '').split(/[:.]/)
@@ -59,14 +60,18 @@ function channelsCalled(file, text) {
 
 /** `'worktrees:sleep = worktree.sleep'` for each channel that has a method of the same name. */
 function findTwins(sources) {
+  // A base before the callers declaration only has the params catalog; both list every method key.
+  const methodSource = sources.get(METHODS) ?? sources.get(PARAMS) ?? ''
   const methods = new Map(
-    [...(sources.get(METHODS) ?? '').matchAll(METHOD_KEY)].map(([, name]) => [twinKey(name), name])
+    [...methodSource.matchAll(METHOD_KEY)].map(([, name]) => [twinKey(name), name])
   )
   if (methods.size === 0) {
-    throw new Error(`Found no RPC method names in ${METHODS}. Did it move, or its layout change?`)
+    throw new Error(
+      `Found no RPC method names in ${METHODS} or ${PARAMS}. Did it move, or its layout change?`
+    )
   }
   const channels = [...sources]
-    .filter(([file]) => file !== METHODS)
+    .filter(([file]) => file !== METHODS && file !== PARAMS)
     .flatMap(([file, text]) => channelsCalled(file, text))
   return [...new Set(channels)]
     .filter((channel) => methods.has(twinKey(channel)))
@@ -75,7 +80,7 @@ function findTwins(sources) {
 }
 
 export function main(root = process.cwd()) {
-  const sources = readTrackedSources(root, [PRELOAD, METHODS], isNamingSource)
+  const sources = readTrackedSources(root, [PRELOAD, METHODS, PARAMS], isNamingSource)
   const now = findTwins(sources)
   const before = findTwins(sourcesAtBase(root, sources, isNamingSource))
   const growth = now.length - before.length

@@ -330,6 +330,15 @@ SOUL 模板（root/lead/worker 三个片段 + hooks 兜底约定）见仓库根 
 PreToolUse 钩子：按 `YARD_BOT_ROLE` 拦 worker 写各项目 MEMORY.md（见 `YARD-TEMPLATES.md` 第 4 节）。
 当前先用 SOUL 约定，出现误写再上钩子。
 
+## 上游 v1.4.326 同步后的机制与约定（2026-12-29）
+
+- 合并基线：`upstream/main` `64066a4d0f77` 合入 `fork/stable` `bf7f3edaa015`（PR #34）。`git merge-tree` 重算 74 个冲突 = 73 content + 1 modify/delete；另 3 个 fork 文件因上游 rename/delete 由 Git 自动按 rename/delete 处理（`claude-model-catalog-listing.ts`、`runtime-rpc-response-frame.ts`/`.test.ts`）。
+- **Runtime parts**：`OrcaRuntimeService` 拆分为 `runtime.parts.{bots,host,mail,orchestration,recovery,chats,chatHost,workers,...}`；fork 代码与测试 stub 一律按 parts 形状访问（旧扁平 runtime 属性已移除），新增测试不要再用扁平 runtime。
+- **RPC callers 源码声明**：`teammate-method-classes.json` 已被上游删除；每个 `defineMethod` 必须在源码内声明 `callers: { phone, teammate }`，生成器 `pnpm generate:rpc-params-catalog` 产出 `src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts`（禁止手改）。fork 独有方法 `yardMemory.*`、`bots.createByTl`、`routerGateway.status` 为 `{ phone: 'refused', teammate: 'refused' }`；`agentSession.compact` 为 `{ phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } }`。后续新增 fork RPC 方法必须带 `callers`，否则 catalog 生成/普查测试失败。
+- **ipc-rpc-twin ratchet**：上游 v1.4.326 新增 `check-ipc-rpc-twin-ratchet.mjs`；当 PR base 尚无 `declared-rpc-callers.generated.ts` 时，脚本回退读取 base 的 `rpc-params-catalog.generated.ts` 方法名（不削弱门禁，base 两个文件都没有才报错）。
+- **Bun AOT Windows 安全口径**：恢复上游 #86615 `canDownloadBunAotRuntime(platform)` 守卫：Windows 只运行安装包内签名的 bundled runtime；不识别/不运行 userData 下未签名的下载副本，manager 在 Windows 返回 `unsupported`（设置行隐藏）。macOS/Linux 的 Yard 无资产回退（`unavailable`）、关闭自动自愈/预下载、显式重试与本地 binary 识别保留；fork 的 `bun-aot-runtime-manager.test.ts` 仅在 `canDownloadBunAotRuntime()` 为真时运行。
+- **已知残差**：`bun-aot-runtime-lifecycle.test.ts` 在 Windows 本机有 2 条上游测试失败（`windowsLogonId` 登录会话断言与 `prestageForUpdate` 写 `.cli-enabled` 的 upstream 守卫路径；Linux CI 通过），非本次冲突解引入；`teammate-connectors.test.ts` Windows `afterAll` 临时目录 `EBUSY` 为环境清理抖动。
+
 ## 安装与升级（覆盖更新，不卸载）
 
 - **升级一律覆盖安装**：先退出运行中的 Yard（`Stop-Process Yard`），再静默运行新安装包（`yard-windows-setup.exe /S`）；**不要走「卸载再装」**，卸载会清掉快捷方式与文件关联。

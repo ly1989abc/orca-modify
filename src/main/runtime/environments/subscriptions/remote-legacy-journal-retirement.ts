@@ -1,3 +1,4 @@
+// COMPAT(legacy-journal-retirement-relay): hosts that predate the legacyJournalRetirementRelay capability still claim retirement; revisit 2027-06-30.
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { isTelemetryEnabled, onTelemetryAvailable, track } from '../../../telemetry/client'

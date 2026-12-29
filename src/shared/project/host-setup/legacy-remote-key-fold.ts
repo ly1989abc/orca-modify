@@ -1,3 +1,4 @@
+// COMPAT(legacy-remote-key-fold): saved project keys from older remote forms still fold on load; revisit 2027-06-30.
 import { normalizeBitbucketRemoteHost } from '../../git/remotes/git-remote-host-alias'
 import { unwrapBracketedScpHost } from '../../git/remotes/git-remote-identity'
 import {

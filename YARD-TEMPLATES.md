@@ -75,3 +75,9 @@
   `<userData>/yard/memory/<memoryKey>/MEMORY.md` 的 Write/Edit（含 bot 自身 MEMORY.md），
   提示「索引只有 lead（或 root）可写，请新建事实文件」。
 - 在钩子落地前，靠上面的 SOUL 约定自律；出现误写再按此实现钩子。
+
+## 5. 上游 v1.4.326 同步备注（开发/评审）
+
+- 本文模板中的命令与角色约定不变；上游把 runtime 拆成 `runtime.parts.*`、RPC 方法改为源码 `callers` 声明（`teammate-method-classes.json` 删除，`declared-rpc-callers.generated.ts` 由生成器产出）。
+- 后续给 bot 新增 RPC 方法时必须带 `callers` 声明并重新生成 catalog；不要手改生成文件。
+- Windows Bun AOT 只运行安装包内签名 bundled runtime；macOS/Linux 保留 Yard 无资产 `unavailable` 回退。详见 FORK.md「上游 v1.4.326 同步后的机制与约定」。

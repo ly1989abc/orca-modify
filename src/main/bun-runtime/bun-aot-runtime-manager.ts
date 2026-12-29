@@ -159,16 +159,16 @@ export class BunAotRuntimeManager {
       return this.current
     }
     const available = await this.resolveBinary()
+    if (!available && !canDownloadBunAotRuntime()) {
+      this.current = this.nextStatus({ ...NOT_INSTALLED_RESET, ...UNSUPPORTED })
+      return this.current
+    }
     if (!available && (this.current.state === 'error' || this.current.state === 'unavailable')) {
       // Preserve a failed/unavailable install state so Settings can display recovery or fallback UI.
       const updatedError = this.nextStatus({})
       if (!isSameBunAotRuntimeStatus(this.current, updatedError)) {
         this.current = updatedError
       }
-      return this.current
-    }
-    if (!available && !canDownloadBunAotRuntime()) {
-      this.current = this.nextStatus({ ...NOT_INSTALLED_RESET, ...UNSUPPORTED })
       return this.current
     }
     // Why not publish: a read-only status check must not broadcast progress or rewrite the CLI marker.
@@ -251,7 +251,7 @@ export class BunAotRuntimeManager {
           error: null
         })
       }
-      if (!canDownloadBunAotRuntime() && incomingSource !== 'manual') {
+      if (!canDownloadBunAotRuntime()) {
         return this.publish(UNSUPPORTED)
       }
       await runManagedBunAotDownload({
