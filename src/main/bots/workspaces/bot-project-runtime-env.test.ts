@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { ProjectSecretResolver } from '../../credentials/project-secrets/project-secret-resolver'
 import type {
   ProjectRuntimeContextStore,

@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -6,8 +7,6 @@ import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { CHAT_COMPACT_HANDLER } from './chat-compact'
-
-type ChatRenameResult = { name: string | null; applied: boolean }
 
 export const CHAT_HANDLERS: Record<string, CommandHandler> = {
   'chat compact': CHAT_COMPACT_HANDLER,
@@ -29,7 +28,7 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
     const reference = normalizeAgentReference(rawSessionId)
     const sessionId = parseOrcaSessionAddress(reference) ?? reference
     const result = await client
-      .call<ChatRenameResult>('agentSession.rename', { sessionId, name })
+      .call('agentSession.rename', { sessionId, name })
       .catch((error: unknown) => {
         throw explainRenameRefusal(error, sessionId)
       })
@@ -53,7 +52,7 @@ function explainRenameRefusal(error: unknown, sessionId: string): unknown {
   }
   if (
     error.message === 'structured_agent_session_unsupported' ||
-    error.code === 'method_not_found'
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_241)
   ) {
     return new RuntimeClientError(
       'incompatible_runtime',

@@ -9,7 +9,7 @@ vi.mock('../persistence/loading-store/user-data-path', () => ({
   getCanonicalUserDataPath: mocks.getCanonicalUserDataPath
 }))
 
-vi.mock('../ipc/runtime-environments/requests/runtime-environment-transport-routing', () => ({
+vi.mock('../runtime/environments/requests/runtime-environment-transport-routing', () => ({
   callRuntimeEnvironment: mocks.callRuntimeEnvironment
 }))
 

@@ -17,9 +17,12 @@ type Page = {
 const showBotItem = vi.hoisted(() =>
   vi.fn<(bot: { id: string }, uid: string, page: { before?: string }) => Promise<Page>>()
 )
-vi.mock('./use-bot-items', () => ({ showBotItem }))
+vi.mock('./list/use-bot-items', () => ({ showBotItem }))
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  showBotItem.mockReset()
+})
 
 const bot = { id: 'agent', hostId: 'local' } as const
 
@@ -88,42 +91,22 @@ it('keeps detail and merges an earlier page that lands during reassignment', asy
   expect(result.current.events.map((entry) => entry.id)).toEqual(['e1', 'e2', 'e3'])
 })
 
-it.each([
-  [3, 'before', true],
-  [4, 'before', false],
-  [5, 'after', true],
-  [6, 'after', false]
-] as const)(
-  'retries earlier activity for item %i rejected %s reassignment (retry fails: %s)',
-  async (number, when, fails) => {
-    const { listed, event, earlier, refresh, result, reassign } = await startEarlierRead(number)
-    if (fails) {
-      showBotItem.mockRejectedValueOnce(new Error('Earlier activity unavailable'))
+it('reports a failed earlier page separately and retries it', async () => {
+  const { item, event, earlier, result } = await startEarlierRead(3)
+  await act(async () => earlier.reject(new Error('Earlier activity unavailable')))
+  expect(result.current.earlierFailed).toBe(true)
+  expect(result.current.failed).toBe(false)
+  showBotItem.mockReset()
+  showBotItem.mockImplementationOnce(async (_bot, uid, page) => {
+    if (uid !== item.uid || page.before !== 'e2') {
+      throw new Error('Wrong owner or cursor')
     }
-    showBotItem.mockImplementationOnce(async ({ id }, uid, { before }) => {
-      if (id !== 'next' || uid !== listed.uid || before !== 'e2') {
-        throw new Error('Wrong owner or cursor')
-      }
-      return { item: listed, events: [event('e1')], earlierCursor: null }
-    })
-    if (when === 'after') {
-      reassign()
-    }
-    await act(async () => earlier.reject(new Error('Reassigned')))
-    if (when === 'before') {
-      expect(result.current.failed).toBe(true)
-      reassign()
-    }
-    await act(async () => refresh.resolve({ item: listed, events: [], earlierCursor: null }))
-    if (fails) {
-      expect(result.current.failed).toBe(true)
-      expect(result.current.hasEarlier).toBe(true)
-      await act(async () => result.current.retry())
-    }
-    expect(result.current.failed).toBe(false)
-    expect(result.current.events.map((entry) => entry.id)).toEqual(['e1', 'e2'])
-  }
-)
+    return { item, events: [event('e1')], earlierCursor: null }
+  })
+  await act(async () => result.current.loadEarlier())
+  expect(result.current.earlierFailed).toBe(false)
+  expect(result.current.events.map((entry) => entry.id)).toEqual(['e1', 'e2'])
+})
 
 it('keeps owner comment delivery state through reads and refreshes', async () => {
   const first = Promise.withResolvers<Page>()

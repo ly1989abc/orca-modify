@@ -11,9 +11,9 @@ import type {
   RuntimeRpcResponse
 } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
-  isKeepaliveResponseFrame,
-  parseRuntimeRpcResponseFrame
-} from '../../../shared/remote-runtime/rpc/runtime-rpc-response-frame'
+  isKeepaliveFrame,
+  parseRuntimeRpcEnvelope
+} from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope-parse'
 import { RuntimeClientError, RuntimeRpcFailureError } from './types'
 
 import { MAX_TIMER_DELAY_MS, isSafeTimerDelayMs } from '../../../shared/concurrency/timer-delay'
@@ -171,14 +171,14 @@ export async function sendRequest<TResult>(
         }
 
         // Keepalives refresh the idle timeout without a full envelope validation.
-        if (isKeepaliveResponseFrame(raw)) {
+        if (isKeepaliveFrame(raw)) {
           timeout.refresh()
           continue
         }
 
         // Validate the envelope at the boundary; callers remain responsible for TResult’s shape.
-        const frame = parseRuntimeRpcResponseFrame(raw)
-        if (frame === null) {
+        const frame = parseRuntimeRpcEnvelope(raw)
+        if (!frame) {
           finish({
             ok: false,
             error: new RuntimeClientError(

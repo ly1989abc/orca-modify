@@ -4,6 +4,7 @@ import type {
   BotLarkLink,
   BotLinearLink,
   BotSlackLink,
+  BotTeamsLink,
   BotTelegramLink
 } from './bots/core/bot-record-schemas'
 
@@ -26,6 +27,11 @@ export function botDiscordServers(bot: Pick<Bot, 'discordServers'>): BotDiscordL
   return bot.discordServers ?? []
 }
 
+/** Microsoft companies the bot's Teams app is in or being set up in, in saved order. */
+export function botTeamsCompanies(bot: Pick<Bot, 'teamsCompanies'>): BotTeamsLink[] {
+  return bot.teamsCompanies ?? []
+}
+
 /** Connected local Telegram bots, in saved order. */
 export function botTelegramBots(bot: Pick<Bot, 'telegramBots'>): BotTelegramLink[] {
   return bot.telegramBots ?? []
@@ -46,17 +52,24 @@ export function botLarkServiceName(app: Pick<BotLarkLink, 'region'>): 'Feishu' |
   return app.region === 'feishu' ? 'Feishu' : 'Lark'
 }
 
-/** Whether any cloud connector is attached: Slack, Linear, GitHub, or Discord. */
+/** Whether any cloud connector is attached: Slack, Linear, GitHub, Discord, or Teams. */
 export function botHasConnector(
   bot: Pick<
     Bot,
-    'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github' | 'discordServers'
+    | 'slack'
+    | 'slackApps'
+    | 'linear'
+    | 'linearWorkspaces'
+    | 'github'
+    | 'discordServers'
+    | 'teamsCompanies'
   >
 ): boolean {
   return (
     botSlackApps(bot).length > 0 ||
     botLinearWorkspaces(bot).length > 0 ||
     bot.github !== null ||
-    botDiscordServers(bot).length > 0
+    botDiscordServers(bot).length > 0 ||
+    botTeamsCompanies(bot).length > 0
   )
 }

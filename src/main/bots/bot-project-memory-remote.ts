@@ -1,6 +1,6 @@
 // One project's shared-memory index read from its memoryHost: the orchestrating server the
 // memoryHost setting names, over the saved-pairing channel every other remote call already uses.
-import { callRuntimeEnvironment } from '../ipc/runtime-environments/requests/runtime-environment-transport-routing'
+import { callRuntimeEnvironment } from '../runtime/environments/requests/runtime-environment-transport-routing'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import type { YardMemoryKeyMigrationResult } from '../../shared/rpc-contract/yard-memory-params'
 

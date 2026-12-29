@@ -28,7 +28,10 @@ export type RuntimeRepositoryCommandHost = {
   countLiveTerminalsForRepo: (repo: Repo) => number
 } & Pick<
   RepositorySettingsDependencies,
-  'forgetTerminalTopology' | 'stopProjectTerminals' | 'notifyWorktreesChanged'
+  | 'findRegisteredRepo'
+  | 'forgetTerminalTopology'
+  | 'stopProjectTerminals'
+  | 'notifyWorktreesChanged'
 >
 
 /** The host's projects: adding, cloning, importing, setting up and removing their repositories. */
@@ -63,6 +66,8 @@ export class RuntimeRepositoryCommands {
       proveOriginIsNotFork: (repo, projectId) =>
         this.forkBackfill.proveOriginIsNotFork(repo, projectId),
       enqueueRepositoryMetadata: (repos) => void this.forkBackfill.enqueue(repos),
+      notifyWorktreesChanged: (repoId) =>
+        host.notifyWorktreesChanged(repoId, { invalidateGitScans: false }),
       countLiveTerminalsForRepo: host.countLiveTerminalsForRepo
     })
     this.nestedImport = new LazyRuntimeNestedRepoImport(catalog)
@@ -71,6 +76,7 @@ export class RuntimeRepositoryCommands {
     this.settings = new LazyRuntimeRepositorySettingsController({
       ...catalog,
       resolveRepo,
+      findRegisteredRepo: host.findRegisteredRepo,
       forgetTerminalTopology: host.forgetTerminalTopology,
       stopProjectTerminals: host.stopProjectTerminals,
       notifyWorktreesChanged: host.notifyWorktreesChanged

@@ -70,7 +70,7 @@ async function setup(options: SetupOptions = {}) {
   await eventually(() =>
     expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
   )
-  await rig.host.setSessionTabVisibility(SESSION, true)
+  await rig.host.tabs.setSessionTabVisibility(SESSION, true)
   const completions: string[] = []
   rig.host.subscribeTurnCompletions({
     id: 'test-observer',
@@ -554,7 +554,7 @@ it('reports a provider without compact capability as refused', async () => {
     await eventually(() =>
       expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
     )
-    await rig.host.setSessionTabVisibility(SESSION, true)
+    await rig.host.tabs.setSessionTabVisibility(SESSION, true)
     const journal = rig.journal()
     const fence = rig.store.getRecord(SESSION)!.lease.runtimeFence
     const publish = async () => {

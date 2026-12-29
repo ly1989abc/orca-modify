@@ -97,6 +97,7 @@ export function createStoreParts(runtime: StoreRuntimeState) {
   const layoutCommands = new LayoutCommandPersistence(
     runtime,
     sessions,
+    sessionSnapshots,
     writes,
     // Retry persistence for terminal closes retained after failed writes; a close edits sessions only.
     () => scheduling.scheduleSave(WORKSPACE_SESSION_DOMAINS),

@@ -22,7 +22,7 @@ const HOME_ID = 'home-1'
 
 class CreateSupportProbe extends OrcaRuntimeService {
   support(place: string) {
-    return this.getStructuredAgentSessionCreateSupport(place, 'claude')
+    return this.parts.chatHost.getStructuredAgentSessionCreateSupport(place, 'claude')
   }
 }
 

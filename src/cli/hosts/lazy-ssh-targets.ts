@@ -13,6 +13,6 @@ export async function listLocalSshTargets(): Promise<SshTargetSummary[]> {
 
 export async function verifyLocalSshTargets(): Promise<SshTargetSummary[]> {
   return (
-    await (await sshTargets()).fetchSshTargetSummaries<SshTargetSummary>(await newLocalClient())
+    await (await sshTargets()).fetchSshTargetSummaries(await newLocalClient())
   ).targets
 }

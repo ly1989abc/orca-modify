@@ -15,19 +15,19 @@ import { eventually } from '../../native-chat/agent-session-wire/host/testing/st
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
-import { readBotChatsNow } from '../../runtime/rpc/methods/bots-chats'
+import { readBotChatsNow } from '../../runtime/rpc/methods/bots/chats/chat-list'
 import { BotItemLinkJoin } from '../items/bot-items-link-join'
 import type { BotItemsRemote } from '../items/bot-items-ops'
 import { BotItemWriteRevisions } from '../items/bot-item-write-revisions'
 import { BotItemsStore } from '../items/bot-items-store'
-import type * as WriteSupport from '../../runtime/rpc/methods/bots-items-write-support'
-import type * as CloseActsFor from '../../runtime/rpc/methods/bots-items-close-acts-for'
-import { BOT_ITEMS_WRITE_METHODS } from '../../runtime/rpc/methods/bots-items-write-methods'
-import { BOT_ITEMS_OWNER_METHODS } from '../../runtime/rpc/methods/bots-items-owner-methods'
+import type * as WriteSupport from '../../runtime/rpc/methods/bots/items/write-support'
+import type * as CloseActsFor from '../../runtime/rpc/methods/bots/items/close-acts-for'
+import { BOT_ITEMS_WRITE_METHODS } from '../../runtime/rpc/methods/bots/items/write-methods'
+import { BOT_ITEMS_OWNER_METHODS } from '../../runtime/rpc/methods/bots/items/owner-methods'
 import { showBotSessionTab } from './bot-session-tab-show'
 import { closeBotItemChatOnItemClosed, isPinnedBotChatTab } from './bot-item-chat-autoclose'
 
-vi.mock('../../runtime/rpc/methods/bots-items-write-support', async (actual) => ({
+vi.mock('../../runtime/rpc/methods/bots/items/write-support', async (actual) => ({
   ...(await actual<typeof WriteSupport>()),
   writerOf: () => ({
     bot: { id: 'bot-2100' },
@@ -46,7 +46,7 @@ vi.mock('../../runtime/rpc/methods/bots-items-write-support', async (actual) => 
   })
 }))
 
-vi.mock('../../runtime/rpc/methods/bots-items-close-acts-for', async (actual) => ({
+vi.mock('../../runtime/rpc/methods/bots/items/close-acts-for', async (actual) => ({
   ...(await actual<typeof CloseActsFor>()),
   closingChatActsFor: async () => [{ kind: 'owner' }]
 }))
@@ -95,9 +95,9 @@ describe('closeBotItemChatOnItemClosed', () => {
     await eventually(() =>
       expect(r.host.collaboratorsForTests().sessions.get(TASK_CHAT)?.child?.phase).toBe('ready')
     )
-    await r.host.setSessionTabVisibility(TASK_CHAT, true)
+    await r.host.tabs.setSessionTabVisibility(TASK_CHAT, true)
     expect(await attachChat(r.host, HOME, 'thread-home')).toMatchObject({ ok: true })
-    await r.host.setSessionTabVisibility(HOME, true)
+    await r.host.tabs.setSessionTabVisibility(HOME, true)
     const bot = makeBot(HOME)
     const automations: Automation[] = []
     const itemWrites = new BotItemWriteRevisions()
@@ -128,48 +128,71 @@ describe('closeBotItemChatOnItemClosed', () => {
     }
     const linkJoin = new BotItemLinkJoin(
       asStub<ConstructorParameters<typeof BotItemLinkJoin>[0]>({
-        getOrchestrationDb: () => orchestration,
-        getOrchestrationFleetAgentStatusSnapshot: () => []
+        parts: {
+          host: { getAgentStatusSnapshotFn: () => [] },
+          orchestration: {
+            getOrchestrationDb: () => orchestration,
+            getOrchestrationFleetAgentStatusSnapshot: () => []
+          }
+        }
       }),
       () => ({ pr: {}, issue: {} }),
       () => automations
     )
     const runtime = asRuntime({
-      ensureStructuredAgentSessionHost: async () => {},
-      bots: { list: () => [bot], assertEnabled: () => {} },
-      requireStore: () => ({
-        getFolderWorkspaces: () => [{ id: HOME_FOLDER_ID, folderPath: '/tmp/bots/finish-bot' }],
-        getBots: () => [bot],
-        getBotsIncludingPending: () => [bot],
-        getSettings: () => settings
-      }),
-      chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
-      chatTabPersonOf: () => 'owner' as const,
-      closeChatTabs: async () => ({ hostList: true }),
-      captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
-      currentLocalStructuredSessionPresentation: () => null,
-      retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
-      removeCapturedStructuredSessionSavedTabs: vi.fn(),
-      publishStructuredAgentSessionTab: async ({ sessionId }: { sessionId: string }) => {
-        await r.host.setSessionTabVisibility(sessionId, true)
-      },
-      getExistingOrchestrationDb: () => orchestration,
-      getOrchestrationDb: () => orchestration,
-      listAutomations: () => automations,
-      listAutomationRuns: () => [],
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      getExternalConversationSeam: () => ({
-        linkForSession: () => undefined
-      }),
-      savedTabsForWorktree: (id: string) =>
-        id === folderWorkspaceKey(HOME_FOLDER_ID) ? pinnedTabs : [],
-      botItems: {
-        itemWrites,
-        join: linkJoin,
-        existingStore: async () => asStub<BotItemsRemote>(remote),
-        store: () => asStub<BotItemsRemote>(remote),
-        changed: () => {},
-        sendOwedMail: async () => {}
+      parts: {
+        bots: {
+          records: { list: () => [bot], assertEnabled: () => {} },
+          lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+          getExternalConversationSeam: () => ({
+            linkForSession: () => undefined
+          }),
+          botItems: {
+            itemWrites,
+            join: linkJoin,
+            existingStore: async () => asStub<BotItemsRemote>(remote),
+            store: () => asStub<BotItemsRemote>(remote),
+            changed: () => {},
+            sendOwedMail: async () => {}
+          }
+        },
+        host: {
+          requireStore: () => ({
+            getFolderWorkspaces: () => [{ id: HOME_FOLDER_ID, folderPath: '/tmp/bots/finish-bot' }],
+            getBots: () => [bot],
+            getBotsIncludingPending: () => [bot],
+            getSettings: () => settings
+          })
+        },
+        chats: {
+          chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
+          chatTabPersonOf: () => 'owner' as const,
+          teammateChatTabSessionIds: () =>
+            new Set(
+              [...tabPeople].flatMap(([id, held]) =>
+                held.some((p) => p !== 'owner') ? [id] : []
+              )
+            ),
+          captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
+          currentLocalStructuredSessionPresentation: () => null,
+          retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
+          removeCapturedStructuredSessionSavedTabs: vi.fn(),
+          publishStructuredAgentSessionTab: async ({ sessionId }: { sessionId: string }) => {
+            await r.host.tabs.setSessionTabVisibility(sessionId, true)
+          }
+        },
+        tabClose: { closeChatTabs: async () => ({ hostList: true }) },
+        orchestration: {
+          getExistingOrchestrationDb: () => orchestration,
+          getOrchestrationDb: () => orchestration
+        },
+        commands: { automations: { list: () => automations } },
+        tabs: { mobileSessionTabsByWorktree: new Map() },
+        workspaces: {
+          savedTabsForWorktree: (id: string) =>
+            id === folderWorkspaceKey(HOME_FOLDER_ID) ? pinnedTabs : []
+        },
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} }
       }
     })
     const reader = () => readAgentSessionRecordStore()!
@@ -259,7 +282,7 @@ describe('closeBotItemChatOnItemClosed', () => {
       const rows = readBotChatsNow(runtime, bot, null, true, 'sessions')
       expect(rows.find((row) => row.id === TASK_CHAT)).toMatchObject({ closed: true })
 
-      await showBotSessionTab(runtime, bot, TASK_CHAT)
+      await showBotSessionTab(runtime.parts.chats, bot, TASK_CHAT)
       expect(place()).toBe('tab')
       expect(readAgentSessionRecordStore()!.getRecord(TASK_CHAT)?.sessionId).toBe(TASK_CHAT)
       expect(store.get(uid)?.status).toBe(status === 'done' ? 'done' : 'canceled')
@@ -277,13 +300,18 @@ describe('closeBotItemChatOnItemClosed', () => {
   it('detects a pinned chat from the host snapshot too', () => {
     const bot = makeBot(HOME)
     const runtime = {
-      mobileSessionTabsByWorktree: {
-        get: (id: string) =>
-          id === folderWorkspaceKey(HOME_FOLDER_ID)
-            ? {
-                tabs: [{ type: 'agent-session', sessionId: TASK_CHAT, isPinned: true }]
-              }
-            : undefined
+      parts: {
+        tabs: {
+          mobileSessionTabsByWorktree: {
+            get: (id: string) =>
+              id === folderWorkspaceKey(HOME_FOLDER_ID)
+                ? {
+                    tabs: [{ type: 'agent-session', sessionId: TASK_CHAT, isPinned: true }]
+                  }
+                : undefined
+          }
+        },
+        workspaces: { savedTabsForWorktree: () => [] }
       }
     }
     expect(
@@ -292,7 +320,16 @@ describe('closeBotItemChatOnItemClosed', () => {
       ])
     ).toBe(true)
     expect(
-      isPinnedBotChatTab(asStub<Parameters<typeof isPinnedBotChatTab>[0]>({}), bot, [TASK_CHAT])
+      isPinnedBotChatTab(
+        asStub<Parameters<typeof isPinnedBotChatTab>[0]>({
+          parts: {
+            tabs: { mobileSessionTabsByWorktree: new Map() },
+            workspaces: { savedTabsForWorktree: () => [] }
+          }
+        }),
+        bot,
+        [TASK_CHAT]
+      )
     ).toBe(false)
   })
 

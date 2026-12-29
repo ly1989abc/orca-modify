@@ -44,6 +44,7 @@ import type * as stopCause from '../termination/structured-agent-session-stop-ca
 import type { AgentSessionAttachParams } from '../acquisition/structured-agent-session-attach'
 import type { StructuredAgentSessionStatusSink } from '../observations/structured-agent-session-status-ownership'
 
+import type { ProviderDetachedJobs } from '../../../provider-process/provider-detached-jobs'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
@@ -89,6 +90,7 @@ type StructuredAgentSessionChildClose = {
   /** Retain the first Stop cause through all joined requests. */
   readonly cause: stopCause.StructuredAgentSessionStopCause
   readonly evictedBy?: stopCause.StructuredAgentSessionEvictedBy
+  onEvicted?: () => void
   /** Quit leftovers recover as crash state on next open. */
   readonly quit?: true
   /** Caller confirmed the child was idle before stopping it (idle sweep/release or idle quit). */
@@ -173,6 +175,7 @@ export type StructuredAgentSessionHostSession = {
   /** Invalidates cached current work when generation ends without a row or lease write. */
   operationalRevision?: number
   restartSelection?: Provider.RestartSelection
+  workerContinue?: { id: string; refused: () => void }
   /** One live restart action owns progress. */
   restartResume?: NonNullable<Wire.AgentSessionStatusSummary['restartResume']> & {
     operationId: string
@@ -220,6 +223,8 @@ export type StructuredAgentSessionHostDeps = {
   /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */
   canSwitchAntigravityAccount?: (record: AgentSessionRecord) => Promise<boolean>
   now?: () => number
+  /** Absent: no agent is known to have left a job running. */
+  readDetachedJobs?: (agentPid: number) => Promise<ProviderDetachedJobs>
   idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs' | 'onTick'>
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
   idleCompaction?: StructuredAgentSessionIdleCompactionSettings
@@ -282,6 +287,8 @@ export type StructuredAgentSessionHostDeps = {
    *  drop exactly the failures nobody sees in the UI. */
   logger: StructuredAgentSessionLogger
   onRequestFailure?: (failure: failures.StructuredAgentSessionRequestFailure) => void
+  /** A kept provider ended before it could be reattached, and its journal has settled. */
+  onKeptAgentGone?: (sessionId: string, fence: number, journal: AgentSessionJournal) => void
   /** A provider died on its own with no running or failed request to carry the news. */
   onIdleProviderDeath?: (death: failures.StructuredAgentSessionIdleDeath) => void
   /** A person's close ended a running provider; must not throw. */
@@ -384,6 +391,8 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   acquireAborts?: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
   deliveryOrder?: StructuredAgentSessionDeliveryOrder
   workChanged?: () => void
+  /** Quit has stopped delivery. */
+  quitting?: () => boolean
   holdClosedInput?: (id: string, fence: number, cause: UnsentSendHold['cause']) => Promise<void>
   settleEndedInput?: (owner: () => void) => Promise<void>
   /** The journal recorded this send as accepted or rejected. */

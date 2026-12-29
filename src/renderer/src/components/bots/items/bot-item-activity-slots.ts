@@ -1,6 +1,6 @@
 import { showsBotItemSenderHeader } from '../../../../../shared/bots/items/bot-item-actor-name'
 import type { BotItemActivityEntry } from '../../../../../shared/bots/items/bot-item-activity'
-import type { BotItemActivityWindowRow } from './use-bot-item-activity-window'
+import type { BotItemActivityWindowRow } from './activity/use-bot-item-activity-window'
 
 export type BotItemActivitySlot =
   | { kind: 'entry'; key: string; at: number; entry: BotItemActivityEntry }

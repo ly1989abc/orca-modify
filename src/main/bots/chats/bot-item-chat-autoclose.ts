@@ -31,9 +31,12 @@ import {
 } from './bot-finished-chat-close'
 import { hasQueuedRecoverableSubmission } from './bot-finished-chat-eligibility'
 
-type PinnedChatRuntime = Partial<
-  Pick<OrcaRuntimeService, 'savedTabsForWorktree' | 'mobileSessionTabsByWorktree'>
->
+type PinnedChatRuntime = {
+  parts: {
+    tabs: Pick<OrcaRuntimeService['parts']['tabs'], 'mobileSessionTabsByWorktree'>
+    workspaces: Pick<OrcaRuntimeService['parts']['workspaces'], 'savedTabsForWorktree'>
+  }
+}
 
 /** Whether the chat's tab is pinned, in the host's snapshot or the workspace session it saved. */
 export function isPinnedBotChatTab(
@@ -42,7 +45,7 @@ export function isPinnedBotChatTab(
   chatIds: readonly string[]
 ): boolean {
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
-  const snapshot = runtime.mobileSessionTabsByWorktree?.get(workspaceId)
+  const snapshot = runtime.parts.tabs.mobileSessionTabsByWorktree.get(workspaceId)
   if (
     snapshot?.tabs.some(
       (tab) =>
@@ -51,7 +54,7 @@ export function isPinnedBotChatTab(
   ) {
     return true
   }
-  const saved = runtime.savedTabsForWorktree?.(workspaceId) ?? []
+  const saved = runtime.parts.workspaces.savedTabsForWorktree(workspaceId) ?? []
   return saved.some(
     (tab) =>
       tab.contentType === 'agent-session' && tab.isPinned === true && chatIds.includes(tab.entityId)
@@ -69,13 +72,13 @@ export async function closeBotItemChatOnItemClosed(
     !host ||
     host.deps.store.readOnly ||
     !isOrcaSessionId(chatId) ||
-    !resolveBotItemChatAutoClose(runtime.requireStore?.()?.getSettings())
+    !resolveBotItemChatAutoClose(runtime.parts.host.requireStore().getSettings())
   ) {
     return false
   }
   // Taken before any async item read: a write during the reads below refuses the close.
-  const itemsRev = runtime.botItems?.itemWrites?.value
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  const itemsRev = runtime.parts.bots.botItems?.itemWrites?.value
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!bot) {
     return false
   }
@@ -101,15 +104,18 @@ export async function closeBotItemChatOnItemClosed(
     isBotGroupMemberSession(sessionId) ||
     isBotGroupMemberSession(rootId) ||
     !botOfHomeWorkspace([bot], record.location.workspaceId) ||
-    isBotBackgroundRun(runtime.lookAround, record) ||
+    isBotBackgroundRun(runtime.parts.bots.lookAround, record) ||
     isThreadLinkedChat(runtime, chatIds) ||
     isPinnedBotChatTab(runtime, bot, chatIds) ||
-    runtime.chatTabPeople(sessionId).some((person) => person !== 'owner') ||
-    resolveStructuredWorkerIdentityForSession(sessionId, runtime.getExistingOrchestrationDb())
+    runtime.parts.chats.chatTabPeople(sessionId).some((person) => person !== 'owner') ||
+    resolveStructuredWorkerIdentityForSession(
+      sessionId,
+      runtime.parts.orchestration.getExistingOrchestrationDb()
+    )
   ) {
     return false
   }
-  const items = await runtime.botItems?.existingStore?.().catch(() => null)
+  const items = await runtime.parts.bots.botItems?.existingStore?.().catch(() => null)
   if (!items) {
     return false
   }
@@ -136,7 +142,7 @@ export async function closeBotItemChatOnItemClosed(
       live.sessionId === sessionId &&
       (live.record.reopenedAt ?? 0) <= closedAt &&
       host.reads.subscriberCount(sessionId) === 0 &&
-      runtime.botItems?.itemWrites?.value === itemsRev &&
+      runtime.parts.bots.botItems?.itemWrites?.value === itemsRev &&
       !isThreadLinkedChat(runtime, chatIds) &&
       !isPinnedBotChatTab(runtime, bot, chatIds) &&
       sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)

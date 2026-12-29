@@ -1,7 +1,6 @@
 import { type Dispatch, type SetStateAction, useEffect } from 'react'
 import type { BotItemCommentDelivery } from '../../../../../shared/bots/bot-item-comment-delivery'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
-import type { BotItemShow } from './use-bot-items'
 
 export type BotItemViewLoaded = {
   item: BotItem
@@ -53,7 +52,7 @@ export function withDelivery(
 /** The delivery state an earlier page adds to the shown owner comment states. */
 export function mergeEarlier(
   prev: BotItemViewLoaded,
-  page: BotItemShow
+  page: { commentDelivery?: Readonly<Record<string, BotItemCommentDelivery>> }
 ): Readonly<Record<string, BotItemCommentDelivery>> {
   return merge(prev.commentDelivery ?? {}, page.commentDelivery)
 }

@@ -26,6 +26,7 @@ export const YARD_MEMORY_METHODS = [
     name: 'yardMemory.read',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: YardMemoryReadParams,
     handler: async (params) => ({ content: await readYardMemoryIndex(params.key) })
   }),
@@ -33,6 +34,7 @@ export const YARD_MEMORY_METHODS = [
     name: 'yardMemory.writeFact',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: YardMemoryWriteFactParams,
     handler: async (params) => {
       await writeYardMemoryFact(params.key, params.file, params.content)
@@ -43,6 +45,7 @@ export const YARD_MEMORY_METHODS = [
     name: 'yardMemory.writeIndex',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: YardMemoryWriteIndexParams,
     handler: async (params) => {
       await writeYardMemoryIndex(params.key, params.content)
@@ -53,6 +56,7 @@ export const YARD_MEMORY_METHODS = [
     name: 'yardMemory.migrateKey',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: YardMemoryMigrateKeyParams,
     handler: async (params) => migrateYardMemoryKey(params.fromKey, params.toKey)
   })

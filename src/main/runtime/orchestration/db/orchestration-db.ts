@@ -191,7 +191,7 @@ export class OrchestrationDb extends OrchestrationConnection {
   readonly peerRuns: PeerRunStore
   readonly mutationReceipts: MutationReceiptStore
 
-  constructor(dbPath: (string & {}) | ':memory:', options?: OrchestrationDbOptions) {
+  constructor(readonly dbPath: (string & {}) | ':memory:', options?: OrchestrationDbOptions) {
     super()
     try {
       this.open(dbPath, options)

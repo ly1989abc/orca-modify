@@ -3,6 +3,8 @@ import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structu
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { loadedBotGroupMemberBotId } from '../../../bots/groups/bot-group-runtime-registry'
 import { botGroupSessionMembershipCurrent } from '../../../bots/groups/bot-group-session-access'
+import type { SuggestInput } from '../../../bots/look-around/bot-look-around-state'
+import { suggestFromLook } from '../../../bots/look-around/bot-look-around-suggest'
 import { noteBotPermissionPicked } from '../../../bots/workspaces/bot-home-permission-sync'
 import { routerSessionEnv } from '../../../router-gateway/router-gateway-wiring'
 import type { AdmittedMessage } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
@@ -10,6 +12,7 @@ import type { SessionEnvLaunch } from '../../agent-session/launch/structured-ses
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { listeningClients } from '../../orchestration/federation/client-asks/client-ask-listeners'
+import { listsTeams } from '#shared/connector-cloud-features'
 import type { StructuredChatHostDeps } from './structured-chat-host-contract'
 
 type BotWiring = typeof botStructuredSessionWiring
@@ -27,6 +30,8 @@ export function botChatHostDeps(
     owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
       bots.botItems.owedCommentAttachmentUploads(stateDirectory, root),
     ...wired,
+    suggestFromLook: (sessionId: string, input: SuggestInput) =>
+      suggestFromLook(bots.lookAround, sessionId, input),
     resolveSessionEnv: async (record: AgentSessionRecord, launch?: SessionEnvLaunch) => {
       if (wired.isBotHome(record.location.workspaceId) || wired.readOnlySession(record.sessionId)) {
         return wired.resolveSessionEnv(record, launch)
@@ -43,8 +48,8 @@ export function botChatHostDeps(
     restartContinued: () => chats().structuredAgentSessionLaunchContinuation.done,
     onMessageAdmitted: (message: AdmittedMessage) => bots.onChatMessageAdmitted(message),
     onPermissionPicked: (sessionId: string, callerKey: string) =>
-      noteBotPermissionPicked(bots.bots, sessionId, callerKey, (id) =>
-        loadedBotGroupMemberBotId(host.service, id)
+      noteBotPermissionPicked(bots.records, sessionId, callerKey, (id) =>
+        loadedBotGroupMemberBotId(host.key, id)
       ),
     teammateListsChat: (sessionId: string, workspaceId: string) =>
       chats().teammateListsChat(sessionId, workspaceId),
@@ -61,9 +66,10 @@ function wireBotSessions(
 ): ReturnType<BotWiring> {
   return wire({
     store,
-    botsAtInstall: host.store?.getBots?.() ?? [],
-    bots: bots.bots,
+    botsAtInstall: host.store?.getBots() ?? [],
+    bots: bots.records,
     rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
+    groupMemberBotId: (id) => loadedBotGroupMemberBotId(host.key, id),
     chats: botChatJournal(),
     work: bots.botWork,
     lookAround: bots.lookAround,
@@ -75,10 +81,11 @@ function wireBotSessions(
     unansweredQuestionNote: (...args) => bots.botSessions.unansweredQuestionNote(...args),
     botChats: (bot, sessionId) => bots.botSessions.chatsOf(bot, sessionId),
     pairedBotRosters: bots.pairedBotRosters.read,
-    clientName: (installationId) => listeningClients(host.service, installationId)[0]?.name ?? null,
+    clientName: (installationId) => listeningClients(host.key, installationId)[0]?.name ?? null,
     scrubToolSecrets: (bot, agent) => bots.scrubBotToolSecrets(bot, agent),
     imessageBotId: () => bots.imessageHost?.connectedBotId() ?? null,
     routerEnv: () => routerSessionEnv(store().getSettings().routerGatewayUrl),
+    cloudHasTeams: () => listsTeams(bots.getConnectorCloud()?.cloudFeatures()),
     orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts()
   })
 }

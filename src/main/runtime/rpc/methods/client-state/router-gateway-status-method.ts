@@ -6,8 +6,9 @@ export const ROUTER_GATEWAY_STATUS_METHODS = [
     name: 'routerGateway.status',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) =>
-      routerGatewayStatus(runtime.getClientSettings().routerGatewayUrl)
+      routerGatewayStatus(runtime.parts.host.getClientSettings().routerGatewayUrl)
   })
 ]

@@ -1,4 +1,5 @@
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/requests/agent-session-queued-submission'
+import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   isOrcaSessionId,
@@ -15,21 +16,20 @@ import {
   parseWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
 import { journalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
+import { readStructuredAgentSessionDetachedJobs } from '../../native-chat/agent-session-wire/termination/structured-agent-session-detached-jobs'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   closeStructuredAgentSessionChild,
   isHeldInChatTab
 } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   readAgentSessionRecordStore,
   resolveLineageRunningSession
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import {
-  isLocalBotHomeDirectory,
-  lookupFolderWorkspace
-} from '../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
+import { isLocalBotHomeDirectory } from '../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import { readDeletedBotHomes } from '../../workspaces/cleanup/chat-history/deleted-bot-home-tracking'
 import type { LookAroundRun } from '../automations/bot-background-run-history'
 import {
@@ -126,20 +126,24 @@ type OrphanCandidateRecord = Pick<
   | 'lastTurn'
 >
 
-function readRuntimeStore(runtime: Partial<Pick<OrcaRuntimeService, 'requireStore'>>) {
+function readRuntimeStore(host: Pick<RuntimeHostPart, 'requireStore'>) {
   try {
-    return runtime.requireStore?.()
+    return host.requireStore()
   } catch {
     return undefined
   }
 }
 
 function isDeletedBotOrphanChat(
-  runtime: Partial<Pick<OrcaRuntimeService, 'requireStore' | 'lookAround'>>,
+  runtime: {
+    parts: {
+      bots: Partial<Pick<RuntimeBotsPart, 'lookAround'>>
+      host: Pick<RuntimeHostPart, 'requireStore'>
+    }
+  },
   liveBotWorkspaceIds: ReadonlySet<string>,
   record: OrphanCandidateRecord,
   botsRoot?: string | null,
-  liveFolderIds?: ReadonlySet<string> | null,
   deletedBotWorkspaceIds: ReadonlySet<string> = new Set()
 ): boolean {
   const { location } = record
@@ -154,23 +158,22 @@ function isDeletedBotOrphanChat(
   ) {
     return false
   }
-  const store = readRuntimeStore(runtime)
+  const store = readRuntimeStore(runtime.parts.host)
   if (
     !store ||
-    (!store.getFolderWorkspace && !store.getFolderWorkspaces) ||
-    (liveFolderIds
-      ? liveFolderIds.has(parsed.folderWorkspaceId)
-      : lookupFolderWorkspace(store, parsed.folderWorkspaceId) !== undefined) ||
-    (store.getBotsIncludingPending?.() ?? store.getBots?.() ?? []).some(
-      (bot) => bot.folderWorkspaceId === parsed.folderWorkspaceId
-    )
+    store.getFolderWorkspace(parsed.folderWorkspaceId) !== undefined ||
+    store
+      .getBotsIncludingPending()
+      .some((bot) => bot.folderWorkspaceId === parsed.folderWorkspaceId)
   ) {
     return false
   }
   return (
     isLocalBotHomeDirectory(record.launchDirectory, botsRoot) ||
     deletedBotWorkspaceIds.has(folderWorkspaceKey(parsed.folderWorkspaceId)) ||
-    Boolean(runtime.lookAround && isBotBackgroundRun(runtime.lookAround, record))
+    Boolean(
+      runtime.parts.bots.lookAround && isBotBackgroundRun(runtime.parts.bots.lookAround, record)
+    )
   )
 }
 
@@ -185,17 +188,6 @@ export function createDeletedBotOrphanSweeper(
   const deletedBotWorkspaceIds = new Set(
     readDeletedBotHomes(botsRoot).map((entry) => folderWorkspaceKey(entry.folderWorkspaceId))
   )
-  let liveFolderIds: ReadonlySet<string> | null | undefined
-  const getLiveFolderIds = () => {
-    if (liveFolderIds === undefined) {
-      const store = readRuntimeStore(runtime)
-      liveFolderIds =
-        store && typeof store.getFolderWorkspace !== 'function' && store.getFolderWorkspaces
-          ? new Set(store.getFolderWorkspaces().map((entry) => entry.id))
-          : null
-    }
-    return liveFolderIds
-  }
   return {
     isCandidate: (record: OrphanCandidateRecord) =>
       isDeletedBotOrphanChat(
@@ -203,7 +195,6 @@ export function createDeletedBotOrphanSweeper(
         liveBotWorkspaceIds,
         record,
         botsRoot,
-        getLiveFolderIds(),
         deletedBotWorkspaceIds
       ),
     close: async (chatId: string): Promise<boolean> => {
@@ -221,7 +212,7 @@ export function createDeletedBotOrphanSweeper(
       if (
         isBotGroupMemberSession(sessionId) ||
         isBotGroupMemberSession(rootId) ||
-        isHeldInChatTab(host.deps.store, sessionId, runtime)
+        isHeldInChatTab(host.deps.store, sessionId, runtime.parts.chats)
       ) {
         return false
       }
@@ -232,16 +223,23 @@ export function createDeletedBotOrphanSweeper(
         (host.deps.now?.() ?? Date.now()) - guards.lastActivityAt(liveRecord) >= quietMs &&
         isDeletedBotOrphanChat(
           runtime,
-          new Set(runtime.bots.list().map((bot) => folderWorkspaceKey(bot.folderWorkspaceId))),
+          new Set(
+            runtime.parts.bots.records
+              .list()
+              .map((bot) => folderWorkspaceKey(bot.folderWorkspaceId))
+          ),
           liveRecord,
           botsRoot,
-          null,
           deletedBotWorkspaceIds
         ) &&
         host.reads.subscriberCount(sessionId) === 0 &&
         !guards.isThreadLinked(chatIds) &&
         guards.owesNothing(fromIds, matchIds)
-      if (!eligible(record) || (await hasQueuedRecoverableSubmission(host, sessionId))) {
+      if (
+        !eligible(record) ||
+        (await hasQueuedRecoverableSubmission(host, sessionId)) ||
+        (await readStructuredAgentSessionDetachedJobs(host.deps, sessionId)) !== 'none'
+      ) {
         return false
       }
       return (

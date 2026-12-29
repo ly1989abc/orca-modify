@@ -10,6 +10,7 @@ import {
   botLarkApps,
   botLinearWorkspaces,
   botSlackApps,
+  botTeamsCompanies,
   botTelegramBots
 } from './bot-connector-links'
 
@@ -20,6 +21,7 @@ export {
   botLarkServiceName,
   botLinearWorkspaces,
   botSlackApps,
+  botTeamsCompanies,
   botTelegramBots,
   botTelegramHandle
 } from './bot-connector-links'
@@ -59,6 +61,7 @@ export {
   type BotSlackLink,
   type BotLinearLink,
   type BotDiscordLink,
+  type BotTeamsLink,
   type BotTelegramLink,
   type BotLarkLink
 } from './bots/core/bot-record-schemas'
@@ -95,6 +98,7 @@ export const BOT_WAKE_CONNECTION_FIELDS = [
   'linearWorkspaces',
   'github',
   'discordServers',
+  'teamsCompanies',
   'telegramBots',
   'larkApps'
 ] as const satisfies readonly (keyof Bot)[]
@@ -110,6 +114,7 @@ export function botHasWakeConnection(bot: BotWakeConnectionOwner): boolean {
       .length > 0 ||
     (bot.github ?? null) !== null ||
     botDiscordServers({ discordServers: bot.discordServers }).length > 0 ||
+    botTeamsCompanies({ teamsCompanies: bot.teamsCompanies }).length > 0 ||
     botTelegramBots({ telegramBots: bot.telegramBots }).length > 0 ||
     botLarkApps({ larkApps: bot.larkApps }).length > 0
   )
@@ -181,6 +186,11 @@ export function linearMembersOf(members: readonly BotMember[], workspaceId: stri
 /** Discord people and roles allowed in one Discord server. */
 export function discordMembersOf(members: readonly BotMember[], guildId: string): BotMember[] {
   return botMembersFrom(members, 'discord').filter((member) => member.workspaceId === guildId)
+}
+
+/** Teams people allowed in one Microsoft company. */
+export function teamsMembersOf(members: readonly BotMember[], companyId: string): BotMember[] {
+  return botMembersFrom(members, 'teams').filter((member) => member.workspaceId === companyId)
 }
 
 /** Feishu/Lark people allowed in one connected app. */
