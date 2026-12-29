@@ -15,10 +15,7 @@ export type DirectCallerResolution =
 
 /** A token or session naming a bot makes the caller a bot; neither naming one is the owner's terminal. */
 export function resolveDirectBotCaller(
-  runtime: {
-    bots: BotCallerRuntime['bots']
-    lookAround?: BotCallerRuntime['lookAround']
-  },
+  runtime: BotCallerRuntime,
   input: { botToken?: string; callerSessionId?: string; pairedDeviceId?: string }
 ): DirectCallerResolution {
   const tokenCaller = botOfToken(runtime, input.botToken, input.pairedDeviceId)
@@ -26,14 +23,7 @@ export function resolveDirectBotCaller(
     return { kind: 'ended' }
   }
   const sessionBot = input.callerSessionId
-    ? botOfCaller(
-        {
-          bots: runtime.bots,
-          lookAround: runtime.lookAround ?? { botOfLook: () => null }
-        },
-        input.callerSessionId,
-        input.pairedDeviceId
-      )
+    ? botOfCaller(runtime, input.callerSessionId, input.pairedDeviceId)
     : null
   if (sessionBot) {
     if (tokenCaller.kind === 'owner') {

@@ -6,12 +6,14 @@ import { readDeletedBotHomes } from '../../workspaces/cleanup/chat-history/delet
 import { deleteFolderWorkspaceRow } from './folder-workspace-deletion'
 import type { RuntimeProjectGroupDependencies } from './runtime-project-group-contract'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
+import { withCatalogReads } from '../construction/test-context/catalog-reads-fixture'
 
 function createDeps(args: {
   folderWorkspaceId: string
   botFolderWorkspaceId?: string
   botGroupFolderWorkspaceId?: string
   folderPath?: string
+  savedFiles?: object[]
 }) {
   const removeFolderWorkspace = vi.fn(() => true)
   const rawStore = {
@@ -28,11 +30,14 @@ function createDeps(args: {
       args.botFolderWorkspaceId
         ? [{ id: 'bot-1', folderWorkspaceId: args.botFolderWorkspaceId }]
         : [],
-    getWorkspaceSessionHostIds: () => [],
+    getWorkspaceSessionHostIds: () => ['local'],
+    getWorkspaceSession: () => ({
+      openFilesByWorktree: { [`folder:${args.folderWorkspaceId}`]: args.savedFiles ?? [] }
+    }),
     removeFolderWorkspace
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal test double implementing only the RuntimeStore methods read by deleteFolderWorkspaceRow.
-  const store = rawStore as unknown as RuntimeStore
+  const store = withCatalogReads(rawStore) as unknown as RuntimeStore
 
   const deps: RuntimeProjectGroupDependencies = {
     getStore: () => store,
@@ -90,5 +95,36 @@ describe('deleteFolderWorkspaceRow bot home guard', () => {
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe('deleteFolderWorkspaceRow confirmed drafts', () => {
+  const NOTE = { filePath: '/tmp/home/note.txt', dirtyDraftContent: 'named' }
+  const confirmedDrafts = [{ filePath: NOTE.filePath, text: 'named' }]
+
+  it('removes a folder whose saved texts were all confirmed', async () => {
+    const { deps, removeFolderWorkspace } = createDeps({
+      folderWorkspaceId: 'fw',
+      savedFiles: [NOTE]
+    })
+    await expect(deleteFolderWorkspaceRow(deps, 'fw', { confirmedDrafts })).resolves.toEqual({
+      deleted: true
+    })
+    expect(removeFolderWorkspace).toHaveBeenCalledWith('fw')
+  })
+
+  it.each([
+    ['a newer text of the named file', [{ ...NOTE, dirtyDraftContent: 'newer' }]],
+    ['the same text in another file', [NOTE, { ...NOTE, filePath: '/tmp/home/other.txt' }]],
+    [
+      'a second text waiting on the named file',
+      [{ ...NOTE, strandedDrafts: [{ ...NOTE, dirtyDraftContent: 'second' }] }]
+    ]
+  ])('refuses while main holds %s', async (_name, savedFiles) => {
+    const { deps, removeFolderWorkspace } = createDeps({ folderWorkspaceId: 'fw', savedFiles })
+    await expect(deleteFolderWorkspaceRow(deps, 'fw', { confirmedDrafts })).rejects.toThrow(
+      'Unsaved editor changes.'
+    )
+    expect(removeFolderWorkspace).not.toHaveBeenCalled()
   })
 })

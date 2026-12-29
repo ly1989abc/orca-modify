@@ -7,7 +7,6 @@ import { printResult } from '../../output/command-result-output'
 import { RuntimeClientError } from '../connection/types'
 import { stripElectronRunAsNode } from '../app-launch/run-as-node-env'
 import { resolveCliStatusCaller } from '../status/status-caller'
-import type { ClaimResult } from '../../../shared/window-ownership/window-ownership-contracts'
 import { resolveInvokedCliCommand } from '../../orchestration/recovery/runtime-compatibility'
 
 function envRecord(): Record<string, string> {
@@ -61,9 +60,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const inheritedEnv = envRecord()
-    const response = await client.call<{
-      launch: { env: Record<string, string>; envToDelete?: string[] }
-    }>('agentTeams.prepareLaunch', {
+    const response = await client.call('agentTeams.prepareLaunch', {
       paneKey,
       env: inheritedEnv,
       argv: rawArgs,
@@ -100,13 +97,14 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       printResult(result, json, formatCliStatus)
       return
     }
+    // Loaded before the wait below: an update can replace the app folder while Orca starts.
+    const { resolveOpenNewWindowClaim } = await import('../../windows/open-new-window-target.js')
     const status = await client.getCliStatus()
     if (!status.result.runtime.reachable) {
       await client.openOrca()
     }
-    const { resolveOpenNewWindowClaim } = await import('../../windows/open-new-window-target.js')
     const { claim, label } = await resolveOpenNewWindowClaim({ flags, client, cwd })
-    const claimed = await client.call<ClaimResult>('window.claim', {
+    const claimed = await client.call('window.claim', {
       item: claim,
       target: 'new-window',
       select: true
@@ -200,9 +198,8 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     }
     const port = getOptionalServePort(flags)
     const pairingAddressValue = flags.get('pairing-address')
-    // Why lazy: only `serve` needs the launch graph; `status` and `open` skip loading it.
-    const { serveOrcaApp } = await import('../launch.js')
     reenterPackagedElectron()
+    const { serveOrcaApp } = await import('../launch.js')
     const exitCode = await serveOrcaApp({
       json,
       port,

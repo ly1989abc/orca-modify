@@ -3,7 +3,7 @@ import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
 import type { BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import type { BotItemCommentDelivery } from '../../../../../shared/bots/bot-item-comment-delivery'
-import { BotItemCommentCard } from './BotItemCommentCard'
+import { BotItemCommentCard } from './comments/BotItemCommentCard'
 
 const AT = new Date(2026, 10, 20, 14, 58).getTime()
 const bot = { ...fixtureCos, name: 'Release helper' }

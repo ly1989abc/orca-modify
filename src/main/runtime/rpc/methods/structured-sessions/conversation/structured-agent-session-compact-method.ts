@@ -10,6 +10,10 @@ export const STRUCTURED_AGENT_SESSION_COMPACT_METHOD = defineMethod({
   name: 'agentSession.compact',
   permission: 'workspace',
   share: 'not-shared',
+  callers: {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none', member: false }
+  },
   params: CompactParams,
   handler: async (params, ctx) => {
     requireStructuredCapability(ctx)

@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
-import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
+import { isBunCompiledExecutable } from '#shared/runtime/bun-compiled-executable'
 import { stripElectronRunAsNode } from './app-launch/run-as-node-env'
 import { needsElectronNoSandbox } from './app-launch/electron-sandbox-switch'
 import { serverOnlyServeMessage } from './app-launch/serve-app-launcher'

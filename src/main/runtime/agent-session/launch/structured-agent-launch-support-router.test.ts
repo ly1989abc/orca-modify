@@ -49,11 +49,15 @@ describe('launch environments carry the router gateway', () => {
     const sources = await structuredAgentHostLaunchSources(
       'claude',
       {
-        requireStore: () => ({ getSettings: () => settings }),
-        resolveStructuredAgentAccountHome: async () => ({
-          variable: 'CLAUDE_CONFIG_DIR',
-          path: '/tmp/claude-home'
-        })
+        parts: {
+          host: { requireStore: () => ({ getSettings: () => settings }) },
+          chatHost: {
+            resolveStructuredAgentAccountHome: async () => ({
+              variable: 'CLAUDE_CONFIG_DIR',
+              path: '/tmp/claude-home'
+            })
+          }
+        }
       },
       new AbortController().signal
     )

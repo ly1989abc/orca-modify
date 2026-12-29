@@ -19,7 +19,7 @@ import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
 import type { RpcContext } from '../core'
 import { BOT_CREATE_BY_TL_METHOD } from './bots-create-by-tl'
 import { BOT_CALLER_MISMATCH, BOT_TOKEN_REQUIRED } from './bots-direct-caller'
-import { BOT_CREATE_METHOD } from './bots-create'
+import { BOT_CREATE_METHOD } from './bots/roster/bots-create'
 
 const { sendToChat } = vi.hoisted(() => ({ sendToChat: vi.fn() }))
 vi.mock('../../../bots/chats/bot-chat-session', () => ({
@@ -91,36 +91,40 @@ function makeHost(
   const created: { input: BotCreateParams; origin?: BotOrigin }[] = []
   const updates: { botId: string; updates: BotHostUpdates }[] = []
   const runtime = {
-    bots: {
-      assertEnabled: vi.fn(),
-      enabled: () => true,
-      list: () => bots,
-      create: vi.fn(async (input: BotCreateParams, origin?: BotOrigin) => {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: newBotRecord returns every field of a stored bot except its home folder, added next.
-        const base = newBotRecord(input, Date.now()) as Bot
-        const bot: Bot = {
-          ...base,
-          folder: base.id,
-          folderWorkspaceId: `ws-${base.id}`,
-          ...origin
-        }
-        bots.push(bot)
-        created.push({ input, origin })
-        return bot
-      }),
-      update: vi.fn(async (botId: string, update: BotHostUpdates) => {
-        const index = bots.findIndex((bot) => bot.id === botId)
-        const next = { ...applyBotUpdates(bots[index]!, update), updatedAt: Date.now() }
-        bots[index] = next
-        updates.push({ botId, updates: update })
-        return next
-      })
+    parts: {
+      bots: {
+        records: {
+          assertEnabled: vi.fn(),
+          enabled: () => true,
+          list: () => bots,
+          create: vi.fn(async (input: BotCreateParams, origin?: BotOrigin) => {
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: newBotRecord returns every field of a stored bot except its home folder, added next.
+            const base = newBotRecord(input, Date.now()) as Bot
+            const bot: Bot = {
+              ...base,
+              folder: base.id,
+              folderWorkspaceId: `ws-${base.id}`,
+              ...origin
+            }
+            bots.push(bot)
+            created.push({ input, origin })
+            return bot
+          }),
+          update: vi.fn(async (botId: string, update: BotHostUpdates) => {
+            const index = bots.findIndex((bot) => bot.id === botId)
+            const next = { ...applyBotUpdates(bots[index]!, update), updatedAt: Date.now() }
+            bots[index] = next
+            updates.push({ botId, updates: update })
+            return next
+          })
+        },
+        lookAround: { botOfLook: (sessionId: string) => sessions[sessionId] ?? null },
+        notifyBotCreatedByTl: vi.fn()
+      },
+      host: { requireStore: () => ({ getSettings: () => settings }) },
+      events: { notifyMcpServersChanged: vi.fn() }
     },
-    requireStore: () => ({ getSettings: () => settings }),
-    lookAround: { botOfLook: (sessionId: string) => sessions[sessionId] ?? null },
-    ...(options.projects === null ? {} : { listProjects: () => projects }),
-    notifyMcpServersChanged: vi.fn(),
-    notifyBotCreatedByTl: vi.fn()
+    ...(options.projects === null ? {} : { listProjects: () => projects })
   }
   const call = (params: unknown, context: { pairedDeviceId?: string } = {}) =>
     Promise.resolve(
@@ -145,7 +149,7 @@ describe('bots.createByTl access control', () => {
     const host = makeHost({ settings: { botsTlCreateEnabled: false } })
     await expect(host.call(rootParams())).rejects.toThrow(/Settings → Bots/)
     await expect(host.call(rootParams())).rejects.toThrow(/--offer/)
-    expect(host.runtime.bots.create).not.toHaveBeenCalled()
+    expect(host.runtime.parts.bots.records.create).not.toHaveBeenCalled()
     expect(sendToChat).not.toHaveBeenCalled()
     expect(await host.ledger.countForTl('root-1')).toBe(0)
   })
@@ -153,13 +157,13 @@ describe('bots.createByTl access control', () => {
   it('refuses an ended token', async () => {
     const host = makeHost()
     await expect(host.call(rootParams({ botToken: 'tok-ended' }))).rejects.toThrow(BOT_TOKEN_ENDED)
-    expect(host.runtime.bots.create).not.toHaveBeenCalled()
+    expect(host.runtime.parts.bots.records.create).not.toHaveBeenCalled()
   })
 
   it('refuses a worker even when the switch is on', async () => {
     const host = makeHost()
     await expect(host.call(rootParams({ botToken: 'tok-worker' }))).rejects.toThrow(/--offer/)
-    expect(host.runtime.bots.create).not.toHaveBeenCalled()
+    expect(host.runtime.parts.bots.records.create).not.toHaveBeenCalled()
   })
 
   it('refuses paired devices, including the owner’s', async () => {
@@ -170,7 +174,7 @@ describe('bots.createByTl access control', () => {
     await expect(
       host.call({ name: '独立', seed: { purpose: '测试' } }, { pairedDeviceId: 'phone-1' })
     ).rejects.toThrow(/paired devices/i)
-    expect(host.runtime.bots.create).not.toHaveBeenCalled()
+    expect(host.runtime.parts.bots.records.create).not.toHaveBeenCalled()
   })
 
   it('refuses the owner’s own terminal while the switch is off', async () => {
@@ -178,7 +182,7 @@ describe('bots.createByTl access control', () => {
     await expect(host.call({ name: 'Owner bot', seed: { purpose: '本地入口' } })).rejects.toThrow(
       /Settings → Bots/
     )
-    expect(host.runtime.bots.create).not.toHaveBeenCalled()
+    expect(host.runtime.parts.bots.records.create).not.toHaveBeenCalled()
   })
 
   it('lets the owner’s own terminal create a worker with owner audit when enabled', async () => {
@@ -199,7 +203,7 @@ describe('bots.createByTl access control', () => {
       agent: 'claude',
       projectId: 'p1'
     })
-    expect(host.runtime.notifyBotCreatedByTl).not.toHaveBeenCalled()
+    expect(host.runtime.parts.bots.notifyBotCreatedByTl).not.toHaveBeenCalled()
     expect(sendToChat).toHaveBeenCalledTimes(1)
   })
 
@@ -216,7 +220,7 @@ describe('bots.createByTl access control', () => {
     await expect(
       host.call({ name: 'Lead 2', seed: { purpose: 'lead' }, hostProjects: ['p1'] })
     ).rejects.toThrow(/owner terminal can create only worker/)
-    expect(host.runtime.bots.create).not.toHaveBeenCalled()
+    expect(host.runtime.parts.bots.records.create).not.toHaveBeenCalled()
   })
 
   it('applies the host-wide cap to the owner terminal but not per-TL limits', async () => {
@@ -231,7 +235,7 @@ describe('bots.createByTl access control', () => {
     await expect(host.call({ name: 'Owner bot', seed: { purpose: '本地入口' } })).rejects.toThrow(
       /this computer has 3\/3 bots/
     )
-    expect(host.runtime.bots.create).not.toHaveBeenCalled()
+    expect(host.runtime.parts.bots.records.create).not.toHaveBeenCalled()
     host.settings.botsTlCreateAllowOverQuota = true
     await expect(
       host.call({ name: 'Owner bot', seed: { purpose: '本地入口' } })
@@ -260,8 +264,8 @@ describe('bots.createByTl roles', () => {
     expect(host.created[0]?.origin).toEqual({
       createdBy: { botId: 'root-1', role: 'root', name: '总管家', at: expect.any(Number) }
     })
-    expect(host.runtime.notifyMcpServersChanged).toHaveBeenCalled()
-    expect(host.runtime.notifyBotCreatedByTl).toHaveBeenCalledWith(result.bot)
+    expect(host.runtime.parts.events.notifyMcpServersChanged).toHaveBeenCalled()
+    expect(host.runtime.parts.bots.notifyBotCreatedByTl).toHaveBeenCalledWith(result.bot)
     expect(await host.ledger.countForTl('root-1')).toBe(1)
     expect(sendToChat).toHaveBeenCalledWith(
       result.bot.id,
@@ -289,7 +293,7 @@ describe('bots.createByTl roles', () => {
         ...overrides
       })
     ).rejects.toThrow(BOT_TOKEN_REQUIRED)
-    expect(host.runtime.bots.create).not.toHaveBeenCalled()
+    expect(host.runtime.parts.bots.records.create).not.toHaveBeenCalled()
   })
 
   it('refuses a token and chat session naming different bots', async () => {
@@ -297,7 +301,7 @@ describe('bots.createByTl roles', () => {
     await expect(
       host.call(rootParams({ botToken: 'tok-root', callerSessionId: 'sess-worker' }))
     ).rejects.toThrow(BOT_CALLER_MISMATCH)
-    expect(host.runtime.bots.create).not.toHaveBeenCalled()
+    expect(host.runtime.parts.bots.records.create).not.toHaveBeenCalled()
   })
 
   it('refuses an ended token even when the chat session names a bot', async () => {
@@ -305,7 +309,7 @@ describe('bots.createByTl roles', () => {
     await expect(
       host.call(rootParams({ botToken: 'tok-ended', callerSessionId: 'sess-root' }))
     ).rejects.toThrow(BOT_TOKEN_ENDED)
-    expect(host.runtime.bots.create).not.toHaveBeenCalled()
+    expect(host.runtime.parts.bots.records.create).not.toHaveBeenCalled()
   })
 
   it('inherits the calling bot’s agent when --agent is omitted, and honours an explicit agent', async () => {
@@ -369,7 +373,7 @@ describe('bots.createByTl roles', () => {
     await expect(
       host.call(rootParams({ memoryRole: 'lead', hostProjects: ['missing'] }))
     ).rejects.toThrow(/Unknown host project/)
-    expect(host.runtime.bots.create).not.toHaveBeenCalled()
+    expect(host.runtime.parts.bots.records.create).not.toHaveBeenCalled()
   })
 
   it('lets a lead create a worker bound to one of its host projects', async () => {
@@ -406,7 +410,7 @@ describe('bots.createByTl roles', () => {
         ...overrides
       })
     ).rejects.toThrow(/project TL|host projects/i)
-    expect(host.runtime.bots.create).not.toHaveBeenCalled()
+    expect(host.runtime.parts.bots.records.create).not.toHaveBeenCalled()
   })
 
   it('strictly refuses offer, share, import, takeover, workspace, createdBy and root fields', () => {
@@ -430,7 +434,7 @@ describe('bots.createByTl roles', () => {
   it('refuses a name another bot already holds', async () => {
     const host = makeHost()
     await expect(host.call(rootParams({ name: '工人' }))).rejects.toThrow(/already exists/)
-    expect(host.runtime.bots.create).not.toHaveBeenCalled()
+    expect(host.runtime.parts.bots.records.create).not.toHaveBeenCalled()
   })
 })
 
@@ -451,7 +455,7 @@ describe('bots.createByTl quotas', () => {
     })
     await expect(host.call(rootParams())).rejects.toThrow(/over quota/)
     await expect(host.call(rootParams())).rejects.toThrow(/Settings → Bots/)
-    expect(host.runtime.bots.create).not.toHaveBeenCalled()
+    expect(host.runtime.parts.bots.records.create).not.toHaveBeenCalled()
     host.bots.splice(host.bots.indexOf(created), 1)
     await expect(host.call(rootParams())).resolves.toMatchObject({ bot: { name: '新助手' } })
   })
@@ -470,7 +474,7 @@ describe('bots.createByTl quotas', () => {
     const made = first.bot
     host.bots.splice(host.bots.indexOf(made), 1)
     await expect(host.call(rootParams({ name: '第二次' }))).rejects.toThrow(/over quota/)
-    expect(host.runtime.bots.create).toHaveBeenCalledTimes(1)
+    expect(host.runtime.parts.bots.records.create).toHaveBeenCalledTimes(1)
     vi.setSystemTime(1_700_000_000_000 + 24 * 60 * 60 * 1000 + 1)
     await expect(host.call(rootParams({ name: '第二次' }))).resolves.toMatchObject({
       bot: { name: '第二次' }
@@ -486,7 +490,7 @@ describe('bots.createByTl quotas', () => {
       }
     })
     await expect(host.call(rootParams())).rejects.toThrow(/this computer has 3\/3 bots/)
-    expect(host.runtime.bots.create).not.toHaveBeenCalled()
+    expect(host.runtime.parts.bots.records.create).not.toHaveBeenCalled()
     host.settings.botsTlCreateAllowOverQuota = true
     const result = await host.call(rootParams())
     expect(result.bot.createdBy).toMatchObject({ botId: 'root-1', role: 'root' })
@@ -586,14 +590,14 @@ describe('bots.createByTl review hardening', () => {
 
   it('still finishes kickoff and notices when demoting a prior lead fails', async () => {
     const host = makeHost()
-    host.runtime.bots.update.mockRejectedValueOnce(new Error('demote failed'))
+    host.runtime.parts.bots.records.update.mockRejectedValueOnce(new Error('demote failed'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const result = await host.call(
       rootParams({ memoryRole: 'lead', hostProjects: ['p1'], projectId: 'p1' })
     )
     expect(result.bot.memoryRole).toBe('lead')
     expect(sendToChat).toHaveBeenCalledTimes(1)
-    expect(host.runtime.notifyBotCreatedByTl).toHaveBeenCalledWith(result.bot)
+    expect(host.runtime.parts.bots.notifyBotCreatedByTl).toHaveBeenCalledWith(result.bot)
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('could not demote'),
       expect.anything()
@@ -620,6 +624,6 @@ describe('bots.createByTl review hardening', () => {
     await expect(
       BOT_CREATE_METHOD.handler(BOT_CREATE_METHOD.params.parse({ name: '直接创建' }), context)
     ).rejects.toThrow(/--offer/)
-    expect(host.runtime.bots.create).not.toHaveBeenCalled()
+    expect(host.runtime.parts.bots.records.create).not.toHaveBeenCalled()
   })
 })

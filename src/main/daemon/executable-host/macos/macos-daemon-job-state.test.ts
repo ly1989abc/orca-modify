@@ -1,3 +1,4 @@
+// @orca-isolated-worker -- Fake process clock and process.kill stub must not observe other files' daemon probes.
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -123,6 +124,18 @@ describe('on macOS', () => {
       )
     }
 
+    it('waits for a slow running Node host instead of losing its terminals at the next quit', async () => {
+      const readyAtMs = Date.now() + 40_000
+      const result = await launch(
+        () => RUNNING,
+        () => Date.now() >= readyAtMs
+      )
+
+      expect(result.kind).toBe('launched')
+      expect(callsTo('bootstrap')).toHaveLength(1)
+      expect(callsTo('bootout')).toHaveLength(0)
+    })
+
     it('kills a hung Bun job by its own nonce, then starts Node with a full startup budget', async () => {
       const runtimes: string[] = []
       setStagedBunAotHelperResolver(() => join(directory, 'host'))
@@ -141,7 +154,12 @@ describe('on macOS', () => {
         entryArgs: ['node']
       })
       let killed = false
-      const kill = vi.spyOn(process, 'kill').mockImplementation(() => (killed = true))
+      const kill = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+        if (pid === owner.pid && signal === 'SIGKILL') {
+          killed = true
+        }
+        return true
+      })
       let nodeOwner = { ...owner }
       vi.spyOn(DaemonClient.prototype, 'getDaemonIdentity').mockImplementation(() => nodeOwner)
       vi.spyOn(launchJob, 'buildMacDaemonLaunchJob').mockImplementation((options, bundle) => {
@@ -171,7 +189,9 @@ describe('on macOS', () => {
 
       expect(result.kind).toBe('launched')
       expect(runtimes).toEqual(['bun-jit', 'node'])
-      expect(kill.mock.calls).toEqual([[4242, 'SIGKILL']])
+      expect(kill.mock.calls.filter(([, signal]) => signal === 'SIGKILL')).toEqual([
+        [4242, 'SIGKILL']
+      ])
       await expect(readFile(getDaemonPidPath(directory))).rejects.toThrow('ENOENT')
       expect(callsTo('bootout')).toHaveLength(1)
       expect(callsTo('bootstrap')).toHaveLength(2)

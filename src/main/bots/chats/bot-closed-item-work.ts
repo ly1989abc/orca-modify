@@ -6,7 +6,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 
 /** Whether any closed item still links live work; fail closed when a read fails. */
 export async function closedItemsHaveLiveWork(
-  runtime: Pick<OrcaRuntimeService, 'botItems'>,
+  runtime: Pick<OrcaRuntimeService, 'parts'>,
   items: Pick<BotItemsRemote, 'links'>,
   closedItemUids: readonly string[]
 ): Promise<boolean> {
@@ -23,7 +23,7 @@ export async function closedItemsHaveLiveWork(
     if (workLinks.length === 0) {
       return false
     }
-    const views = await runtime.botItems.join.readCloseGuardLinkViews(workLinks, {
+    const views = await runtime.parts.bots.botItems.join.readCloseGuardLinkViews(workLinks, {
       pullRequests: false,
       openPrOnly: false
     })

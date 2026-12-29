@@ -197,7 +197,7 @@ async function createDirectBot(
   }
   const caller = resolution
   const role = callerRoleOf(caller)
-  const settings = resolveBotsTlCreateSettings(runtime.requireStore().getSettings())
+  const settings = resolveBotsTlCreateSettings(runtime.parts.host.requireStore().getSettings())
   if (!settings.enabled) {
     throw new InvalidArgumentError(caller.kind === 'owner' ? OWNER_SWITCH_OFF : SWITCH_OFF)
   }
@@ -205,7 +205,7 @@ async function createDirectBot(
     throw new InvalidArgumentError(ROLE_REFUSAL)
   }
   const target = resolveNewBotRole(params, caller, role, runtime)
-  const bots = runtime.bots.list()
+  const bots = runtime.parts.bots.records.list()
   const wantedName = params.name.trim().toLowerCase()
   if (bots.some((bot) => bot.name.trim().toLowerCase() === wantedName)) {
     throw new InvalidArgumentError(
@@ -213,7 +213,7 @@ async function createDirectBot(
     )
   }
   const now = Date.now()
-  const ledger = runtime.botTlCreateLedger ?? botTlCreateLedger
+  const ledger = runtime.parts.bots.botTlCreateLedger ?? botTlCreateLedger
   let overQuota = false
   if (caller.kind === 'bot') {
     const daily = await ledger.countForTl(caller.bot.id, now)
@@ -250,7 +250,10 @@ async function createDirectBot(
         }
       : { createdBy: { kind: 'owner', at: now } }
   const inheritedAgent = caller.kind === 'bot' ? caller.bot.agent : 'claude'
-  const bot = await runtime.bots.create(createInputOf(params, target, inheritedAgent), origin)
+  const bot = await runtime.parts.bots.records.create(
+    createInputOf(params, target, inheritedAgent),
+    origin
+  )
   if (caller.kind === 'bot') {
     try {
       await ledger.record(caller.bot.id, now)
@@ -264,9 +267,9 @@ async function createDirectBot(
   }
   // One lead per project: a lead made here takes each hosted project from its prior lead.
   if (bot.memoryRole === 'lead') {
-    for (const demotion of demotedMemoryRoles(runtime.bots.list(), bot)) {
+    for (const demotion of demotedMemoryRoles(runtime.parts.bots.records.list(), bot)) {
       try {
-        await runtime.bots.update(demotion.botId, demotion.updates)
+        await runtime.parts.bots.records.update(demotion.botId, demotion.updates)
       } catch (error: unknown) {
         console.warn('[bots] could not demote the prior lead for a hosted project:', {
           botId: demotion.botId,
@@ -276,10 +279,10 @@ async function createDirectBot(
     }
   }
   if (bot.projectId) {
-    runtime.notifyMcpServersChanged?.()
+    runtime.parts.events.notifyMcpServersChanged()
   }
   if (caller.kind === 'bot') {
-    runtime.notifyBotCreatedByTl?.(bot)
+    runtime.parts.bots.notifyBotCreatedByTl(bot)
   }
   const first = runtimeBotChats(runtime).sendToChat(
     bot.id,
@@ -295,10 +298,11 @@ export const BOT_CREATE_BY_TL_METHOD = defineMethod({
   name: 'bots.createByTl',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotCreateByTlRequest,
   handler: async (params, context) => {
     const { runtime, pairedDeviceId } = context
-    runtime.bots.assertEnabled()
+    runtime.parts.bots.records.assertEnabled()
     if (pairedDeviceId !== undefined) {
       throw new InvalidArgumentError(
         'Creating a bot directly works only in a bot’s chat or on this computer; paired devices and remote hosts are not supported yet.'

@@ -15,6 +15,8 @@ export type JournalSendAdmission = {
   /** Owner item comment mail: insert at the front of the queue. */
   frontOfQueue?: true
   queueOnly?: true
+  /** Nobody chose a model for this message: queued, it runs on the chat's model at delivery. */
+  followsChatModel?: true
   continuationOfTurnItemId?: string
   continuationMode?: 'usage-limit' | 'failed-turn'
   expectedContinuationLaunch?: JournalContinuationLaunch

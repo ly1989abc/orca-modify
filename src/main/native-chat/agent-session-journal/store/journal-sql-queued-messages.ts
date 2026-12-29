@@ -58,6 +58,7 @@ export type JournalSqlQueueWrite =
         targetSelection?: StructuredAgentSessionTargetSelection
         steerIntoTurnItemId?: string
         steerWithRunningTurnOptions?: true
+        followsChatModel?: true
         deliveryMode?: 'queue' | 'steer'
         unattended?: boolean
         /** Owner item comment mail: insert at the front of the queue. */

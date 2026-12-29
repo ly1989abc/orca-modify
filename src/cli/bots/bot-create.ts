@@ -1,13 +1,11 @@
 // `orca bot create --offer`: shows the owner a card proposing a new bot, which creates nothing until
 // they press Create bot. Creating a bot is the owner's, in Orca.
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import type { BotAgent } from '../../shared/bot-types'
 import {
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY
 } from '../../shared/bot-runtime-capabilities'
-import type { BotLaunch } from '../../shared/bots/chats/bot-launch'
 import { applyBotAgentSetupEdit } from './bot-agent-setup-edit'
 import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/create/bot-templates'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -20,23 +18,21 @@ import {
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
-import { callBots } from './bot'
-import { agentFlag, OfferHostStatus } from './bot-create-shared'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import { callBots } from './bot-client'
+import { agentFlag, parseHostStatusCapabilities } from './bot-create-shared'
 import { directCreate } from './bot-create-direct'
 import { handedWorkspacesOf } from './bot-create-workspaces'
 
-function createOffer(
-  client: RuntimeClient,
-  params: Record<string, unknown> & { agent?: BotAgent; launch?: BotLaunch; on?: string }
-) {
+function createOffer(client: RuntimeClient, params: RpcSendParams<'bots.createOffer'>) {
   if (params.agent === undefined && params.launch === undefined && params.on === undefined) {
-    return callBots<{ offered: boolean; message: string }>(client, 'bots.createOffer', params)
+    return callBots(client, 'bots.createOffer', params)
   }
-  return client.call<{ offered: boolean; message: string }>('bots.createOffer', params, {
+  return client.call('bots.createOffer', params, {
     requestSelection: {
       paramsForStatus: (raw) => {
-        const status = OfferHostStatus.safeParse(raw)
-        if (!status.success) {
+        const capabilities = parseHostStatusCapabilities(raw)
+        if (capabilities === null) {
           throw new RuntimeClientError(
             'invalid_runtime_response',
             'The Orca host returned an invalid status response.'
@@ -44,7 +40,7 @@ function createOffer(
         }
         if (
           params.on !== undefined &&
-          !status.data.capabilities?.includes(BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY)
+          !capabilities.includes(BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY)
         ) {
           throw new RuntimeClientError(
             'incompatible_runtime',
@@ -53,7 +49,7 @@ function createOffer(
         }
         if (
           params.launch !== undefined &&
-          !status.data.capabilities?.includes(BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY)
+          !capabilities.includes(BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY)
         ) {
           throw new RuntimeClientError(
             'incompatible_runtime',
@@ -62,7 +58,7 @@ function createOffer(
         }
         if (
           params.agent !== undefined &&
-          !status.data.capabilities?.includes(BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY)
+          !capabilities.includes(BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY)
         ) {
           throw new RuntimeClientError(
             'incompatible_runtime',

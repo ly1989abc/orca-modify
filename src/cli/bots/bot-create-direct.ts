@@ -1,7 +1,6 @@
 // `orca bot create --direct`: root/lead bots (with the owner's switch on) or the owner's terminal
 // create a bot now, instead of proposing a card with --offer.
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import type { Bot } from '../../shared/bot-types'
 import { BOTS_CREATE_BY_TL_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/create/bot-templates'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -15,7 +14,7 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { applyBotAgentSetupEdit } from './bot-agent-setup-edit'
 import { callerChat } from '../automations/automation-caller-chat'
-import { agentFlag, OfferHostStatus } from './bot-create-shared'
+import { agentFlag, parseHostStatusCapabilities } from './bot-create-shared'
 
 function directRoleFlag(
   flags: Parameters<CommandHandler>[0]['flags']
@@ -114,17 +113,17 @@ export async function directCreate({
     ...(botToken ? { botToken } : {}),
     ...callerChat()
   }
-  const result = await client.call<{ bot: Bot }>('bots.createByTl', params, {
+  const result = await client.call('bots.createByTl', params, {
     requestSelection: {
       paramsForStatus: (raw) => {
-        const status = OfferHostStatus.safeParse(raw)
-        if (!status.success) {
+        const capabilities = parseHostStatusCapabilities(raw)
+        if (capabilities === null) {
           throw new RuntimeClientError(
             'invalid_runtime_response',
             'The Orca host returned an invalid status response.'
           )
         }
-        if (!status.data.capabilities?.includes(BOTS_CREATE_BY_TL_RUNTIME_CAPABILITY)) {
+        if (!capabilities.includes(BOTS_CREATE_BY_TL_RUNTIME_CAPABILITY)) {
           throw new RuntimeClientError(
             'incompatible_runtime',
             'This Orca can’t create a bot directly from a chat yet. Update Orca, or use `orca bot create --offer`.'

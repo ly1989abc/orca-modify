@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { BOT_WORK_CHOICE_DEFAULTS } from '../../shared/bots/settings/bot-work-choices'
 import {
   botRulesBlock,
   botRulesSections,
@@ -12,7 +13,13 @@ import type { BotTurnContext } from './turns/bot-turn-context'
 
 const HOME = '/bots/yard'
 const WORKSPACE = '/work/project'
-const BOT = { id: 'b1', name: 'Yard', agent: 'claude' as const, folderWorkspaceId: 'home-1' }
+const BOT = {
+  id: 'b1',
+  name: 'Yard',
+  agent: 'claude' as const,
+  folderWorkspaceId: 'home-1',
+  choices: BOT_WORK_CHOICE_DEFAULTS
+}
 
 function homeFilesystem(soul: string, memory: string) {
   const reads: string[] = []

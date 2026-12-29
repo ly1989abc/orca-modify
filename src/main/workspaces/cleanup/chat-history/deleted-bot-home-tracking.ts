@@ -6,7 +6,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
-import { lookupFolderWorkspace, resolveChatHistoryBotsRoot } from './deleted-bot-home-paths'
+import { resolveChatHistoryBotsRoot } from './deleted-bot-home-paths'
 
 export type DeletedBotHome = { folderWorkspaceId: string; folderPath: string }
 
@@ -61,6 +61,15 @@ type BotHomeWorkspaceStore = Pick<
   RuntimeStore,
   'getBots' | 'getBotsIncludingPending' | 'getFolderWorkspace' | 'getFolderWorkspaces'
 >
+
+function lookupFolderWorkspace(
+  store: Pick<RuntimeStore, 'getFolderWorkspace' | 'getFolderWorkspaces'>,
+  id: string
+) {
+  return typeof store.getFolderWorkspace === 'function'
+    ? store.getFolderWorkspace(id)
+    : store.getFolderWorkspaces?.().find((entry) => entry.id === id)
+}
 
 /** Bot home folder workspaces still (or formerly) belonging to bots, by folder workspace key. */
 export function botHomeWorkspaceFolders(

@@ -25,12 +25,18 @@ function botHomePaths(homeFolder?: string) {
   }
 }
 
-export function botMemoryRule(homeFolder?: string, upstreamSearch?: string): string {
+const DEFAULT_WORK_STATE = 'use Items, `bot work list`, GitHub'
+
+export function botMemoryRule(
+  homeFolder?: string,
+  upstreamSearch?: string,
+  workState = DEFAULT_WORK_STATE
+): string {
   const { memoryDir, memoryTopic, skillFile } = botHomePaths(homeFolder)
   if (!homeFolder) {
-    return `- Memory & home: \`MEMORY.md\` holds durable facts — never work state (use Items, \`bot work list\`, GitHub). Remove a line only with \`orca bot memory forget --fact '<its words>'\` (otherwise it returns). For past choices not in \`MEMORY.md\`, search \`memory/\` bounded (\`${upstreamSearch ?? botMemorySearch()}\`, never recursive) + \`bot item list --all\` (\`--cursor\`) & \`show <n>\`; if empty, say you did not find a record. Home/\`memory/\` are notes only (never clone/worktree/install deps); own skills/scripts go in \`skills/<name>/SKILL.md\` (never \`.claude/skills\`/\`.agents/skills\`).`
+    return `- Memory & home: \`MEMORY.md\` holds durable facts — never work state (${workState}). Remove a line only with \`orca bot memory forget --fact '<its words>'\` (otherwise it returns). For past choices not in \`MEMORY.md\`, search \`memory/\` bounded (\`${upstreamSearch ?? botMemorySearch()}\`, never recursive) + \`bot item list --all\` (\`--cursor\`) & \`show <n>\`; if empty, say you did not find a record. Home/\`memory/\` are notes only (never clone/worktree/install deps); own skills/scripts go in \`skills/<name>/SKILL.md\` (never \`.claude/skills\`/\`.agents/skills\`).`
   }
-  return `- Memory & home: \`MEMORY.md\` holds durable facts — never work state (use Items, \`bot work list\`, GitHub). Remove a line only with \`orca bot memory forget --fact '<its words>'\` (otherwise it returns). Keep it current: date each new line, put details in ${memoryTopic}, and never store secrets. For past choices not in \`MEMORY.md\`, search \`${memoryDir}\` bounded (\`${botMemorySearch(homeFolder)}\`, never recursive) + \`bot item list --all\` (\`--cursor\`) & \`show <n>\`; if empty, say you did not find a record. Home (${homeFolder}) and \`${memoryDir}\` are notes only (never clone/worktree/install deps); own skills/scripts go in \`${skillFile}\` (never \`.claude/skills\`/\`.agents/skills\`).`
+  return `- Memory & home: \`MEMORY.md\` holds durable facts — never work state (${workState}). Remove a line only with \`orca bot memory forget --fact '<its words>'\` (otherwise it returns). Keep it current: date each new line, put details in ${memoryTopic}, and never store secrets. For past choices not in \`MEMORY.md\`, search \`${memoryDir}\` bounded (\`${botMemorySearch(homeFolder)}\`, never recursive) + \`bot item list --all\` (\`--cursor\`) & \`show <n>\`; if empty, say you did not find a record. Home (${homeFolder}) and \`${memoryDir}\` are notes only (never clone/worktree/install deps); own skills/scripts go in \`${skillFile}\` (never \`.claude/skills\`/\`.agents/skills\`).`
 }
 
 /** Where a preamble runs: its home folder and the folder the chat starts in. */

@@ -1,5 +1,5 @@
 import { access } from 'node:fs/promises'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { OrchestrationDb, OrchestrationDbOptions } from './orchestration-db'
 import { orchestrationDbFile } from './orchestration-db-file'
 

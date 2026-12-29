@@ -101,7 +101,7 @@ const workspaceChat = (
 const bot = { folderWorkspaceId: HOME_ID } as Bot
 const runtime = {
   listFolderWorkspaces: () => [{ id: HOME_ID, folderPath: HOME }],
-  ensureStructuredAgentSessionHost: async () => {}
+  parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } }
 }
 
 describe('indexedChatMatches', () => {

@@ -76,25 +76,34 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { refusingStructuredAgentSessionCreatesClosedFirst } from './creation/structured-agent-session-close-before-create'
 import * as queuedImages from './attachments/structured-agent-session-queued-image-capability'
 import { projectReceiptDeviceHistory } from './subscriptions/structured-agent-session-receipt-devices'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_SCOPED } from '../../callers/rpc-method-callers'
 
 export const STRUCTURED_AGENT_SESSION_METHODS = [
   defineMethod({
     name: 'agentSession.rewind',
     permission: 'workspace',
     share: 'not-shared',
+    // "Rewind to here"; phones offer it only where AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY says so.
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: RewindParams,
-    handler: async (params, ctx) => {
+    handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.rewind']> => {
       requireStructuredCapability(ctx)
       await ensureHostInstalled(ctx)
-      return requireSessionHost(ctx, params.envelope.sessionId).rewind(callerFor(ctx), params)
+      return requireSessionHost(ctx, params.envelope.sessionId).mutations.rewind(
+        callerFor(ctx),
+        params
+      )
     }
   }),
   defineMethod({
     name: 'agentSession.rewindCheckpoint',
     permission: 'workspace',
     share: 'not-shared',
+    // File-checkpoint availability for "Rewind files too"; gated on AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RewindCheckpointParams,
-    handler: async (params, ctx) => {
+    handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.rewindCheckpoint']> => {
       requireStructuredCapability(ctx)
       await ensureHostInstalled(ctx)
       return requireSessionHost(ctx, params.sessionId).checkRewindCheckpoint(
@@ -108,6 +117,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.conversationCommand',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: ConversationCommandParams,
     handler: runConversationCommandForClient
   }),
@@ -116,6 +126,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.createSupport',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: CreateSupportParams,
     handler: handleStructuredAgentSessionCreateSupport
   }),
@@ -124,6 +135,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     requires: ['accounts'],
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: CreateParams,
     handler: refusingStructuredAgentSessionCreatesClosedFirst(handleStructuredAgentSessionCreate)
   }),
@@ -131,6 +143,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.ensure',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AttachParams,
     handler: async (params, ctx) => attachClientSuppliedLocation(params, ctx)
   }),
@@ -138,6 +151,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.send',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: SendParams,
     handler: sendStructuredAgentSessionForClient
   }),
@@ -149,15 +163,20 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.sleepWorkspace',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SleepWorkspaceParams,
     handler: async (params, ctx) => {
       requireStructuredCapability(ctx)
       // A teammate sleeps their own list's chats in their agent's Home; the owner sleeps them all.
-      const list = callerListIn(ctx.runtime.bots.list(), params.workspaceId, ctx.callerScope)
+      const list = callerListIn(
+        ctx.runtime.parts.bots.records.list(),
+        params.workspaceId,
+        ctx.callerScope
+      )
       const member =
         list === 'host'
           ? undefined
-          : (sessionId: string) => ctx.runtime.chatTabPerson(sessionId) === list
+          : (sessionId: string) => ctx.runtime.parts.chats.chatTabPerson(sessionId) === list
       if (params.markAsleep) {
         return (await requireInstalledHost(ctx)).sleepWorkspace(
           params.workspaceId,
@@ -170,9 +189,9 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
       if (installed) {
         return installed.sleepWorkspace(params.workspaceId, params.markAsleep, undefined, member)
       }
-      let store: Awaited<ReturnType<typeof ctx.runtime.openAgentSessionRecordStore>>
+      let store: Awaited<ReturnType<typeof ctx.runtime.parts.host.openAgentSessionRecordStore>>
       try {
-        store = await ctx.runtime.openAgentSessionRecordStore()
+        store = await ctx.runtime.parts.host.openAgentSessionRecordStore()
       } catch (error) {
         const appeared = getStructuredAgentSessionHost()
         if (appeared) {
@@ -212,8 +231,12 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.find',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
+    callers: { phone: 'refused', teammate: MEMBER_SCOPED },
     params: FindParams,
-    handler: async ({ sessionId, ...input }, ctx) => {
+    handler: async (
+      { sessionId, ...input },
+      ctx
+    ): Promise<RpcResultByMethod['agentSession.find']> => {
       const host = await requireInstalledHost(ctx, sessionId)
       const { findInStructuredAgentSession } =
         await import('../../../../native-chat/transcript-find/structured-agent-session-find')
@@ -229,8 +252,9 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.history',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: HistoryParams,
-    handler: async (params, ctx) => {
+    handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.history']> => {
       const host = await requireInstalledHost(ctx, params.sessionId)
       const readsCurrentRequests = clientReadsCurrentRequests(ctx)
       const scope = ctx.clientKind === 'mobile' && readsCurrentRequests ? 'own-agent' : undefined
@@ -249,7 +273,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
             ctx
           ),
           ctx,
-          host.sessionAgent(params.sessionId)
+          host.reads.sessionAgent(params.sessionId)
         ),
         ctx
       )
@@ -261,16 +285,17 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.unsubscribe',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: UnsubscribeParams,
     handler: async (params, ctx) => {
       requireStructuredCleanupHost(ctx)
       const base = subscriptionBaseFor(ctx, params.sessionId)
       if (params.subscriptionId) {
-        ctx.runtime.cleanupSubscription(`${base}:${params.subscriptionId}`)
+        ctx.runtime.parts.events.subscriptions.cleanup(`${base}:${params.subscriptionId}`)
         return { unsubscribed: true }
       }
-      ctx.runtime.cleanupSubscription(base)
-      ctx.runtime.cleanupSubscriptionsByPrefix(`${base}:`)
+      ctx.runtime.parts.events.subscriptions.cleanup(base)
+      ctx.runtime.parts.events.subscriptions.cleanupByPrefix(`${base}:`)
       return { unsubscribed: true }
     }
   }),

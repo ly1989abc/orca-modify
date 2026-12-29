@@ -250,6 +250,7 @@ export function applyJournalSqlSendAdmission(
           ...(operation.frontOfQueue ? { frontOfQueue: operation.frontOfQueue } : {}),
           steerIntoTurnItemId: operation.steerIntoTurnItemId,
           steerWithRunningTurnOptions: operation.steerWithRunningTurnOptions,
+          followsChatModel: operation.followsChatModel,
           unattended: !operation.fromPerson,
           ...(input.origin === 'client' ? { requireAttachments: true as const } : {})
         }

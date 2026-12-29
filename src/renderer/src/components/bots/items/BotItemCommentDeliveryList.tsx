@@ -2,14 +2,14 @@ import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import type { BotItemActivityEntry } from '../../../../../shared/bots/items/bot-item-activity'
-import { BOT_ITEM_RAIL_GAP } from './bot-item-activity-rail'
+import { BOT_ITEM_RAIL_GAP } from './activity/bot-item-activity-rail'
 import type { BotItemActivitySlot } from './bot-item-activity-slots'
-import { BotItemWaitCard } from './BotItemWaitCard'
+import { BotItemWaitCard } from './activity/BotItemWaitCard'
 import {
   BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE,
   BOT_ITEM_COMMENT_SLOT_ATTRIBUTE,
   type BotItemActivityWindowRow
-} from './use-bot-item-activity-window'
+} from './activity/use-bot-item-activity-window'
 
 /** The Activity's rows in time order: the Waiting card takes its own slot, and comments carry their delivery. */
 export function BotItemCommentDeliveryList({

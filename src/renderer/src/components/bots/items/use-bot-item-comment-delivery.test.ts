@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
 import type { BotItemEvent } from '../../../../../shared/bots/items/bot-items'
-import type { BotItemShow } from './use-bot-items'
+import type { BotItemShow } from './list/use-bot-items'
 import {
   merge,
   mergeEarlier,

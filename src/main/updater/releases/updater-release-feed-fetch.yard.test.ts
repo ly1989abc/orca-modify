@@ -48,7 +48,7 @@ function feedResponse(chunks: string[], firstByteMs: number, chunkGapMs: number,
 
 describe('fetchReleaseFeedTags', () => {
   beforeEach(() => {
-    vi.useFakeTimers()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] })
     // Route platform timeouts through the fake clock.
     vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
       const controller = new AbortController()
@@ -90,16 +90,30 @@ describe('fetchReleaseFeedTags', () => {
     expect(mainHttpFetchMock).toHaveBeenCalledTimes(3)
   })
 
-  it('gives up at the total deadline when every attempt stalls', async () => {
+  it('gives up when every attempt stalls and the headers budget is spent', async () => {
     mainHttpFetchMock.mockImplementation(feedResponse(['<feed>'], 3_000, 100, true))
     const result = fetchReleaseFeedTags()
     let settled = false
     void result.then(() => (settled = true))
-    await vi.advanceTimersByTimeAsync(14_900)
+    await vi.advanceTimersByTimeAsync(16_400)
     expect(settled).toBe(false)
     await vi.advanceTimersByTimeAsync(200)
     await expect(result).resolves.toBeNull()
     expect(mainHttpFetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('gives up at the total deadline when the body keeps arriving slowly', async () => {
+    mainHttpFetchMock.mockImplementation(
+      feedResponse(['<feed>', ENTRY, '', '', '', '', '', '', '', '', '', '</feed>'], 100, 4_000)
+    )
+    const result = fetchReleaseFeedTags()
+    let settled = false
+    void result.then(() => (settled = true))
+    await vi.advanceTimersByTimeAsync(29_900)
+    expect(settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(200)
+    await expect(result).resolves.toBeNull()
+    expect(mainHttpFetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('retries a server error', async () => {

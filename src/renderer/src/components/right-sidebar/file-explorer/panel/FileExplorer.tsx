@@ -215,7 +215,13 @@ function FileExplorerFiles({ target, owner }: explorerSource.FilesProps): React.
     }
   }, [activeWorktreeId, toggleShowDotfilesForWorktree])
   const isMac = useMemo(() => navigator.userAgent.includes('Mac'), [])
-  const selection = useFileExplorerSelection(rowProjection, isMac, openInOwner)
+  const selection = useFileExplorerSelection(
+    rowProjection,
+    isMac,
+    openInOwner,
+    activeWorktreeId,
+    displayRootPath
+  )
   const selectedNode = selection.selectedPath
     ? rowProjection.getRowByPath(selection.selectedPath)
     : null
