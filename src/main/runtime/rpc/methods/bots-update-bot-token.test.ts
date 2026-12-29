@@ -27,11 +27,22 @@ function makeContext(
     token === 'tok-self' ? 'self-1' : null
   )
   const runtime = {
-    bots: { enabled: () => true, list: () => bots, update },
-    lookAround: { botOfLook: (sessionId: string) => (sessionId === 'sess-self' ? 'self-1' : null) },
-    requireStore: () => ({ getSettings: () => ({}) })
+    parts: {
+      bots: {
+        records: {
+          enabled: () => true,
+          list: () => bots,
+          update,
+          workChoices: () => ({})
+        },
+        lookAround: {
+          botOfLook: (sessionId: string) => (sessionId === 'sess-self' ? 'self-1' : null)
+        }
+      },
+      host: { requireStore: () => ({ getSettings: () => ({}) }) }
+    }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads only runtime.bots, lookAround, requireStore and the caller identity, all supplied here.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads only runtime.parts.bots, runtime.parts.host and the caller identity, all supplied here.
   const context = { runtime } as unknown as RpcContext
   return { context, update, current: () => saved, bots }
 }
