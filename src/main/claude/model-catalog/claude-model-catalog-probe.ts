@@ -1,5 +1,7 @@
 import { claudeModelCatalogInputStamp } from './claude-model-catalog-inputs'
 import { withOrcaClaudeChatEntrypoint } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import type { ClaudeCliLaunch } from '../cli-capabilities/claude-cli-flag-support'
 import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation
@@ -15,19 +17,22 @@ import { readClaudeCatalogObservation } from './claude-model-catalog-observation
 import { readClaudeControlResponses } from '../sdk-transport/claude-control-responses'
 import { claudeStructuredLaunchArgs } from '../structured/launch/claude-structured-launch-args'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
+import { skipWhileLoginRenewalDue } from './claude-model-catalog-listing'
 import { claudeConfigDirEnvPatch } from '../structured/launch/claude-config-dir-pin'
 import {
   envWithPathRelativeTo,
   catalogListingDirectory
 } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
-import { resolveClaudeStructuredInvocation } from '../structured/launch/claude-structured-launch-resolution'
-import { withClaudeRouterSettingsArgs } from '../structured/launch/claude-structured-router-settings'
-import { CLAUDE_DEFAULT_SETTING_SOURCES } from '../structured/launch/claude-discovery-options'
-import { resolveClaudeChildEnvSources } from '../structured/launch/claude-structured-child-env'
 import {
-  skipWhileLoginRenewalDue,
-  type ClaudeModelCatalogProbeDeps
-} from './claude-model-catalog-listing'
+  resolveClaudeStructuredInvocation,
+  type ClaudeStructuredLaunchPartDeps
+} from '../structured/launch/claude-structured-launch-resolution'
+import { claudeRouterApplier } from '../structured/launch/claude-structured-router-settings'
+import { CLAUDE_DEFAULT_SETTING_SOURCES } from '../structured/launch/claude-discovery-options'
+import {
+  resolveClaudeChildEnvSources,
+  type ClaudeEnvDeps
+} from '../structured/launch/claude-structured-child-env'
 import type {
   AgentModelCatalogProgress,
   AgentModelCatalogProbe,
@@ -39,6 +44,86 @@ import {
   AgentModelCatalogProbeError,
   runAgentModelCatalogListing
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+
+export type ClaudeModelCatalogProbeDeps = ClaudeEnvDeps &
+  Pick<ClaudeStructuredLaunchPartDeps, 'resolveAuthPolicy' | 'resolveRouterEnv'> & {
+    /** Existing captured environment only: saved preference reads never recover a missing CLI. */
+    resolveSavedEnvironment?: () => Promise<Record<string, string>>
+    resolveLaunchArgs?: () => Promise<string[]> | string[]
+    /** Test seam; production runs the shared supervised listing. */
+    runListing?: typeof runAgentModelCatalogListing
+  }
+
+// Use the session's binary, environment and account for one-shot control requests.
+export async function runClaudeListing(
+  deps: ClaudeModelCatalogProbeDeps,
+  request: {
+    accountHomePath: string
+    stdin: string
+    site: string
+    cwd?: string
+    signal?: AbortSignal
+    isCurrent?: () => boolean
+    /** Flags that decide what this CLI loads (a chat's discovery options), read for the resolved CLI. */
+    discovery?: (launch: ClaudeCliLaunch) => Promise<readonly string[]>
+  }
+): Promise<string> {
+  // Explicitly pinning the default directory changes the CLI's Keychain identity.
+  const { command, prefixArgs, env } = await waitForPromiseWithSignal(
+    resolveClaudeStructuredInvocation({ ...deps, signal: request.signal }, (base) => ({
+      ...base,
+      ...claudeConfigDirEnvPatch(request.accountHomePath, { env: base })
+    })),
+    request.signal
+  )
+  const discoveryArgs = request.discovery
+    ? await waitForPromiseWithSignal(
+        request.discovery({ command, prefixArgs, cwd: request.cwd ?? process.cwd(), env }),
+        request.signal
+      )
+    : []
+  await skipWhileLoginRenewalDue(env, request.signal)
+  const router = await claudeRouterApplier(deps, request.cwd ?? process.cwd())
+  const run = async (args: readonly string[]) => {
+    request.signal?.throwIfAborted()
+    if (request.isCurrent && !request.isCurrent()) {
+      throw new Error('Listing context retired')
+    }
+    return (deps.runListing ?? runAgentModelCatalogListing)(
+      {
+        command,
+        args: [...prefixArgs, ...(await router(args))],
+        stdin: request.stdin,
+        ...(request.cwd ? { cwd: request.cwd } : {})
+      },
+      {
+        site: request.site,
+        inheritedEnv: withOrcaClaudeChatEntrypoint(env, process.platform),
+        signal: request.signal
+      }
+    )
+  }
+  const result = await runClaudeBackgroundAttempts({
+    agentId: 'claude',
+    run: (strictMcp) =>
+      run([...buildClaudeModelListArgs(strictMcp, discoveryArgs), ...discoveryArgs]).catch(
+        (error: unknown) => {
+          if (error instanceof AgentModelCatalogProbeError) {
+            return error
+          }
+          throw error
+        }
+      ),
+    failedExit: (outcome) =>
+      outcome instanceof AgentModelCatalogProbeError && outcome.reason === 'exit'
+        ? outcome.failedExit
+        : undefined
+  })
+  if (result instanceof AgentModelCatalogProbeError) {
+    throw result
+  }
+  return result
+}
 
 // List models and settings with the same resolved executable, environment and account as sessions.
 export function createClaudeModelCatalogProbe(
@@ -94,12 +179,12 @@ export function createClaudeModelCatalogProbe(
       launchDirectory
     )
     const settingSources = listIn === cwd ? CLAUDE_DEFAULT_SETTING_SOURCES : ['user']
-    const routerSettings = {
-      cwd: listIn ?? cwd ?? process.cwd(),
-      launchEnv: sources.overlay ?? {},
-      routerEnv: (await deps.resolveRouterEnv?.()) ?? {}
-    }
-    const args = await withClaudeRouterSettingsArgs(argsFor(true, settingSources), routerSettings)
+    const router = await claudeRouterApplier(
+      deps,
+      listIn ?? cwd ?? process.cwd(),
+      sources.overlay ?? {}
+    )
+    const args = await router(argsFor(true, settingSources))
     return {
       inputStamp: await claudeModelCatalogInputStamp({
         command,
@@ -138,14 +223,10 @@ export function createClaudeModelCatalogProbe(
             const settled = new Set<string>()
             const replies = new Map<string, unknown>()
             let incomplete: string[] = []
-            const runArgs = await withClaudeRouterSettingsArgs(
-              argsFor(strictMcp, settingSources),
-              routerSettings
-            )
             return (deps.runListing ?? runAgentModelCatalogListing)(
               {
                 command,
-                args: [...prefixArgs, ...runArgs],
+                args: [...prefixArgs, ...(await router(argsFor(strictMcp, settingSources)))],
                 ...(listIn ? { cwd: listIn } : {}),
                 stdin: `${CLAUDE_MODEL_LIST_STDIN}${JSON.stringify({ type: 'control_request', request_id: 'orca-model-settings', request: { subtype: 'get_settings' } })}\n${JSON.stringify({ type: 'control_request', request_id: 'orca-signin-discovery', request: { subtype: 'initialize' } })}\n`
               },

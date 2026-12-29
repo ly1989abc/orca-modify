@@ -187,3 +187,25 @@ export async function withClaudeRouterSettingsArgs(
   }
   return next
 }
+
+type ClaudeRouterSettingsApplier = (args: readonly string[]) => Promise<string[]>
+
+/** Resolves the router overlay once; callers reuse the applier for identity args and each attempt. */
+export async function claudeRouterApplier(
+  deps: {
+    resolveEnv?: () =>
+      | Promise<Record<string, string> | undefined>
+      | Record<string, string>
+      | undefined
+    resolveRouterEnv?: () => Promise<Record<string, string>>
+  },
+  cwd: string,
+  launchEnv?: Readonly<Record<string, string>>
+): Promise<ClaudeRouterSettingsApplier> {
+  const settings = {
+    cwd,
+    launchEnv: launchEnv ?? (await deps.resolveEnv?.()) ?? {},
+    routerEnv: (await deps.resolveRouterEnv?.()) ?? {}
+  }
+  return (args) => withClaudeRouterSettingsArgs(args, settings)
+}
