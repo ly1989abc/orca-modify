@@ -182,6 +182,3 @@ screenshots/
 
 # Spike artifacts (specs, reports, prototype scripts) stay untracked.
 .spike/
-
-# Scratch / temporary files stay untracked.
-.tmp/
