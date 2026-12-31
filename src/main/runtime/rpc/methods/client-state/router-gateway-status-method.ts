@@ -8,7 +8,9 @@ export const ROUTER_GATEWAY_STATUS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async (_params, { runtime }) =>
-      routerGatewayStatus(runtime.parts.host.getClientSettings().routerGatewayUrl)
+    handler: async (_params, { runtime }) => {
+      const settings = runtime.parts.host.getClientSettings()
+      return routerGatewayStatus(settings.routerGatewayUrl, settings.routerGatewayEnabled)
+    }
   })
 ]

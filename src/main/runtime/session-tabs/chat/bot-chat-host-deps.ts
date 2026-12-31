@@ -84,7 +84,10 @@ function wireBotSessions(
     clientName: (installationId) => listeningClients(host.key, installationId)[0]?.name ?? null,
     scrubToolSecrets: (bot, agent) => bots.scrubBotToolSecrets(bot, agent),
     imessageBotId: () => bots.imessageHost?.connectedBotId() ?? null,
-    routerEnv: () => routerSessionEnv(store().getSettings().routerGatewayUrl),
+    routerEnv: () => {
+      const settings = store().getSettings()
+      return routerSessionEnv(settings.routerGatewayUrl, settings.routerGatewayEnabled)
+    },
     cloudHasTeams: () => listsTeams(bots.getConnectorCloud()?.cloudFeatures()),
     orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts()
   })

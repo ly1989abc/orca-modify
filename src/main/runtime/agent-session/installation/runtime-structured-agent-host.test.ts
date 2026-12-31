@@ -2,15 +2,18 @@ import { describe, expect, it, vi } from 'vitest'
 import { agentModelCatalogDeps } from '../../session-tabs/chat/agent-model-catalog-deps'
 
 const { routerSessionEnv } = vi.hoisted(() => ({
-  routerSessionEnv: vi.fn(async (url: string | null | undefined) =>
-    url ? { ANTHROPIC_BASE_URL: url } : {}
+  routerSessionEnv: vi.fn(async (url: string | null | undefined, enabled?: boolean) =>
+    url && enabled !== false ? { ANTHROPIC_BASE_URL: url } : {}
   )
 }))
 vi.mock('../../../router-gateway/router-gateway-wiring', () => ({ routerSessionEnv }))
 
 type CatalogDepsInput = Parameters<typeof agentModelCatalogDeps>
 
-function depsReading(settings: { routerGatewayUrl?: string | null }) {
+function depsReading(settings: {
+  routerGatewayUrl?: string | null
+  routerGatewayEnabled?: boolean
+}) {
   const host = {
     requireStore: () => ({ getSettings: () => settings }),
     store: null,
@@ -36,8 +39,12 @@ function depsReading(settings: { routerGatewayUrl?: string | null }) {
 
 describe('agentModelCatalogDeps router gateway env', () => {
   it('resolves the router gateway env from current settings for structured sessions', async () => {
-    const settings: { routerGatewayUrl?: string | null } = {
-      routerGatewayUrl: 'http://127.0.0.1:19974'
+    const settings: {
+      routerGatewayUrl?: string | null
+      routerGatewayEnabled?: boolean
+    } = {
+      routerGatewayUrl: 'http://127.0.0.1:19974',
+      routerGatewayEnabled: true
     }
     const deps = depsReading(settings)
 
@@ -50,6 +57,20 @@ describe('agentModelCatalogDeps router gateway env', () => {
     await expect(deps.resolveRouterEnv?.()).resolves.toEqual({
       ANTHROPIC_BASE_URL: 'http://127.0.0.1:20000'
     })
-    expect(routerSessionEnv).toHaveBeenLastCalledWith('http://127.0.0.1:20000')
+    expect(routerSessionEnv).toHaveBeenLastCalledWith('http://127.0.0.1:20000', true)
+  })
+
+  it('passes the explicit router switch through so off injects nothing', async () => {
+    const settings: {
+      routerGatewayUrl?: string | null
+      routerGatewayEnabled?: boolean
+    } = {
+      routerGatewayUrl: 'http://127.0.0.1:19974',
+      routerGatewayEnabled: false
+    }
+    const deps = depsReading(settings)
+
+    await expect(deps.resolveRouterEnv?.()).resolves.toEqual({})
+    expect(routerSessionEnv).toHaveBeenLastCalledWith('http://127.0.0.1:19974', false)
   })
 })
