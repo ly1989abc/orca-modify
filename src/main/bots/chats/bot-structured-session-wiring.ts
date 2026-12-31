@@ -60,6 +60,10 @@ import {
   type BotProjectRuntimeEnvStore
 } from '../workspaces/bot-project-runtime-env'
 import { botSessionEnvResolver } from '../bot-session-env-wiring'
+import {
+  forgetClaudeConfigIsolation,
+  prepareBotClaudeConfigIsolation
+} from '../claude-config-isolation/claude-project-config-session'
 import { appendBotProjectMemoryForRecord } from '../bot-project-memory'
 import type { YardBotWiringOptions, YardBotWiringStore } from '../yard-bot-wiring-types'
 import { getBotMcpWorkspaceKey } from '../workspaces/bot-project-session-context'
@@ -272,7 +276,22 @@ export function botStructuredSessionWiring(
       }
     },
     // Every launch of a bot's chat, Look around too: a copy left in its config would be readable by it.
-    prepareSessionLaunch: ownSkills.prepareSessionLaunch,
+    prepareSessionLaunch: async (record, launchDirectory) => {
+      await prepareBotClaudeConfigIsolation({
+        bot: botOfRecord(record),
+        store: deps.store(),
+        record,
+        launchDirectory,
+        readOnly: readOnlySession(record.sessionId) !== null
+      }).catch((error: unknown) => {
+        forgetClaudeConfigIsolation(record.sessionId)
+        console.warn(
+          '[bots] Claude config isolation preparation failed; launching without isolation',
+          error
+        )
+      })
+      await ownSkills.prepareSessionLaunch(record)
+    },
     ...createBotProviderSwitchWiring({
       ...deps,
       botOfRecord,

@@ -3,6 +3,7 @@ import { DEFAULT_ROUTER_GATEWAY_URL } from './router-gateway-settings'
 import { DEFAULT_BOTS_TL_CREATE_SETTINGS } from './bots-tl-create-settings'
 import { DEFAULT_BOT_INJECTION_TRIM_SETTINGS } from './bot-injection-trim-settings'
 import { DEFAULT_BOT_ITEM_CHAT_AUTO_CLOSE_SETTINGS } from './bot-item-chat-autoclose-settings'
+import { DEFAULT_BOT_CLAUDE_CONFIG_ISOLATION_SETTINGS } from './bot-claude-config-isolation-settings'
 import { DEFAULT_YARD_MEMORY_SETTINGS } from './yard-memory-settings'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
 import { DEFAULT_LINK_OPENING_SETTINGS } from './default-link-opening-settings'
@@ -288,6 +289,7 @@ export function buildDefaultSettings(args: {
     ...DEFAULT_BOTS_TL_CREATE_SETTINGS,
     ...DEFAULT_BOT_INJECTION_TRIM_SETTINGS,
     ...DEFAULT_BOT_ITEM_CHAT_AUTO_CLOSE_SETTINGS,
+    ...DEFAULT_BOT_CLAUDE_CONFIG_ISOLATION_SETTINGS,
     mobileEmulatorDefaultDeviceUdid: null,
     androidSdkPath: null,
     mobileEmulatorAndroidClipboardSync: true,

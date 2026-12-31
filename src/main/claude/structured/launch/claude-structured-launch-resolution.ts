@@ -1,4 +1,5 @@
 import { claudeBotSessionOptions } from './claude-bot-session-options'
+import { claudeProjectConfigProfileOptionsForSession } from '../../../bots/claude-config-isolation/claude-project-config-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   followsDesktopClaudeSelection,
@@ -276,7 +277,15 @@ export function claudeStructuredLaunchPart(
         ...CLAUDE_STRUCTURED_BASE_OPTIONS,
         ...permission,
         ...discovery,
-        ...(await claudeBotSessionOptions(basis, linked, delivered, flags)),
+        ...(await claudeBotSessionOptions(
+          {
+            ...basis,
+            claudeProfile: claudeProjectConfigProfileOptionsForSession(record.sessionId, launchEnv)
+          },
+          linked,
+          delivered,
+          flags
+        )),
         ...(promptSuggestions ? { promptSuggestions } : {}),
         extraArgs: {
           // Before the user's Arguments for Claude, so their own --thinking-display wins.

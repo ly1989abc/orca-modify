@@ -5,6 +5,8 @@ export type SessionEnvLaunch = {
   cwd: string
   /** The agent's own config folder for this launch, where its part names one. */
   configDir?: string
+  /** Env the launch part resolved; a pinned CLAUDE_CONFIG_DIR here outranks config isolation. */
+  env?: Record<string, string>
 }
 
 export type SessionEnvResolver = (

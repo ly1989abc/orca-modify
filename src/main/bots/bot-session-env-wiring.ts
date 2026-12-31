@@ -6,6 +6,7 @@ import type { Project } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { SessionEnvLaunch } from '../runtime/agent-session/launch/structured-session-env-resolver'
 import { projectOfLaunchDirectory } from './bot-workspace-directory'
+import { claudeConfigIsolationEnvForSession } from './claude-config-isolation/claude-project-config-session'
 import {
   resolveBotSessionEnv,
   type BotProjectRuntimeEnvStore
@@ -17,6 +18,7 @@ type ResolveEnvStore = Parameters<typeof resolveBotSessionEnv>[1]
 /** What the wiring reads off a session record; tests build this without a full record. */
 export type BotSessionEnvRecord = Pick<AgentSessionRecord, 'launchDirectory' | 'provider'> & {
   location: { executionHostId?: string }
+  sessionId?: string
 }
 
 /** A bot as the fork env wiring reads it: upstream's fields plus the shared-memory role. */
@@ -107,9 +109,16 @@ export async function resolveBotSessionEnvForRecord(args: {
   // env already picked it up through resolveHostAgentBaseEnvironment.
   const router = routerEnv ? await routerEnv() : undefined
   const base = await resolveBotSessionEnv(bot, store, record.provider, launch)
+  // Only Claude sessions get the isolated config dir and the source account's Anthropic auth env.
+  const isolation =
+    record.provider === 'claude'
+      ? claudeConfigIsolationEnvForSession(record.sessionId, launch)
+      : undefined
   return {
+    ...isolation?.authEnv,
     ...base,
     ...router,
+    ...(isolation ? { CLAUDE_CONFIG_DIR: isolation.configDir } : {}),
     // Shared-memory role: hooks use it to keep each project's index single-writer.
     YARD_BOT_ROLE: botSessionMemoryRole(
       bot,

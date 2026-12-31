@@ -25,6 +25,8 @@ export type StoreExtrasSettings = {
   botInjectionTrimSoulUpdate?: GlobalSettings['botInjectionTrimSoulUpdate']
   // Read by item-chat auto close: whether closing an item closes its finished side chat.
   botItemChatAutoClose?: GlobalSettings['botItemChatAutoClose']
+  // Read by the bot session env/seed wiring: isolate each project's Claude config directory.
+  botClaudeConfigIsolation?: GlobalSettings['botClaudeConfigIsolation']
   wslDriveLegacyGitRepoIds?: GlobalSettings['wslDriveLegacyGitRepoIds']
   managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']
 }

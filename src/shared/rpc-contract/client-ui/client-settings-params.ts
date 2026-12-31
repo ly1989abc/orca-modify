@@ -202,7 +202,9 @@ export const SettingsUpdate = lazyZodSchema(() =>
       botInjectionTrimLiveWork: z.boolean().optional(),
       botInjectionTrimSoulUpdate: z.boolean().optional(),
       /** Close a finished side chat when its item closes; on by default. */
-      botItemChatAutoClose: z.boolean().optional()
+      botItemChatAutoClose: z.boolean().optional(),
+      /** Isolate bot sessions' Claude config per project; off by default. */
+      botClaudeConfigIsolation: z.boolean().optional()
     })
     .strict()
     .default({})

@@ -83,6 +83,8 @@ export const BotCreate = lazyZodSchema(() =>
     memoryRole: z.enum(['root', 'lead', 'worker']).optional(),
     /** Projects (ids) this bot leads the shared memory of; absent is none. */
     hostProjects: z.array(z.string().min(1)).max(50).optional(),
+    /** Claude config-isolation profile id; absent follows the bot's shared-memory role. */
+    claudeProfile: z.enum(['monitor', 'tl', 'worker', 'dev-worker']).optional(),
     /** Workspaces the owner made it for: its first turn offers to take them over. */
     handOff: HandedWorkspaces.optional(),
     /** Made in Hand to bot: its first turn is the hand-over (`bots.takeOver`), sent once the workspace moved. */
@@ -270,6 +272,8 @@ export const BotUpdate = lazyZodSchema(() =>
         memoryRole: z.enum(['root', 'lead', 'worker']).nullable().optional(),
         /** null clears it; the bot then leads no project. */
         hostProjects: z.array(z.string().min(1)).max(50).nullable().optional(),
+        /** null clears it; the bot then follows its shared-memory role's default profile. */
+        claudeProfile: z.enum(['monitor', 'tl', 'worker', 'dev-worker']).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
         // Only the changed fields; the host merges them into the saved setting.
         lookAround: BotLookAroundSchema.omit({ since: true }).partial().optional(),

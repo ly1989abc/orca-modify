@@ -18,6 +18,7 @@ export type ClaudeStructuredSdkOptions = Pick<
   | 'effort'
   | 'allowDangerouslySkipPermissions'
   | 'settings'
+  | 'skills'
   | 'sessionId'
   | 'resume'
   | 'resumeSessionAt'

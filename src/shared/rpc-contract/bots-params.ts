@@ -252,6 +252,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     workspace,
     memoryRole,
     hostProjects,
+    claudeProfile,
     removeMember,
     removeMembers,
     addMembers,
@@ -293,6 +294,12 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     delete next.hostProjects
   } else if (hostProjects !== undefined) {
     next.hostProjects = hostProjects
+  }
+  // A null profile reads as the role's default profile.
+  if (claudeProfile === null) {
+    delete next.claudeProfile
+  } else if (claudeProfile !== undefined) {
+    next.claudeProfile = claudeProfile
   }
   if (
     bot.generatedOverMascot &&

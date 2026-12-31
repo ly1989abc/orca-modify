@@ -39,7 +39,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.projectId !== undefined ||
     u.workspace !== undefined ||
     u.skillProjects !== undefined ||
-    u.projectSecretGrants !== undefined
+    u.projectSecretGrants !== undefined ||
+    u.claudeProfile !== undefined
   if (sensitiveUpdate && (params.botToken !== undefined || params.callerSessionId !== undefined)) {
     const caller = resolveDirectBotCaller(context.runtime, {
       botToken: params.botToken,
@@ -51,7 +52,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     }
     if (caller.kind !== 'owner') {
       throw new InvalidArgumentError(
-        'A bot can’t change its memory role, host projects, project, workspace, skills or secret grants. Ask your owner to change them in Orca.'
+        'A bot can’t change its memory role, host projects, project, workspace, skills, secret grants or Claude profile. Ask your owner to change them in Orca.'
       )
     }
   }

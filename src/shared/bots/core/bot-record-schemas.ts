@@ -291,6 +291,8 @@ export const BotSchema = lazyZodSchema(() =>
     /** Projects (ids) this bot leads the shared memory of; root needs none, it leads them all.
      *  Older hosts drop it. */
     hostProjects: z.array(z.string().min(1)).max(50).optional().catch(undefined),
+    /** Claude config-isolation profile id; absent follows the bot's shared-memory role. Older hosts drop it. */
+    claudeProfile: z.enum(['monitor', 'tl', 'worker', 'dev-worker']).optional().catch(undefined),
     /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.
      *  Absent or malformed reads as none — never ambient inheritance. */
     projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),
