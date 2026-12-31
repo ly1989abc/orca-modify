@@ -131,7 +131,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       ? declared
       : await resolveOrchestrationTerminalHandle(flags, client, 'from')
     const subject = getRequiredStringFlag(flags, 'subject')
-    const sentBody = resolveBotHandoffBody({ to, type, item, body, subject })
+    const { body: sentBody, autoBody } = resolveBotHandoffBody({ to, type, item, body, subject })
     const sendParams = {
       from,
       to,
@@ -199,7 +199,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     if ('lifecycle' in result.result && result.result.lifecycle?.action === 'rejected') {
       throw new RuntimeClientError(result.result.lifecycle.code, result.result.lifecycle.reason)
     }
-    await recordBotSendStat({ to, from, type, item, body: sentBody })
+    await recordBotSendStat({ to, from, type, item, body: sentBody, autoBody })
     if (!flags.has('full')) {
       if ('delivery' in result.result) {
         const followUp = withResolvedNextCommands(result.result)

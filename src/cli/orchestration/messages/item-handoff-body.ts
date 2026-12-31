@@ -1,10 +1,11 @@
 // item-as-handoff: bot handoffs carry a short item pointer, and long bot bodies get a warning.
+import { parseBotAddress } from '#shared/bot-roster'
 import { botItemReference } from '#shared/bots/items/bot-item-references'
 
 export const BOT_HANDOFF_BODY_WARN_CHARS = 500
 
 export function isBotRecipient(to: string | undefined): to is string {
-  return to?.startsWith('bot:') === true
+  return to !== undefined && parseBotAddress(to) !== null
 }
 
 export function isBotRequestType(type: string | undefined): type is 'handoff' | 'question' {
@@ -18,9 +19,9 @@ function isBlankBody(body: string | undefined): boolean {
 /** The short body a `--to bot:<name> --type handoff --item <n>` send gets when the caller wrote none. */
 export function itemHandoffBody(item: string, subject: string): string {
   const ref = item.trim()
-  const linked = /^[1-9]\d{0,9}$/.test(ref)
+  const number = /^\d+$/.test(ref) ? Number(ref) : 0
   const words = subject.trim() || `item ${ref}`
-  const pointer = linked ? botItemReference(words, Number(ref)) : `item ${ref}`
+  const pointer = number > 0 ? botItemReference(words, number) : `item ${ref}`
   return `${pointer} Read it with \`orca bot item show ${ref}\`, then do it and keep the item current.`
 }
 
@@ -31,7 +32,7 @@ export function resolveBotHandoffBody(input: {
   item: string | undefined
   body: string | undefined
   subject: string
-}): string | undefined {
+}): { body: string | undefined; autoBody: boolean } {
   if (
     input.type === 'handoff' &&
     isBotRecipient(input.to) &&
@@ -39,9 +40,9 @@ export function resolveBotHandoffBody(input: {
     input.item.trim() !== '' &&
     isBlankBody(input.body)
   ) {
-    return itemHandoffBody(input.item, input.subject)
+    return { body: itemHandoffBody(input.item, input.subject), autoBody: true }
   }
-  return input.body
+  return { body: input.body, autoBody: false }
 }
 
 /** A non-blocking warning for a bot handoff/question whose body is too long. */

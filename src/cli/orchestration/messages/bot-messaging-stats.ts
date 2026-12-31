@@ -11,6 +11,7 @@ export type BotMessagingStat = {
   to: string
   bodyLength: number
   hasItem: boolean
+  autoBody: boolean
 }
 
 /** `~/.yard/stats/bot-messaging.ndjson`; `YARD_STATS_ROOT` overrides the root for tests. */
@@ -22,8 +23,8 @@ export function botMessagingStatsPath(): string {
 }
 
 export async function recordBotMessagingStat(entry: Omit<BotMessagingStat, 'ts'>): Promise<void> {
-  const file = botMessagingStatsPath()
   try {
+    const file = botMessagingStatsPath()
     await mkdir(dirname(file), { recursive: true })
     await appendFile(
       file,
@@ -41,6 +42,7 @@ export async function recordBotSendStat(input: {
   type: string | undefined
   item: string | undefined
   body: string | undefined
+  autoBody: boolean
 }): Promise<void> {
   if (!isBotRecipient(input.to) || !isBotRequestType(input.type)) {
     return
@@ -50,6 +52,7 @@ export async function recordBotSendStat(input: {
     from: input.from ?? null,
     to: input.to,
     bodyLength: input.body?.length ?? 0,
-    hasItem: input.item !== undefined && input.item.trim() !== ''
+    hasItem: input.item !== undefined && input.item.trim() !== '',
+    autoBody: input.autoBody
   })
 }
