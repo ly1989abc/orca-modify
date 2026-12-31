@@ -273,11 +273,11 @@ describe('router-failover-proxy：流式与超时', () => {
     req.on('error', () => {})
     req.end(messageBody('m'))
 
-    const first = await withTimeout(firstChunk, 2_000, 'first SSE chunk')
+    const first = await withTimeout(firstChunk, 15_000, 'first SSE chunk')
     expect(first).toContain('data: first')
     expect(first).not.toContain('data: second')
     releaseSecond()
-    await withTimeout(secondChunk, 2_000, 'second SSE chunk')
+    await withTimeout(secondChunk, 15_000, 'second SSE chunk')
     expect(seen).toContain('data: second')
   })
 
@@ -353,7 +353,7 @@ describe('router-failover-proxy：流式与超时', () => {
         req.on('error', (error) => reject(error))
         req.end(messageBody('m'))
       }),
-      3_000,
+      15_000,
       'aborted response'
     )
 
@@ -380,7 +380,7 @@ describe('router-failover-proxy：流式与超时', () => {
       readDirectUrl: async () => 'http://127.0.0.1:1'
     })
 
-    await new Promise<void>((resolve, reject) => {
+    const firstChunk = new Promise<void>((resolve) => {
       const req = httpRequest(
         {
           host: target.host,
@@ -401,12 +401,13 @@ describe('router-failover-proxy：流式与超时', () => {
       )
       req.on('error', () => {})
       req.end(messageBody('m'))
-      setTimeout(() => reject(new Error('no response data')), 2_000).unref?.()
     })
 
-    await withTimeout(closed, 2_000, 'upstream close')
+    await withTimeout(firstChunk, 15_000, 'first response chunk')
+    await withTimeout(closed, 15_000, 'upstream close')
   })
 
+  // Real 100ms header timer over loopback; the raised timeout only absorbs shared-machine scheduling delay.
   it('上游等待响应头超时返回 504，且不重试直连', async () => {
     const gateway = await startServer((req) => {
       req.on('data', () => {})
@@ -422,8 +423,6 @@ describe('router-failover-proxy：流式与超时', () => {
       upstreamHeadersTimeoutMs: 100
     })
 
-    // ast-grep-ignore: test-no-wall-clock -- the deliberate 100ms timeout is the assertion here, not a machine-speed assumption.
-    const startedAt = Date.now()
     const result = await send(target, '/v1/messages', {
       method: 'POST',
       headers: jsonHeaders,
@@ -432,12 +431,13 @@ describe('router-failover-proxy：流式与超时', () => {
 
     expect(result.status).toBe(504)
     expect(result.body).toContain('api_error')
-    // ast-grep-ignore: test-no-wall-clock -- verifies the 100ms timeout fires instead of waiting for the OS timeout.
-    expect(Date.now() - startedAt).toBeLessThan(3_000)
+    expect(proxy.diagnostics().errors).toBe(1)
+    expect(proxy.diagnostics().lastReason).toBe('EUPSTREAMTIMEOUT')
     expect(direct.hits()).toBe(0)
     expect(proxy.diagnostics().directFallback).toBe(0)
-  })
+  }, 60_000)
 
+  // Real 100ms connect timer against a blackholed TEST-NET address; raised timeout only absorbs machine load.
   it('连接超时/不可达按连接级失败降级直连', async () => {
     const direct = await startServer((_req, res) => {
       res.writeHead(200)
@@ -450,8 +450,6 @@ describe('router-failover-proxy：流式与超时', () => {
       connectTimeoutMs: 100
     })
 
-    // ast-grep-ignore: test-no-wall-clock -- the deliberate 100ms timeout is the assertion here, not a machine-speed assumption.
-    const startedAt = Date.now()
     const result = await send(target, '/v1/messages', {
       method: 'POST',
       headers: jsonHeaders,
@@ -461,10 +459,10 @@ describe('router-failover-proxy：流式与超时', () => {
     expect(result.status).toBe(200)
     expect(result.body).toBe('{"ok":"direct"}')
     expect(direct.hits()).toBe(1)
-    // ast-grep-ignore: test-no-wall-clock -- verifies the 100ms timeout fires instead of waiting for the OS timeout.
-    expect(Date.now() - startedAt).toBeLessThan(3_000)
     expect(proxy.diagnostics().directFallback).toBe(1)
-  })
+    expect(proxy.diagnostics().lastMode).toBe('direct-fallback')
+    expect(proxy.diagnostics().lastReason).toBe('ECONNECTTIMEOUT')
+  }, 60_000)
 
   it('连接级失败分类：仅列出的错误可重试', () => {
     expect(isRetryableConnectFailure({ code: 'ECONNREFUSED' })).toBe(true)

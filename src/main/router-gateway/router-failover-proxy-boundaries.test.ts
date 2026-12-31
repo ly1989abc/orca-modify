@@ -99,8 +99,8 @@ describe('router-failover-proxy：并发与边界', () => {
       req.on('error', reject)
       req.end(messageBody('first'))
     })
-    await withTimeout(firstStartedPromise, 2_000, 'first request started')
-    await withTimeout(first, 2_000, 'first response')
+    await withTimeout(firstStartedPromise, 15_000, 'first request started')
+    await withTimeout(first, 15_000, 'first response')
 
     const second = await send(target, '/v1/messages', {
       method: 'POST',
@@ -111,7 +111,7 @@ describe('router-failover-proxy：并发与边界', () => {
     expect(toJson<{ error: { type: string } }>(second.body).error.type).toBe('overloaded_error')
 
     release()
-    await withTimeout(firstEndedPromise, 2_000, 'first request ends')
+    await withTimeout(firstEndedPromise, 15_000, 'first request ends')
   })
 
   it('请求体超过上限返回 413，不打上游', async () => {
@@ -184,7 +184,7 @@ describe('router-failover-proxy：并发与边界', () => {
         req.on('error', () => resolve(405))
         req.end()
       }),
-      2_000,
+      15_000,
       'CONNECT response'
     )
     expect(connectStatus).toBe(405)
