@@ -225,7 +225,10 @@ async function launchWorkerAgent(
         }
       },
       surfaces: workerSurfaceFactory(
-        args,
+        {
+          ...args,
+          ...(args.params.claudeProfile ? { claudeProfile: args.params.claudeProfile } : {})
+        },
         agent,
         (terminal) => {
           terminalCreation = terminal

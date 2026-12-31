@@ -12,7 +12,7 @@ export type ClaudeProfileSdkOptions = Pick<
 export function claudeProfileSdkOptions(profile: ClaudeConfigProfile): ClaudeProfileSdkOptions {
   return {
     ...(profile.tools !== undefined ? { tools: [...profile.tools] } : {}),
-    ...(profile.skills !== undefined ? { skills: [...profile.skills] } : {}),
+    ...(profile.sdkSkills && profile.skills !== undefined ? { skills: [...profile.skills] } : {}),
     ...(profile.strictMcpConfig ? { strictMcpConfig: true } : {}),
     settingSources: [...profile.settingSources]
   }

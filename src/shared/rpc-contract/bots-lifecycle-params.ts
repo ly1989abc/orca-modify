@@ -23,6 +23,7 @@ import {
   BotSlackAppSchema
 } from '../bot-types'
 import { SettableBotAvatar } from './bot-avatar-params'
+import { CLAUDE_PROFILE_NAMES } from '../bots/claude-profile'
 import { BotAvatarColorSchema } from '../bots/avatars/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../bots/avatars/bot-avatar-outfit'
 import {
@@ -84,7 +85,7 @@ export const BotCreate = lazyZodSchema(() =>
     /** Projects (ids) this bot leads the shared memory of; absent is none. */
     hostProjects: z.array(z.string().min(1)).max(50).optional(),
     /** Claude config-isolation profile id; absent follows the bot's shared-memory role. */
-    claudeProfile: z.enum(['monitor', 'tl', 'worker', 'dev-worker']).optional(),
+    claudeProfile: z.enum(CLAUDE_PROFILE_NAMES).optional(),
     /** Workspaces the owner made it for: its first turn offers to take them over. */
     handOff: HandedWorkspaces.optional(),
     /** Made in Hand to bot: its first turn is the hand-over (`bots.takeOver`), sent once the workspace moved. */
@@ -273,7 +274,7 @@ export const BotUpdate = lazyZodSchema(() =>
         /** null clears it; the bot then leads no project. */
         hostProjects: z.array(z.string().min(1)).max(50).nullable().optional(),
         /** null clears it; the bot then follows its shared-memory role's default profile. */
-        claudeProfile: z.enum(['monitor', 'tl', 'worker', 'dev-worker']).nullable().optional(),
+        claudeProfile: z.enum(CLAUDE_PROFILE_NAMES).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
         // Only the changed fields; the host merges them into the saved setting.
         lookAround: BotLookAroundSchema.omit({ since: true }).partial().optional(),

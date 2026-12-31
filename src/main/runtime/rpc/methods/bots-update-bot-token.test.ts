@@ -54,6 +54,7 @@ describe('bots.update bot-token guard', () => {
     ['projectId', { projectId: 'p2' }],
     ['workspace', { workspace: '/tmp/evil' }],
     ['skillProjects', { skillProjects: ['repo-1'] }],
+    ['claudeProfile', { claudeProfile: 'dev-worker' }],
     ['projectSecretGrants', { projectSecretGrants: ['SECRET'] }]
   ])('refuses a bot caller changing %s', async (_label, updates) => {
     const { context, update } = makeContext()
@@ -105,7 +106,12 @@ describe('bots.update bot-token guard', () => {
     await updateBot(
       {
         botId: 'self-1',
-        updates: { memoryRole: 'root', hostProjects: ['p1', 'p2'], workspace: '/tmp/ok' }
+        updates: {
+          memoryRole: 'root',
+          hostProjects: ['p1', 'p2'],
+          workspace: '/tmp/ok',
+          claudeProfile: 'dev-worker'
+        }
       },
       context
     )
@@ -113,7 +119,8 @@ describe('bots.update bot-token guard', () => {
     expect(current()).toMatchObject({
       memoryRole: 'root',
       hostProjects: ['p1', 'p2'],
-      workspace: '/tmp/ok'
+      workspace: '/tmp/ok',
+      claudeProfile: 'dev-worker'
     })
   })
 

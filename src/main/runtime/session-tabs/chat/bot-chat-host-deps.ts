@@ -38,10 +38,11 @@ export function botChatHostDeps(
       }
       const { resolveChatProjectEnv } =
         await import('../../agent-session/environment/chat-project-env')
-      return resolveChatProjectEnv(record, store(), bots.botGroupHomeIds, {
+      const env = await resolveChatProjectEnv(record, store(), bots.botGroupHomeIds, {
         read: () => orchestration.getExistingOrchestrationDbForReceipts(),
         path: () => orchestration.orchestrationDbPath()
       })
+      return wired.withClaudeConfigIsolationEnv(env, record, launch)
     },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
       mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),

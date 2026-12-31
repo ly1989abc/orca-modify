@@ -2,10 +2,11 @@
 // The key is the project's shared-memory key (git remote identity / manual / local id).
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { Project } from '#shared/project/project-types'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
 import { memoryKeyOfProject } from '#shared/project/project-memory-key'
 import type { Repo } from '#shared/repository/repo-types'
 import { projectMemoryFolder } from '#shared/yard-memory/memory-fs'
+import { splitWorktreeId } from '#shared/worktree/id'
 import { projectOfLaunchDirectory } from '../bot-workspace-directory'
 
 type ConfigProject = Pick<
@@ -16,10 +17,12 @@ type ConfigRepo = Pick<
   Repo,
   'id' | 'path' | 'connectionId' | 'executionHostId' | 'gitRemoteIdentity'
 >
+type ConfigProjectSetup = Pick<ProjectHostSetup, 'repoId' | 'projectId' | 'hostId'>
 
 export type ClaudeConfigProjectStore = {
   getProjects?: () => readonly ConfigProject[]
   getRepos?: () => readonly ConfigRepo[]
+  getProjectHostSetups?: () => readonly ConfigProjectSetup[]
 }
 
 export type ClaudeConfigProjectBot = {
@@ -72,17 +75,56 @@ export function claudeProjectConfigKeyForBot(args: {
       return memoryKeyOfProject(project, repos)
     }
   }
-  if (args.launchDirectory && projects.length > 0) {
-    const projectId = projectOfLaunchDirectory(
-      projects,
-      repos,
-      args.launchDirectory,
-      args.executionHostId
+  return keyFromLaunchDirectory(args.store, args.launchDirectory, args.executionHostId)
+}
+
+/**
+ * The project key a structured worker's Claude sessions isolate under: the project owning the
+ * repo its worktree belongs to (host setup first, then project membership), else the launch folder.
+ */
+export function claudeProjectConfigKeyForWorker(args: {
+  worktreeId?: string
+  store?: ClaudeConfigProjectStore
+  launchDirectory?: string
+  executionHostId?: string
+}): string | undefined {
+  const projects = args.store?.getProjects?.() ?? []
+  const repos = args.store?.getRepos?.() ?? []
+  const repoId = args.worktreeId ? splitWorktreeId(args.worktreeId)?.repoId : undefined
+  if (repoId && projects.length > 0) {
+    const setup = (args.store?.getProjectHostSetups?.() ?? []).find(
+      (entry) =>
+        entry.repoId === repoId &&
+        (args.executionHostId === undefined || entry.hostId === args.executionHostId)
     )
-    const project = projectId ? projects.find((entry) => entry.id === projectId) : undefined
+    const project =
+      (setup ? projects.find((entry) => entry.id === setup.projectId) : undefined) ??
+      projects.find((entry) => projectIncludesRepo(entry, repoId))
     if (project) {
       return memoryKeyOfProject(project, repos)
     }
   }
-  return undefined
+  return keyFromLaunchDirectory(args.store, args.launchDirectory, args.executionHostId)
+}
+
+function keyFromLaunchDirectory(
+  store: ClaudeConfigProjectStore | undefined,
+  launchDirectory: string | undefined,
+  executionHostId: string | undefined
+): string | undefined {
+  const projects = store?.getProjects?.() ?? []
+  if (!launchDirectory || projects.length === 0) {
+    return undefined
+  }
+  const repos = store?.getRepos?.() ?? []
+  const projectId = projectOfLaunchDirectory(projects, repos, launchDirectory, executionHostId)
+  const project = projectId ? projects.find((entry) => entry.id === projectId) : undefined
+  return project ? memoryKeyOfProject(project, repos) : undefined
+}
+
+function projectIncludesRepo(project: ConfigProject, repoId: string): boolean {
+  return (
+    (project.sourceRepoIds ?? []).includes(repoId) ||
+    (project.members ?? []).some((member) => member?.repoId === repoId)
+  )
 }

@@ -43,6 +43,7 @@ export async function withRetryWorkerLaunchDefaults<
     retryOf?: string
     terminal?: string
     agent?: string
+    claudeProfile?: string
     model?: string
     effort?: string
     inheritedLaunchPreferences?: boolean
@@ -111,14 +112,22 @@ export async function withRetryWorkerLaunchDefaults<
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
   const { model, effort } = prior
   const inheritPreferences = !callerSpecifiedPreferences && sameAgent && Boolean(model || effort)
-  if (agent === params.agent && !inheritPreferences && inherited.worktree === undefined) {
+  const claudeProfile =
+    params.claudeProfile === undefined && sameAgent ? prior.claudeProfile : undefined
+  if (
+    agent === params.agent &&
+    !inheritPreferences &&
+    inherited.worktree === undefined &&
+    claudeProfile === undefined
+  ) {
     return params
   }
   return {
     ...params,
     ...inherited,
     ...(agent !== undefined ? { agent } : {}),
-    ...(inheritPreferences ? { model, effort, inheritedLaunchPreferences: true } : {})
+    ...(inheritPreferences ? { model, effort, inheritedLaunchPreferences: true } : {}),
+    ...(claudeProfile !== undefined ? { claudeProfile } : {})
   }
 }
 

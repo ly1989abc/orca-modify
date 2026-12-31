@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CLAUDE_PROFILE_NAMES } from '../../bots/claude-profile'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 import {
@@ -37,6 +38,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       setup: z.enum(['run', 'skip', 'inherit']).optional(),
       terminal: OptionalString,
       agent: OptionalString,
+      /** Claude config-isolation profile for a Claude worker; absent uses dev-worker. */
+      claudeProfile: z.enum(CLAUDE_PROFILE_NAMES).optional(),
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
       retryOf: OptionalString,

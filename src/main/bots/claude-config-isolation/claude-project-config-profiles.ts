@@ -1,11 +1,12 @@
 // Role profiles for isolated Claude bot sessions; ~/.yard/claude-config/profiles/<role>.json overrides.
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isClaudeProfileName, type ClaudeProfileName } from '#shared/bots/claude-profile'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { claudeProfileOverridesDir } from './claude-project-config-dir'
 
-export const CLAUDE_PROFILE_NAMES = ['monitor', 'tl', 'worker', 'dev-worker'] as const
-export type ClaudeProfileName = (typeof CLAUDE_PROFILE_NAMES)[number]
+/** A structured worker session's profile when it names none. */
+export const DEFAULT_WORKER_CLAUDE_PROFILE: ClaudeProfileName = 'dev-worker'
 
 export type ClaudeSettingSource = 'user' | 'project' | 'local'
 
@@ -15,6 +16,10 @@ export type ClaudeConfigProfile = {
   tools?: readonly string[]
   /** SDK `skills` whitelist (names or plugin-namespaced names); absent lists every skill in the domain. */
   skills?: readonly string[]
+  /** Whether to send the skills whitelist as the SDK `skills` option; the seeded domain is the
+   *  whitelist either way. Off keeps the SDK Workflow tool definition from bloating.
+   */
+  sdkSkills: boolean
   /** Source-account agents/<name>.md to link into the domain. */
   agents: readonly string[]
   /** Plugins allowed in the domain (and enabled in its settings.json). */
@@ -56,6 +61,7 @@ export const DEFAULT_CLAUDE_CONFIG_PROFILES: Readonly<
     name: 'monitor',
     tools: MONITOR_TOOLS,
     skills: [],
+    sdkSkills: true,
     agents: [],
     plugins: [],
     strictMcpConfig: true,
@@ -64,6 +70,7 @@ export const DEFAULT_CLAUDE_CONFIG_PROFILES: Readonly<
   tl: {
     name: 'tl',
     skills: ['orca-cli', 'orchestration', 'code-review', 'simplify', 'humanizer-zh'],
+    sdkSkills: true,
     agents: TL_AGENTS,
     plugins: [],
     strictMcpConfig: true,
@@ -72,6 +79,7 @@ export const DEFAULT_CLAUDE_CONFIG_PROFILES: Readonly<
   worker: {
     name: 'worker',
     skills: ['orca-cli', 'orchestration'],
+    sdkSkills: true,
     agents: WORKER_AGENTS,
     plugins: [],
     strictMcpConfig: false,
@@ -80,15 +88,13 @@ export const DEFAULT_CLAUDE_CONFIG_PROFILES: Readonly<
   'dev-worker': {
     name: 'dev-worker',
     skills: ['orca-cli', 'orchestration', ...SUPERPOWERS_SKILLS],
+    // The seeded skills/ folder already is the whitelist; the SDK option bloats the tool definitions.
+    sdkSkills: false,
     agents: [...WORKER_AGENTS, 'solution-designer'],
     plugins: [SUPERPOWERS_PLUGIN],
     strictMcpConfig: true,
     settingSources: DEFAULT_SETTING_SOURCES
   }
-}
-
-export function isClaudeProfileName(value: unknown): value is ClaudeProfileName {
-  return typeof value === 'string' && CLAUDE_PROFILE_NAMES.some((name) => name === value)
 }
 
 export function claudeProfileNameForBot(bot: {
@@ -150,6 +156,9 @@ export async function readClaudeProfileOverride(
     if (list) {
       out.skills = list
     }
+  }
+  if (typeof parsed.sdkSkills === 'boolean') {
+    out.sdkSkills = parsed.sdkSkills
   }
   if ('agents' in parsed) {
     const list = stringArray(parsed.agents)

@@ -30,13 +30,19 @@ describe('claude config profiles', () => {
   })
 
   it('dev-worker enables superpowers and a skills whitelist; monitor has no Skill/Agent tools', () => {
-    const devWorker = claudeProfileSdkOptions(DEFAULT_CLAUDE_CONFIG_PROFILES['dev-worker'])
-    expect(DEFAULT_CLAUDE_CONFIG_PROFILES['dev-worker'].plugins).toEqual([SUPERPOWERS_PLUGIN])
-    expect(devWorker.skills).toContain('superpowers:using-superpowers')
-    expect(devWorker.skills).toContain('orca-cli')
+    const devWorkerProfile = DEFAULT_CLAUDE_CONFIG_PROFILES['dev-worker']
+    const devWorker = claudeProfileSdkOptions(devWorkerProfile)
+    expect(devWorkerProfile.plugins).toEqual([SUPERPOWERS_PLUGIN])
+    expect(devWorkerProfile.skills).toContain('superpowers:using-superpowers')
+    expect(devWorkerProfile.skills).toContain('orca-cli')
+    // The seeded skills folder is the whitelist; the SDK skills option bloats the Workflow tool.
+    expect(devWorker.skills).toBeUndefined()
     expect(devWorker.strictMcpConfig).toBe(true)
     expect(devWorker.tools).toBeUndefined()
     expect(devWorker.settingSources).toEqual(['user', 'project', 'local'])
+
+    const tl = claudeProfileSdkOptions(DEFAULT_CLAUDE_CONFIG_PROFILES.tl)
+    expect(tl.skills).toContain('orca-cli')
 
     const monitor = claudeProfileSdkOptions(DEFAULT_CLAUDE_CONFIG_PROFILES.monitor)
     expect(monitor.tools).toEqual(['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash'])
@@ -54,6 +60,7 @@ describe('claude config profiles', () => {
       JSON.stringify({
         tools: ['Read', 'Bash'],
         skills: ['orca-cli'],
+        sdkSkills: true,
         plugins: ['custom@marketplace'],
         strictMcpConfig: false,
         settingSources: ['user']
@@ -63,6 +70,8 @@ describe('claude config profiles', () => {
     const profile = await resolveClaudeConfigProfile('dev-worker')
     expect(profile.tools).toEqual(['Read', 'Bash'])
     expect(profile.skills).toEqual(['orca-cli'])
+    expect(profile.sdkSkills).toBe(true)
+    expect(claudeProfileSdkOptions(profile).skills).toEqual(['orca-cli'])
     expect(profile.plugins).toEqual(['custom@marketplace'])
     expect(profile.strictMcpConfig).toBe(false)
     expect(profile.settingSources).toEqual(['user'])

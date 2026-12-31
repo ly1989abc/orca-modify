@@ -12,6 +12,7 @@ import { readClaudeSettingsAuthEnv } from './claude-project-config-auth'
 import {
   claudeProjectConfigDir,
   claudeProjectConfigKeyForBot,
+  claudeProjectConfigKeyForWorker,
   sameClaudeConfigPath,
   type ClaudeConfigProjectStore
 } from './claude-project-config-dir'
@@ -58,6 +59,17 @@ export type ClaudeConfigIsolationBot = {
   folder?: string
 }
 
+type IsolationStore = ClaudeConfigProjectStore & { getSettings?: () => unknown }
+
+type IsolationRecord = Pick<AgentSessionRecord, 'sessionId' | 'accountHome'> & {
+  launchDirectory?: string
+  location?: {
+    executionHostId?: string
+    wslDistro?: string | null
+    workspaceId?: string
+  }
+}
+
 function userClaudeConfigDir(settings: unknown): string | undefined {
   if (!isPlainRecord(settings)) {
     return undefined
@@ -76,19 +88,32 @@ function userClaudeConfigDir(settings: unknown): string | undefined {
 
 export type PrepareClaudeConfigIsolationArgs = {
   bot: ClaudeConfigIsolationBot | null | undefined
-  store?:
-    | (ClaudeConfigProjectStore & {
-        getSettings?: () => unknown
-      })
-    | undefined
-  record: Pick<AgentSessionRecord, 'sessionId' | 'accountHome'> & {
-    launchDirectory?: string
-    location?: { executionHostId?: string; wslDistro?: string | null }
-  }
+  store?: IsolationStore | undefined
+  record: IsolationRecord
   launchDirectory?: string
   readOnly?: boolean
   /** Test seam: the source account home to read from, bypassing the launch-home shadow check. */
   sourceAccountHome?: string
+}
+
+export type PrepareWorkerClaudeConfigIsolationArgs = {
+  worker: {
+    sessionId: string
+    worktreeId?: string
+    profileName: string
+  }
+  store?: IsolationStore | undefined
+  record: IsolationRecord & { provider?: string }
+  launchDirectory?: string
+  readOnly?: boolean
+  /** Test seam: the source account home to read from, bypassing the launch-home shadow check. */
+  sourceAccountHome?: string
+}
+
+type PreparedIsolationTarget = {
+  key: string | undefined
+  profileName: string
+  botHome?: string
 }
 
 /** Seeds/refreshes the project's Claude config directory before a bot session launches. Never throws. */
@@ -97,7 +122,41 @@ export async function prepareBotClaudeConfigIsolation(
 ): Promise<void> {
   const sessionId = args.record.sessionId
   try {
-    await prepareClaudeConfigIsolationForRun(args)
+    await prepareClaudeConfigIsolation({
+      sessionId,
+      isClaude: args.bot?.agent === 'claude',
+      ...(args.readOnly !== undefined ? { readOnly: args.readOnly } : {}),
+      ...(args.store ? { store: args.store } : {}),
+      record: args.record,
+      ...(args.sourceAccountHome !== undefined
+        ? { sourceAccountHome: args.sourceAccountHome }
+        : {}),
+      log: { botId: args.bot?.id ?? null },
+      target: async () => {
+        if (!args.bot) {
+          return { key: undefined, profileName: '' }
+        }
+        const key = claudeProjectConfigKeyForBot({
+          bot: args.bot,
+          ...(args.store ? { store: args.store } : {}),
+          ...((args.launchDirectory ?? args.record.launchDirectory)
+            ? { launchDirectory: args.launchDirectory ?? args.record.launchDirectory }
+            : {}),
+          ...(args.record.location?.executionHostId
+            ? { executionHostId: args.record.location.executionHostId }
+            : {})
+        })
+        const botHome =
+          typeof args.bot.folder === 'string' && args.bot.folder.length > 0
+            ? botHomeFolder({ folder: args.bot.folder })
+            : undefined
+        return {
+          key,
+          profileName: claudeProfileNameForBot(args.bot),
+          ...(botHome ? { botHome } : {})
+        }
+      }
+    })
   } catch (error) {
     console.warn('[bots] Claude config isolation preparation failed; launching without isolation', {
       botId: args.bot?.id ?? null,
@@ -107,12 +166,60 @@ export async function prepareBotClaudeConfigIsolation(
   }
 }
 
-async function prepareClaudeConfigIsolationForRun(
-  args: PrepareClaudeConfigIsolationArgs
+/** Seeds/refreshes the project's Claude config directory before a structured worker session launches. Never throws. */
+export async function prepareWorkerClaudeConfigIsolation(
+  args: PrepareWorkerClaudeConfigIsolationArgs
 ): Promise<void> {
   const sessionId = args.record.sessionId
+  try {
+    await prepareClaudeConfigIsolation({
+      sessionId,
+      isClaude: args.record.provider === 'claude',
+      ...(args.readOnly !== undefined ? { readOnly: args.readOnly } : {}),
+      ...(args.store ? { store: args.store } : {}),
+      record: args.record,
+      ...(args.sourceAccountHome !== undefined
+        ? { sourceAccountHome: args.sourceAccountHome }
+        : {}),
+      log: { workerSessionId: args.worker.sessionId },
+      target: async () => ({
+        key: claudeProjectConfigKeyForWorker({
+          ...((args.worker.worktreeId ?? args.record.location?.workspaceId)
+            ? { worktreeId: args.worker.worktreeId ?? args.record.location?.workspaceId }
+            : {}),
+          ...(args.store ? { store: args.store } : {}),
+          ...((args.launchDirectory ?? args.record.launchDirectory)
+            ? { launchDirectory: args.launchDirectory ?? args.record.launchDirectory }
+            : {}),
+          ...(args.record.location?.executionHostId
+            ? { executionHostId: args.record.location.executionHostId }
+            : {})
+        }),
+        profileName: args.worker.profileName
+      })
+    })
+  } catch (error) {
+    console.warn('[bots] Claude config isolation preparation failed; launching without isolation', {
+      workerSessionId: args.worker.sessionId,
+      error: errorMessage(error)
+    })
+    forgetClaudeConfigIsolation(sessionId)
+  }
+}
+
+async function prepareClaudeConfigIsolation(args: {
+  sessionId: string
+  isClaude: boolean
+  readOnly?: boolean
+  store?: IsolationStore | undefined
+  record: IsolationRecord
+  sourceAccountHome?: string
+  log: Record<string, unknown>
+  target: () => Promise<PreparedIsolationTarget>
+}): Promise<void> {
+  const { sessionId, record } = args
   // Only Claude sessions get a Claude config dir and the source account's Anthropic auth env.
-  if (!args.bot || args.bot.agent !== 'claude' || args.readOnly) {
+  if (!args.isClaude || args.readOnly) {
     forgetClaudeConfigIsolation(sessionId)
     return
   }
@@ -121,12 +228,12 @@ async function prepareClaudeConfigIsolationForRun(
     forgetClaudeConfigIsolation(sessionId)
     return
   }
-  const location = args.record.location
+  const location = record.location
   if (!location || location.executionHostId !== LOCAL_EXECUTION_HOST_ID || location.wslDistro) {
     console.warn(
       '[bots] Claude config isolation skipped: the session does not run on this local host',
       {
-        botId: args.bot.id,
+        ...args.log,
         executionHostId: location?.executionHostId,
         wslDistro: location?.wslDistro ?? null
       }
@@ -135,49 +242,35 @@ async function prepareClaudeConfigIsolationForRun(
     return
   }
   const defaultHome = defaultClaudeConfigDir()
-  const recordHome = agentSessionAccountHomePath(args.record.accountHome)?.trim() || defaultHome
+  const recordHome = agentSessionAccountHomePath(record.accountHome)?.trim() || defaultHome
   const shadowedByUser = userClaudeConfigDir(settings) !== undefined
   const shadowedByAccount =
     args.sourceAccountHome === undefined && !sameClaudeConfigPath(recordHome, defaultHome)
   if (shadowedByUser || shadowedByAccount) {
     console.warn(
       '[bots] Claude config isolation skipped: this launch already pins CLAUDE_CONFIG_DIR',
-      { botId: args.bot.id, recordHome }
+      { ...args.log, recordHome }
     )
     forgetClaudeConfigIsolation(sessionId)
     return
   }
   const sourceAccountHome = args.sourceAccountHome ?? recordHome
-  const key = claudeProjectConfigKeyForBot({
-    bot: args.bot,
-    ...(args.store ? { store: args.store } : {}),
-    ...((args.launchDirectory ?? args.record.launchDirectory)
-      ? { launchDirectory: args.launchDirectory ?? args.record.launchDirectory }
-      : {}),
-    ...(args.record.location?.executionHostId
-      ? { executionHostId: args.record.location.executionHostId }
-      : {})
-  })
-  if (!key) {
+  const target = await args.target()
+  if (!target.key) {
     forgetClaudeConfigIsolation(sessionId)
     return
   }
-  const profileName = claudeProfileNameForBot(args.bot)
-  const profile = await resolveClaudeConfigProfile(profileName)
-  const configDir = claudeProjectConfigDir(key)
-  const botHome =
-    typeof args.bot.folder === 'string' && args.bot.folder.length > 0
-      ? botHomeFolder({ folder: args.bot.folder })
-      : undefined
+  const profile = await resolveClaudeConfigProfile(target.profileName)
+  const configDir = claudeProjectConfigDir(target.key)
   const seeded = await ensureClaudeProjectConfig({
     configDir,
     sourceAccountHome,
     profile,
-    ...(botHome ? { botHome } : {})
+    ...(target.botHome ? { botHome: target.botHome } : {})
   })
   if (!seeded.ok) {
     console.warn('[bots] Claude config isolation seed failed; launching without isolation', {
-      botId: args.bot.id,
+      ...args.log,
       configDir,
       error: seeded.error
     })
@@ -186,7 +279,7 @@ async function prepareClaudeConfigIsolationForRun(
   }
   rememberClaudeConfigIsolation(sessionId, {
     configDir,
-    profileName,
+    profileName: target.profileName,
     profile,
     authEnv: await readClaudeSettingsAuthEnv(sourceAccountHome)
   })
