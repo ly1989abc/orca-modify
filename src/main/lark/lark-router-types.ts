@@ -84,5 +84,7 @@ export type LarkRouterDeps = {
     openMessageId?: string,
     turnId?: number
   ) => Promise<boolean>
+  groupReplyInThread?: (appId: string) => boolean
+  memberScopedConversations?: (appId: string) => boolean
   now?: () => number
 }

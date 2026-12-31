@@ -25,4 +25,8 @@ export type LarkBridgeDeps = {
   patchThrottleMs?: number
   outboxRetryBaseMs?: number
   topicHistoryTimeoutMs?: number
+  /** False turns off `reply_in_thread` for new group topics (plain replies). */
+  groupReplyInThread?: (appId: string) => boolean
+  /** True keys group conversations by sender in the chat instead of by topic/message id. */
+  memberScopedConversations?: (appId: string) => boolean
 }

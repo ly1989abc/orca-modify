@@ -96,13 +96,16 @@ export class LarkRestClient {
   getTenantAccessToken(forceRefresh = false): Promise<string> {
     return this.transport.getTenantAccessToken(forceRefresh)
   }
-  authedGet(path: string, options?: { maxRateLimitRetries?: number }): Promise<LarkRawRecord> {
+  authedGet(
+    path: string,
+    options?: { maxRateLimitRetries?: number; maxNetworkRetries?: number }
+  ): Promise<LarkRawRecord> {
     return this.transport.authedJson('GET', path, undefined, options)
   }
   authedPost = (
     path: string,
     body: unknown,
-    options?: { maxRateLimitRetries?: number; timeoutMs?: number }
+    options?: { maxRateLimitRetries?: number; maxNetworkRetries?: number; timeoutMs?: number }
   ) => this.transport.authedJson('POST', path, body, options)
   authedPut = (path: string, body: unknown) => this.transport.authedJson('PUT', path, body)
 
@@ -175,6 +178,7 @@ export class LarkRestClient {
     messageId: string,
     options?: {
       maxRateLimitRetries?: number
+      maxNetworkRetries?: number
       timeoutMs?: number
       cardMsgContentType?: 'user_card_content'
     }
@@ -193,6 +197,7 @@ export class LarkRestClient {
     pageSize?: number
     pageToken?: string
     maxRateLimitRetries?: number
+    maxNetworkRetries?: number
     timeoutMs?: number
     cardMsgContentType?: 'user_card_content'
   }): Promise<PageResult<LarkListedMessage>> {
@@ -213,9 +218,12 @@ export class LarkRestClient {
 
   async addReaction(messageId: string, emojiType: string): Promise<{ reactionId: string }> {
     const path = `/open-apis/im/v1/messages/${enc(messageId)}/reactions`
-    const res = await this.transport.authedJson('POST', path, {
-      reaction_type: { emoji_type: emojiType }
-    })
+    const res = await this.transport.authedJson(
+      'POST',
+      path,
+      { reaction_type: { emoji_type: emojiType } },
+      { maxNetworkRetries: 0 }
+    )
     return { reactionId: asLarkString(asLarkRecord(res.data)?.reaction_id) ?? '' }
   }
 
@@ -223,6 +231,7 @@ export class LarkRestClient {
     const path = `/open-apis/im/v1/messages/${enc(messageId)}/reactions/${enc(reactionId)}`
     await this.transport.authedJson('DELETE', path, undefined, {
       maxRateLimitRetries: 0,
+      maxNetworkRetries: 0,
       timeoutMs: LARK_DELETE_REACTION_TIMEOUT_MS
     })
   }
@@ -286,7 +295,12 @@ export class LarkRestClient {
 
   async listChatMembers(
     chatId: string,
-    options: { pageSize?: number; pageToken?: string; maxRateLimitRetries?: number } = {}
+    options: {
+      pageSize?: number
+      pageToken?: string
+      maxRateLimitRetries?: number
+      maxNetworkRetries?: number
+    } = {}
   ): Promise<PageResult<LarkChatMember>> {
     const q = pageQuery(
       { member_id_type: 'open_id', page_size: String(options.pageSize ?? 100) },

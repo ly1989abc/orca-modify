@@ -7,7 +7,10 @@ import {
 } from '../local-connectors/chat-actions'
 import type { LarkHostService } from './lark-host-service'
 import { asLarkRecord, asLarkString } from './lark-http-transport'
-import { parseLarkOwnerOpenIdContainer } from './lark-message-text'
+import {
+  parseLarkMemberConversationContainer,
+  parseLarkOwnerOpenIdContainer
+} from './lark-message-text'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import { decodeLarkMentions } from './lark-ws-events'
 import type { ParsedLarkRef } from './lark-action-refs'
@@ -196,6 +199,16 @@ export function matchesParsedWaking(
   const wakingOwner = parseLarkOwnerOpenIdContainer(wakingContainerId)
   if (wakingOwner) {
     return dest.kind === 'user' && dest.openId === wakingOwner
+  }
+  const memberWaking = parseLarkMemberConversationContainer(wakingContainerId)
+  if (memberWaking) {
+    if (dest.kind === 'chat') {
+      return dest.chatId === memberWaking.chatId
+    }
+    if (dest.kind === 'thread' || dest.kind === 'message') {
+      return dest.chatId === memberWaking.chatId || fetchedMessage?.chatId === memberWaking.chatId
+    }
+    return false
   }
   const thread = appId ? stateStore?.findThread(appId, { threadId: wakingContainerId }) : null
   const wakingThreadId =

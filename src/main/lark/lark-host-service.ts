@@ -8,6 +8,10 @@ import { LarkBridge } from './lark-bridge'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
 import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
 import {
+  resolveLarkGroupReplyInThread,
+  resolveLarkMemberScopedConversations
+} from './lark-group-reply-policy'
+import {
   completeLarkOwnerPairing,
   createLarkPlaceNamer,
   findLarkPersonName
@@ -64,6 +68,14 @@ export class LarkHostService {
       const app = this.appsCache.get(appId)
       return app && (this.deps.getBots().find((b) => b.id === app.botId)?.name ?? app.botName)
     }
+    const groupReplyInThread =
+      deps.groupReplyInThread ??
+      ((appId: string) =>
+        resolveLarkGroupReplyInThread(this.appsCache.get(appId)?.groupReplyInThread))
+    const memberScopedConversations =
+      deps.memberScopedConversations ??
+      ((appId: string) =>
+        resolveLarkMemberScopedConversations(this.appsCache.get(appId)?.groupMemberConversations))
     this.bridge = new LarkBridge({
       seam: deps.seam,
       host: deps.host,
@@ -89,7 +101,9 @@ export class LarkHostService {
         ),
       now: deps.now,
       outboxRetryBaseMs: deps.outboxRetryBaseMs,
-      topicHistoryTimeoutMs: deps.topicHistoryTimeoutMs
+      topicHistoryTimeoutMs: deps.topicHistoryTimeoutMs,
+      groupReplyInThread,
+      memberScopedConversations
     })
     this.router = new LarkRouter({
       stateStore: this.stateStore,
@@ -114,6 +128,8 @@ export class LarkHostService {
       onPromptAnswer: (...args) => this.bridge.answerPrompt(...args),
       onStalePromptTap: (_, ext, id) => openLarkAsyncQuestion(this.deps, ext, id),
       onStopRequested: (...args) => this.bridge.cancelConversation(...args),
+      groupReplyInThread,
+      memberScopedConversations,
       now: deps.now
     })
     this.wsManager = new LarkWsManager({

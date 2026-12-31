@@ -36,6 +36,7 @@ export type LarkWsClientOptions = {
   domain: string
   handshakeTimeoutMs?: number
   pingTimeoutSec?: number
+  sleep?: (ms: number) => Promise<void>
   onReady?: () => void
   onReconnecting?: () => void
   onReconnected?: () => void

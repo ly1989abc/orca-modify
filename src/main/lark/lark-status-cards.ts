@@ -88,7 +88,8 @@ export function openLarkMessageTurn(
   routed: LarkRoutedMessage,
   externalId: string,
   statusMessageId?: string,
-  replyToMessageId?: string
+  replyToMessageId?: string,
+  replyInThread = true
 ): Promise<LarkTurnSlot> {
   const { appId } = routed.app
   const { messageId } = routed.event
@@ -104,6 +105,7 @@ export function openLarkMessageTurn(
       replyToMessageId,
       latestMessageId: messageId,
       isGroup: routed.isGroup,
+      replyInThread,
       inboundMessageId: messageId,
       ...(statusMessageId ? { lastPatchedKey: INITIAL_STATUS_KEY } : {})
     }
