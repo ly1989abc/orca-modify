@@ -1,8 +1,18 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { RuntimeClient } from '../../runtime/client'
 import { ORCHESTRATION_HANDLERS } from '../orchestration-handlers'
+import { isolateBotMessagingStats } from './bot-messaging-stats.test-support'
 
-afterEach(() => vi.restoreAllMocks())
+let restoreStats: () => Promise<void>
+
+beforeEach(async () => {
+  restoreStats = (await isolateBotMessagingStats()).restore
+})
+
+afterEach(async () => {
+  await restoreStats()
+  vi.restoreAllMocks()
+})
 
 const NEXT =
   "Orca cannot confirm that Docs received the first request. Check that send's own result and your mail for a reply before deciding whether to ask again."

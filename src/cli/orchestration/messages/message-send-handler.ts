@@ -46,6 +46,8 @@ import {
   formatSendAgentReceipt,
   resolveSendDeliveryOptions
 } from './send-interrupt-options'
+import { botHandoffBodyWarning, resolveBotHandoffBody } from './item-handoff-body'
+import { recordBotSendStat } from './bot-messaging-stats'
 
 const WORKER_DONE_RETRY_MS = 120_000
 const DUPLICATE_WITHOUT_MESSAGE_TEXT =
@@ -128,6 +130,8 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const from = isBackgroundWakeSender(declared)
       ? declared
       : await resolveOrchestrationTerminalHandle(flags, client, 'from')
+    const subject = getRequiredStringFlag(flags, 'subject')
+    const { body: sentBody, autoBody } = resolveBotHandoffBody({ to, type, item, body, subject })
     const sendParams = {
       from,
       to,
@@ -138,8 +142,8 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       run,
       on,
       onClient,
-      subject: getRequiredStringFlag(flags, 'subject'),
-      body,
+      subject,
+      body: sentBody,
       type,
       priority: getOptionalStringFlag(flags, 'priority'),
       threadId,
@@ -159,6 +163,10 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       if (error) {
         throw new RuntimeClientError('invalid_argument', error)
       }
+    }
+    const bodyWarning = botHandoffBodyWarning({ to, type, body: sentBody })
+    if (bodyWarning) {
+      process.stderr.write(`Warning: ${bodyWarning}\n`)
     }
     const dispatchCapability = getOptionalStringFlag(flags, 'dispatch-capability')
     const sendOptions = buildSendCallOptions(
@@ -191,6 +199,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     if ('lifecycle' in result.result && result.result.lifecycle?.action === 'rejected') {
       throw new RuntimeClientError(result.result.lifecycle.code, result.result.lifecycle.reason)
     }
+    await recordBotSendStat({ to, from, type, item, body: sentBody, autoBody })
     if (!flags.has('full')) {
       if ('delivery' in result.result) {
         const followUp = withResolvedNextCommands(result.result)
