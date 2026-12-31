@@ -1,4 +1,4 @@
-import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -216,6 +216,56 @@ describe('ensureClaudeProjectConfig', () => {
     expect(rebuilt.ok && rebuilt.rebuilt).toBe(true)
     expect(existsSync(join(configDir, 'skills', 'orca-cli'))).toBe(false)
     expect(existsSync(join(configDir, 'skills', 'bot-own-skill'))).toBe(true)
+  })
+
+  it('leaves a user-owned directory in place when pruning a removed skill', async () => {
+    await ensureClaudeProjectConfig({ configDir, sourceAccountHome: source, profile, botHome })
+    const skillPath = join(configDir, 'skills', 'orca-cli')
+    await unlink(skillPath)
+    await mkdir(skillPath, { recursive: true })
+    await writeFile(join(skillPath, 'user-file.txt'), 'keep me', 'utf8')
+    const slim: ClaudeConfigProfile = { ...profile, skills: ['orchestration'], agents: [] }
+    const rebuilt = await ensureClaudeProjectConfig({
+      configDir,
+      sourceAccountHome: source,
+      profile: slim,
+      botHome
+    })
+    expect(rebuilt.ok).toBe(true)
+    expect(rebuilt.warnings.some((warning) => warning.includes('orca-cli'))).toBe(true)
+    expect(await readFile(join(skillPath, 'user-file.txt'), 'utf8')).toBe('keep me')
+  })
+
+  it('rebuilds when a selected agent file changes content', async () => {
+    await ensureClaudeProjectConfig({ configDir, sourceAccountHome: source, profile, botHome })
+    await writeFile(join(source, 'agents', 'code-reviewer.md'), '# code-reviewer v2\n', 'utf8')
+    const rebuilt = await ensureClaudeProjectConfig({
+      configDir,
+      sourceAccountHome: source,
+      profile,
+      botHome
+    })
+    expect(rebuilt.ok && rebuilt.rebuilt).toBe(true)
+    expect(await readFile(join(configDir, 'agents', 'code-reviewer.md'), 'utf8')).toBe(
+      '# code-reviewer v2\n'
+    )
+  })
+
+  it('repairs missing managed skills, agents and plugins on the next launch', async () => {
+    await ensureClaudeProjectConfig({ configDir, sourceAccountHome: source, profile, botHome })
+    await unlink(join(configDir, 'skills', 'orca-cli'))
+    await unlink(join(configDir, 'agents', 'code-reviewer.md'))
+    await unlink(join(configDir, 'plugins', 'installed_plugins.json'))
+    const repaired = await ensureClaudeProjectConfig({
+      configDir,
+      sourceAccountHome: source,
+      profile,
+      botHome
+    })
+    expect(repaired.ok && repaired.rebuilt).toBe(true)
+    expect(existsSync(join(configDir, 'skills', 'orca-cli'))).toBe(true)
+    expect(existsSync(join(configDir, 'agents', 'code-reviewer.md'))).toBe(true)
+    expect(existsSync(join(configDir, 'plugins', 'installed_plugins.json'))).toBe(true)
   })
 
   it('returns ok:false instead of throwing when the config directory cannot be created', async () => {

@@ -2,6 +2,8 @@
 import { BoundedMap } from '#shared/collections/bounded-map'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionAccountHomePath } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { errorMessage } from '#shared/errors/error-message'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { botClaudeConfigIsolationEnabled } from '#shared/settings/bot-claude-config-isolation-settings'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { defaultClaudeConfigDir } from '../../claude/structured/launch/claude-config-dir-pin'
@@ -48,6 +50,7 @@ export function forgetClaudeConfigIsolation(sessionId: string): void {
 
 export type ClaudeConfigIsolationBot = {
   id: string
+  agent?: string
   projectId?: string
   hostProjects?: readonly string[]
   memoryRole?: 'root' | 'lead' | 'worker'
@@ -80,7 +83,7 @@ export type PrepareClaudeConfigIsolationArgs = {
     | undefined
   record: Pick<AgentSessionRecord, 'sessionId' | 'accountHome'> & {
     launchDirectory?: string
-    location?: { executionHostId?: string }
+    location?: { executionHostId?: string; wslDistro?: string | null }
   }
   launchDirectory?: string
   readOnly?: boolean
@@ -93,12 +96,41 @@ export async function prepareBotClaudeConfigIsolation(
   args: PrepareClaudeConfigIsolationArgs
 ): Promise<void> {
   const sessionId = args.record.sessionId
-  if (!args.bot || args.readOnly) {
+  try {
+    await prepareClaudeConfigIsolationForRun(args)
+  } catch (error) {
+    console.warn('[bots] Claude config isolation preparation failed; launching without isolation', {
+      botId: args.bot?.id ?? null,
+      error: errorMessage(error)
+    })
+    forgetClaudeConfigIsolation(sessionId)
+  }
+}
+
+async function prepareClaudeConfigIsolationForRun(
+  args: PrepareClaudeConfigIsolationArgs
+): Promise<void> {
+  const sessionId = args.record.sessionId
+  // Only Claude sessions get a Claude config dir and the source account's Anthropic auth env.
+  if (!args.bot || args.bot.agent !== 'claude' || args.readOnly) {
     forgetClaudeConfigIsolation(sessionId)
     return
   }
   const settings = args.store?.getSettings?.()
   if (!isPlainRecord(settings) || !botClaudeConfigIsolationEnabled(settings)) {
+    forgetClaudeConfigIsolation(sessionId)
+    return
+  }
+  const location = args.record.location
+  if (!location || location.executionHostId !== LOCAL_EXECUTION_HOST_ID || location.wslDistro) {
+    console.warn(
+      '[bots] Claude config isolation skipped: the session does not run on this local host',
+      {
+        botId: args.bot.id,
+        executionHostId: location?.executionHostId,
+        wslDistro: location?.wslDistro ?? null
+      }
+    )
     forgetClaudeConfigIsolation(sessionId)
     return
   }

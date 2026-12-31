@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -79,6 +80,7 @@ async function makeSourceHome(root: string): Promise<string> {
 
 type TestBot = {
   id: string
+  agent: 'claude' | 'codex'
   projectSecretGrants: string[]
   skillProjects: string[]
   memoryRole: 'root' | 'lead' | 'worker'
@@ -89,6 +91,7 @@ type TestBot = {
 function baseBot(overrides: Partial<TestBot> = {}): TestBot {
   return {
     id: 'bot-1',
+    agent: 'claude',
     projectSecretGrants: [],
     skillProjects: [],
     memoryRole: 'lead',
@@ -99,7 +102,8 @@ function baseBot(overrides: Partial<TestBot> = {}): TestBot {
 function isolationRecord(sessionId: string, accountHomePath: string) {
   return {
     sessionId,
-    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: accountHomePath }
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: accountHomePath },
+    location: { executionHostId: 'local', wslDistro: null }
   }
 }
 
@@ -318,5 +322,76 @@ describe('prepareBotClaudeConfigIsolation', () => {
       readOnly: true
     })
     expect(claudeConfigIsolationOf('sess-readonly')).toBeUndefined()
+  })
+
+  it('never seeds or injects env for a non-Claude bot session', async () => {
+    const codexBot = baseBot({ agent: 'codex', projectId: 'proj-1' })
+    await prepareBotClaudeConfigIsolation({
+      bot: codexBot,
+      store,
+      record: isolationRecord('sess-codex', join(root, 'default-home')),
+      sourceAccountHome: source
+    })
+    expect(claudeConfigIsolationOf('sess-codex')).toBeUndefined()
+    expect(existsSync(claudeProjectConfigDir(KEY, join(root, 'config-root')))).toBe(false)
+
+    const env = await resolveBotSessionEnvForRecord({
+      bot: codexBot,
+      store: undefined,
+      record: {
+        launchDirectory: undefined,
+        provider: 'codex',
+        location: {},
+        sessionId: 'sess-codex'
+      }
+    })
+    expect(env).not.toHaveProperty('CLAUDE_CONFIG_DIR')
+    expect(env).not.toHaveProperty('ANTHROPIC_AUTH_TOKEN')
+  })
+
+  it('does not merge isolation env into a non-Claude session even when that session id was prepared', async () => {
+    await prepareBotClaudeConfigIsolation({
+      bot: baseBot({ projectId: 'proj-1' }),
+      store,
+      record: isolationRecord('sess-shared', join(root, 'default-home')),
+      sourceAccountHome: source
+    })
+    expect(claudeConfigIsolationOf('sess-shared')).toBeDefined()
+    const env = await resolveBotSessionEnvForRecord({
+      bot: baseBot({ projectId: 'proj-1' }),
+      store: undefined,
+      record: {
+        launchDirectory: undefined,
+        provider: 'codex',
+        location: {},
+        sessionId: 'sess-shared'
+      }
+    })
+    expect(env).not.toHaveProperty('CLAUDE_CONFIG_DIR')
+    expect(env).not.toHaveProperty('ANTHROPIC_AUTH_TOKEN')
+  })
+
+  it('skips sessions on a remote execution host or inside WSL', async () => {
+    await prepareBotClaudeConfigIsolation({
+      bot: baseBot({ projectId: 'proj-1' }),
+      store,
+      record: {
+        ...isolationRecord('sess-remote', join(root, 'default-home')),
+        location: { executionHostId: 'remote-1', wslDistro: null }
+      },
+      sourceAccountHome: source
+    })
+    expect(claudeConfigIsolationOf('sess-remote')).toBeUndefined()
+    await prepareBotClaudeConfigIsolation({
+      bot: baseBot({ projectId: 'proj-1' }),
+      store,
+      record: {
+        ...isolationRecord('sess-wsl', join(root, 'default-home')),
+        location: { executionHostId: 'local', wslDistro: 'Ubuntu' }
+      },
+      sourceAccountHome: source
+    })
+    expect(claudeConfigIsolationOf('sess-wsl')).toBeUndefined()
+    expect(existsSync(claudeProjectConfigDir(KEY, join(root, 'config-root')))).toBe(false)
   })
 })

@@ -73,18 +73,19 @@ export async function isDirectory(path: string): Promise<boolean> {
   }
 }
 
-export async function removeManagedEntry(path: string): Promise<void> {
+export type ManagedEntryRemoval = 'removed' | 'absent' | 'not-managed' | 'failed'
+
+/** Unlinks a managed link or file only; a real directory may hold user files, so it is left alone. */
+export async function removeManagedEntry(path: string): Promise<ManagedEntryRemoval> {
   try {
     const info = await lstat(path)
-    if (info.isSymbolicLink()) {
-      await unlink(path)
-    } else if (info.isDirectory()) {
-      await rm(path, { recursive: true, force: true })
-    } else {
-      await unlink(path)
+    if (!info.isSymbolicLink() && !info.isFile()) {
+      return 'not-managed'
     }
-  } catch {
-    // Already gone or user-owned; leave it.
+    await unlink(path)
+    return 'removed'
+  } catch (error) {
+    return isDefinitiveAbsence(error) ? 'absent' : 'failed'
   }
 }
 

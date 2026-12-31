@@ -109,7 +109,11 @@ export async function resolveBotSessionEnvForRecord(args: {
   // env already picked it up through resolveHostAgentBaseEnvironment.
   const router = routerEnv ? await routerEnv() : undefined
   const base = await resolveBotSessionEnv(bot, store, record.provider, launch)
-  const isolation = claudeConfigIsolationEnvForSession(record.sessionId, launch)
+  // Only Claude sessions get the isolated config dir and the source account's Anthropic auth env.
+  const isolation =
+    record.provider === 'claude'
+      ? claudeConfigIsolationEnvForSession(record.sessionId, launch)
+      : undefined
   return {
     ...isolation?.authEnv,
     ...base,

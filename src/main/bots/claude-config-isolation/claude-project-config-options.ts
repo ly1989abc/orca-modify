@@ -14,7 +14,7 @@ export function claudeProfileSdkOptions(profile: ClaudeConfigProfile): ClaudePro
     ...(profile.tools !== undefined ? { tools: [...profile.tools] } : {}),
     ...(profile.skills !== undefined ? { skills: [...profile.skills] } : {}),
     ...(profile.strictMcpConfig ? { strictMcpConfig: true } : {}),
-    ...(profile.settingSources.length > 0 ? { settingSources: [...profile.settingSources] } : {})
+    settingSources: [...profile.settingSources]
   }
 }
 

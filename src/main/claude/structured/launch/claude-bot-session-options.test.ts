@@ -6,6 +6,7 @@ import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import { NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
+import type { ClaudeProfileSdkOptions } from '../../../bots/claude-config-isolation/claude-project-config-options'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { resolveClaudeLaunchPartFixture } from './claude-structured-launch-part.test-fixture'
 
@@ -72,4 +73,41 @@ it('denies every MCP tool when a managed-mcp.json rules out strict MCP for a tid
   expect(options.disallowedTools).toEqual(
     expect.arrayContaining(['mcp__*', 'ListMcpResourcesTool', 'ReadMcpResourceTool'])
   )
+})
+
+it('drops strict MCP from an isolated profile when a managed-mcp.json exists', async () => {
+  const profile: ClaudeProfileSdkOptions = {
+    tools: ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash'],
+    skills: [],
+    strictMcpConfig: true,
+    settingSources: ['user', 'project', 'local']
+  }
+  const flags = {
+    refused: { envToDelete: [], mcpConfig: false },
+    mcpServersDelivery: 'initialize' as const
+  }
+  const strict = await claudeBotSessionOptions(
+    { instructions: async () => null, claudeProfile: profile },
+    NO_LINKED_SKILLS,
+    SessionMcpTools.none,
+    flags,
+    async () => false
+  )
+  expect(strict.strictMcpConfig).toBe(true)
+  expect(strict.disallowedTools).toBeUndefined()
+  expect(strict.tools).toEqual(profile.tools)
+
+  const managed = await claudeBotSessionOptions(
+    { instructions: async () => null, claudeProfile: profile },
+    NO_LINKED_SKILLS,
+    SessionMcpTools.none,
+    flags,
+    async () => true
+  )
+  expect(managed.strictMcpConfig).toBeUndefined()
+  expect(managed.disallowedTools).toEqual(
+    expect.arrayContaining(['mcp__*', 'ListMcpResourcesTool', 'ReadMcpResourceTool'])
+  )
+  expect(managed.tools).toEqual(profile.tools)
+  expect(managed.skills).toEqual([])
 })

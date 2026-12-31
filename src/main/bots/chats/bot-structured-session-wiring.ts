@@ -60,7 +60,10 @@ import {
   type BotProjectRuntimeEnvStore
 } from '../workspaces/bot-project-runtime-env'
 import { botSessionEnvResolver } from '../bot-session-env-wiring'
-import { prepareBotClaudeConfigIsolation } from '../claude-config-isolation/claude-project-config-session'
+import {
+  forgetClaudeConfigIsolation,
+  prepareBotClaudeConfigIsolation
+} from '../claude-config-isolation/claude-project-config-session'
 import { appendBotProjectMemoryForRecord } from '../bot-project-memory'
 import type { YardBotWiringOptions, YardBotWiringStore } from '../yard-bot-wiring-types'
 import { getBotMcpWorkspaceKey } from '../workspaces/bot-project-session-context'
@@ -281,6 +284,7 @@ export function botStructuredSessionWiring(
         launchDirectory,
         readOnly: readOnlySession(record.sessionId) !== null
       }).catch((error: unknown) => {
+        forgetClaudeConfigIsolation(record.sessionId)
         console.warn(
           '[bots] Claude config isolation preparation failed; launching without isolation',
           error

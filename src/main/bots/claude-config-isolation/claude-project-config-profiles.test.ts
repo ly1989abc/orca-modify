@@ -80,4 +80,13 @@ describe('claude config profiles', () => {
       'monitor'
     )
   })
+
+  it('passes an empty settingSources override through to the SDK options', async () => {
+    const dir = join(root, 'profiles')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'tl.json'), JSON.stringify({ settingSources: [] }), 'utf8')
+    const profile = await resolveClaudeConfigProfile('tl')
+    expect(profile.settingSources).toEqual([])
+    expect(claudeProfileSdkOptions(profile).settingSources).toEqual([])
+  })
 })

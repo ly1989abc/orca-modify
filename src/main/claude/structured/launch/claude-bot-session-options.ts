@@ -1,4 +1,5 @@
 import type { Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
+import { MANAGED_MCP_DISALLOWED_TOOLS } from '#shared/text-generation/launch/claude-background-run-isolation'
 import { claudeServerConfigs } from '../../../bots/tools/bot-tools-claude'
 import { botToolsOffInstruction } from '../../../bots/tools/bot-launch-tools'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
@@ -16,6 +17,24 @@ import { claudeLookAroundSuggestServer } from './claude-look-around-suggest-serv
 import type { ClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { claudeManagedMcpPresent } from '../../configuration/claude-managed-settings-file'
 import type { ClaudeProfileSdkOptions } from '../../../bots/claude-config-isolation/claude-project-config-options'
+
+type ClaudeProfileLaunchOptions = ClaudeProfileSdkOptions &
+  Pick<ClaudeAgentSdkOptions, 'disallowedTools'>
+
+/** Claude refuses strict MCP while an enterprise managed-mcp.json exists; deny its tools instead. */
+async function claudeProfileLaunchOptions(
+  profile: ClaudeProfileSdkOptions | undefined,
+  managedMcpPresent: () => Promise<boolean>
+): Promise<ClaudeProfileLaunchOptions> {
+  if (!profile) {
+    return {}
+  }
+  if (!profile.strictMcpConfig || !(await managedMcpPresent())) {
+    return profile
+  }
+  const { strictMcpConfig: _strictMcpConfig, ...rest } = profile
+  return { ...rest, disallowedTools: [...MANAGED_MCP_DISALLOWED_TOOLS] }
+}
 
 /** What a chat adds over the base launch: its instructions, a read-only session's limits, and a
  *  bot's own tools on top of the owner's (a read-only session gets none, nor one whose managed
@@ -35,7 +54,7 @@ export async function claudeBotSessionOptions(
 ): Promise<
   Pick<ClaudeAgentSdkOptions, 'systemPrompt' | 'mcpServers' | 'mcpServersDelivery'> &
     ClaudeReadOnlyOptions &
-    ClaudeProfileSdkOptions
+    ClaudeProfileLaunchOptions
 > {
   // Claude loads every linked project's skills, so the section lists none as unloaded.
   const own = await basis.instructions(linkedSkillsSection(linked, []))
@@ -48,8 +67,11 @@ export async function claudeBotSessionOptions(
         .filter(Boolean)
         .join('\n\n')
     : own
+  const profile = basis.readOnly
+    ? {}
+    : await claudeProfileLaunchOptions(basis.claudeProfile, managedMcpPresent)
   return {
-    ...(basis.readOnly ? {} : (basis.claudeProfile ?? {})),
+    ...profile,
     ...(instructions
       ? { systemPrompt: { type: 'preset', preset: 'claude_code', append: instructions } }
       : {}),

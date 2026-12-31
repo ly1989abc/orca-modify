@@ -47,6 +47,7 @@ export type ClaudeProjectConfigSeedArgs = {
 type SeedManifest = {
   version?: number
   fingerprint?: string
+  plugins?: string[]
   skills?: string[]
   agents?: string[]
 }
@@ -84,7 +85,7 @@ export async function claudeProjectConfigFingerprint(args: {
     installedPlugins: await contentHash(join(pluginsDir, 'installed_plugins.json')),
     knownMarketplaces: await contentHash(join(pluginsDir, 'known_marketplaces.json')),
     sourceSkills: await listingHash(join(sourceAccountHome, 'skills')),
-    sourceAgents: await listingHash(join(sourceAccountHome, 'agents')),
+    sourceAgents: await agentContentHash(sourceAccountHome, profile.agents),
     botHome: botHome ?? null,
     botSkills: await listingHash(botHome ? join(botHome, 'skills') : undefined),
     profile: {
@@ -107,6 +108,21 @@ function stringList(value: unknown): string[] | undefined {
   return value.filter((entry): entry is string => typeof entry === 'string')
 }
 
+/** Agents are copied into the domain, so their file contents (not just their names) are fingerprinted. */
+async function agentContentHash(
+  sourceAccountHome: string,
+  agents: readonly string[]
+): Promise<string> {
+  const hash = createHash('sha256')
+  for (const name of [...agents].sort()) {
+    const content = safeEntryName(name)
+      ? await contentHash(join(sourceAccountHome, 'agents', `${name}.md`))
+      : 'unsafe'
+    hash.update(`${name}:${content}\n`)
+  }
+  return hash.digest('hex')
+}
+
 async function readManifest(configDir: string): Promise<SeedManifest | undefined> {
   const parsed = await readJsonOrNull(join(configDir, SEED_FILE))
   if (!isPlainRecord(parsed)) {
@@ -119,8 +135,12 @@ async function readManifest(configDir: string): Promise<SeedManifest | undefined
   if (typeof parsed.fingerprint === 'string') {
     manifest.fingerprint = parsed.fingerprint
   }
+  const plugins = stringList(parsed.plugins)
   const skills = stringList(parsed.skills)
   const agents = stringList(parsed.agents)
+  if (plugins) {
+    manifest.plugins = plugins
+  }
   if (skills) {
     manifest.skills = skills
   }
@@ -130,14 +150,35 @@ async function readManifest(configDir: string): Promise<SeedManifest | undefined
   return manifest
 }
 
+/** A current manifest is only trusted while every managed entry it lists still exists on disk. */
 async function seedIsCurrent(configDir: string, fingerprint: string): Promise<boolean> {
   const manifest = await readManifest(configDir)
-  return (
-    manifest?.version === CLAUDE_PROJECT_CONFIG_SEED_VERSION &&
-    manifest.fingerprint === fingerprint &&
-    (await pathExists(join(configDir, 'settings.json'))) &&
-    (await pathExists(join(configDir, '.claude.json')))
-  )
+  if (
+    manifest?.version !== CLAUDE_PROJECT_CONFIG_SEED_VERSION ||
+    manifest.fingerprint !== fingerprint ||
+    !(await pathExists(join(configDir, 'settings.json'))) ||
+    !(await pathExists(join(configDir, '.claude.json')))
+  ) {
+    return false
+  }
+  for (const name of manifest.skills ?? []) {
+    if (!(await isDirectory(join(configDir, 'skills', name)))) {
+      return false
+    }
+  }
+  for (const name of manifest.agents ?? []) {
+    if (!(await pathExists(join(configDir, 'agents', `${name}.md`)))) {
+      return false
+    }
+  }
+  if ((manifest.plugins ?? []).length > 0) {
+    for (const file of ['installed_plugins.json', 'known_marketplaces.json']) {
+      if (!(await pathExists(join(configDir, 'plugins', file)))) {
+        return false
+      }
+    }
+  }
+  return true
 }
 
 function safeEntryName(name: string): boolean {
@@ -151,10 +192,6 @@ function safeEntryName(name: string): boolean {
   )
 }
 
-/** Atomic write with a small Windows retry; the directory is created when missing. */
-
-/** A directory link (Windows junction), async so the main thread is never blocked. */
-
 async function writePluginSeed(args: {
   configDir: string
   sourceAccountHome: string
@@ -165,8 +202,15 @@ async function writePluginSeed(args: {
   const installedPath = join(pluginsDir, 'installed_plugins.json')
   const knownPath = join(pluginsDir, 'known_marketplaces.json')
   if (args.plugins.length === 0) {
-    await removeManagedEntry(installedPath)
-    await removeManagedEntry(knownPath)
+    for (const [label, path] of [
+      ['installed_plugins.json', installedPath],
+      ['known_marketplaces.json', knownPath]
+    ] as const) {
+      const outcome = await removeManagedEntry(path)
+      if (outcome === 'not-managed' || outcome === 'failed') {
+        args.warnings.push(`plugin seed ${label} left in place (${outcome})`)
+      }
+    }
     return
   }
   await ensureDirectory(pluginsDir, { mode: 0o700 })
@@ -293,7 +337,8 @@ async function copyProfileAgents(args: {
 async function pruneManagedEntries(
   configDir: string,
   previous: SeedManifest | undefined,
-  keep: { skills: readonly string[]; agents: readonly string[] }
+  keep: { skills: readonly string[]; agents: readonly string[] },
+  warnings: string[]
 ): Promise<void> {
   if (!previous) {
     return
@@ -301,13 +346,19 @@ async function pruneManagedEntries(
   const skills = new Set(keep.skills)
   for (const name of previous.skills ?? []) {
     if (!skills.has(name) && safeEntryName(name)) {
-      await removeManagedEntry(join(configDir, 'skills', name))
+      const outcome = await removeManagedEntry(join(configDir, 'skills', name))
+      if (outcome === 'not-managed' || outcome === 'failed') {
+        warnings.push(`skill ${name} left in place (${outcome})`)
+      }
     }
   }
   const agents = new Set(keep.agents)
   for (const name of previous.agents ?? []) {
     if (!agents.has(name) && safeEntryName(name)) {
-      await removeManagedEntry(join(configDir, 'agents', `${name}.md`))
+      const outcome = await removeManagedEntry(join(configDir, 'agents', `${name}.md`))
+      if (outcome === 'not-managed' || outcome === 'failed') {
+        warnings.push(`agent ${name} left in place (${outcome})`)
+      }
     }
   }
 }
@@ -391,7 +442,7 @@ export async function ensureClaudeProjectConfig(
         profile: args.profile,
         warnings
       })
-      await pruneManagedEntries(args.configDir, previous, { skills, agents })
+      await pruneManagedEntries(args.configDir, previous, { skills, agents }, warnings)
       await linkHistoryProjects({
         configDir: args.configDir,
         sourceAccountHome: args.sourceAccountHome,
