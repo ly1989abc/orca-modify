@@ -17,6 +17,7 @@ import { larkConversationExternalId, parseLarkConversationExternalId } from './l
 import { sendLarkFiles } from './lark-outbound-files'
 import { asLarkAsker, noteLarkRequest, noteLarkTurn } from './lark-own-answers'
 import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
+import { larkGroupReplyInThread, larkMemberScopedConversations } from './lark-group-reply-policy'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRoutedMessage, LarkRouterDeps } from './lark-router'
 import { patchLiveStatusCard } from './lark-status-card-patch'
@@ -182,12 +183,15 @@ export class LarkBridge {
     this.startWatching()
     this.ackReactions.track(appId, messageId, addLarkPickupReaction(client, appId, messageId))
 
-    const { containerId, statusMessageId, replyToMessageId, existingThread } =
+    const { containerId, statusMessageId, replyToMessageId, existingThread, replyInThread } =
       await openOrReuseLarkContainer({
         client,
         routed,
         stateStore: this.deps.stateStore,
         replyInThreadDisabled: this.replyInThreadDisabled,
+        groupReplyInThread: this.deps.groupReplyInThread ?? (() => larkGroupReplyInThread()),
+        memberScopedConversations:
+          this.deps.memberScopedConversations ?? (() => larkMemberScopedConversations()),
         now: this.now()
       })
     const externalId = larkConversationExternalId(appId, containerId)
@@ -207,7 +211,8 @@ export class LarkBridge {
             routed,
             externalId,
             statusMessageId,
-            replyToMessageId
+            replyToMessageId,
+            replyInThread
           )
       )
     const card = mentioned ? await openTurn() : undefined

@@ -200,7 +200,14 @@ export class LarkReplyDrainer {
     const { externalId } = row.conversation
     const { stateStore, getBotNameForApp } = this.deps
     const markdown = localReplyText(row.fill, getBotNameForApp(appId))
-    const target = resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId)
+    const preferredReplyTo = row.deliveryId.startsWith('om_') ? row.deliveryId : undefined
+    const target = resolveLarkDeliveryTarget(
+      stateStore,
+      getBotNameForApp,
+      appId,
+      externalId,
+      preferredReplyTo
+    )
     if (!target) {
       await this.deps.recallStatusCard(client, externalId, deliveryIds)
       return false

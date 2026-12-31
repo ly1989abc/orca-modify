@@ -11,7 +11,10 @@ import {
   type LarkInboundExpandInput,
   type LarkPreparedInbound
 } from './lark-merge-forward'
-import { larkConversationExternalId } from './lark-message-text'
+import {
+  larkConversationExternalId,
+  parseLarkMemberConversationContainer
+} from './lark-message-text'
 import type { LarkListedMessage } from './lark-rest-client'
 import { larkTopicHasChat } from './lark-topic-turn'
 
@@ -60,6 +63,14 @@ export async function prepareLarkDispatchInput(
     return expandLarkMergeForward(input)
   }
   let parentId = event.threadId || routed.existingThreadId ? undefined : event.parentId
+  if (
+    !event.threadId &&
+    routed.existingThreadId &&
+    parseLarkMemberConversationContainer(routed.existingThreadId)
+  ) {
+    // Member-scoped group conversations don't read topic history, so the quoted parent still counts.
+    parentId = event.parentId
+  }
   // A topic in a direct message sits under a message of the main chat, which the topic's new chat hasn't seen.
   if (event.threadId && !routed.isGroup) {
     const topicId = larkConversationExternalId(event.appId, event.threadId)

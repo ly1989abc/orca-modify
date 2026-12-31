@@ -44,6 +44,25 @@ const dmMessage = (
   }
 })
 
+const groupMention = (
+  messageId: string,
+  chatId: string,
+  text: string,
+  extra: { threadId?: string; rootId?: string; senderOpenId?: string } = {}
+) => ({
+  sender: { sender_id: { open_id: extra.senderOpenId ?? 'ou_owner_ada' }, sender_type: 'user' },
+  message: {
+    message_id: messageId,
+    chat_id: chatId,
+    chat_type: 'group',
+    message_type: 'text',
+    content: JSON.stringify({ text }),
+    mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }],
+    ...(extra.threadId ? { thread_id: extra.threadId } : {}),
+    ...(extra.rootId ? { root_id: extra.rootId } : {})
+  }
+})
+
 type RecordedStart = {
   externalId: string
   botId: string
@@ -198,6 +217,7 @@ describe('LarkHostService + LarkBridge', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
     Object.defineProperty(
       globalThis,
       SECRET_STORE_SLOT,
@@ -220,18 +240,19 @@ describe('LarkHostService + LarkBridge', () => {
         FakeLarkAppConfig,
         'replyInThreadUnsupported' | 'recalledMessageIds' | 'messagesById' | 'getMessageError'
       >
-    > = {}
+    > & { groupReplyInThread?: boolean; groupMemberConversations?: boolean } = {}
   ) {
     const dir = mkdtempSync(join(tmpdir(), 'lark-bridge-test-'))
     dirs.push(dir)
 
+    const { groupReplyInThread, groupMemberConversations, ...appConfig } = options
     const server = new FakeLarkServer()
     server.registerApp({
       appId: APP_SCOUT,
       appSecret: 'sec_scout_1',
       botOpenId: 'ou_bot_scout',
       botName: 'Scout',
-      ...options
+      ...appConfig
     })
     server.registerApp({
       appId: APP_PIP,
@@ -269,7 +290,9 @@ describe('LarkHostService + LarkBridge', () => {
       botId: 'bot-scout',
       ownerOpenId: 'ou_owner_ada',
       botOpenId: 'ou_bot_scout',
-      botName: 'Scout'
+      botName: 'Scout',
+      ...(groupReplyInThread !== undefined ? { groupReplyInThread } : {}),
+      ...(groupMemberConversations !== undefined ? { groupMemberConversations } : {})
     })
     await credStore.saveApp({
       appId: APP_PIP,
@@ -568,5 +591,229 @@ describe('LarkHostService + LarkBridge', () => {
     await Promise.all([p1, p2])
     expect(server.ops.filter((op) => op.content?.includes('Overlap answer one.'))).toHaveLength(1)
     expect(server.ops.filter((op) => op.content?.includes('Overlap answer two.'))).toHaveLength(1)
+  })
+
+  const pushAnswer = async (
+    harness: Awaited<ReturnType<typeof createHarness>>,
+    externalId: string,
+    deliveryId: string,
+    prose: string
+  ) => {
+    harness.replyOutbox.rows.push({
+      account: larkReplyAccount(APP_SCOUT),
+      deliveryId,
+      conversation: { source: 'lark', externalId },
+      sessionId: 's1',
+      epoch: 'e1',
+      messageId: deliveryId,
+      queued: false,
+      fill: {
+        outcome: 'answered',
+        answerDeliveryId: deliveryId,
+        prose,
+        tookMs: 1_000,
+        filledAt: 1_700_000_004_000
+      }
+    })
+    harness.service.repliesFilled()
+    await vi.waitFor(() => expect(harness.replyOutbox.sentKeys).toHaveLength(1))
+  }
+
+  it('keeps replying in a group topic by default for both the status card and the answer', async () => {
+    const harness = await createHarness()
+    const { server, fake } = harness
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      groupMention('om_grp_default', 'oc_group_1', 'summarize today')
+    )
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(1))
+    expect(fake.starts[0]?.externalId).toBe(
+      larkConversationExternalId(APP_SCOUT, 'omt_om_grp_default')
+    )
+    const status = server.ops.find((op) => op.kind === 'reply' && op.targetId === 'om_grp_default')
+    expect(status?.replyInThread).toBe(true)
+
+    await pushAnswer(harness, fake.starts[0]!.externalId, 'om_grp_default', 'Answer in topic.')
+    const answer = server.ops.find(
+      (op) => op.kind === 'reply' && op.content?.includes('Answer in topic.')
+    )
+    expect(answer?.replyInThread).toBe(true)
+
+    // Member scoping is off by default: the same sender's next top-level mention gets its own topic.
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      groupMention('om_grp_default_2', 'oc_group_1', 'another question')
+    )
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(2))
+    expect(fake.starts[1]?.externalId).toBe(
+      larkConversationExternalId(APP_SCOUT, 'omt_om_grp_default_2')
+    )
+  })
+
+  it('sends plain group replies when ORCA_LARK_GROUP_REPLY_IN_THREAD=false and keeps thread messages threaded', async () => {
+    vi.stubEnv('ORCA_LARK_GROUP_REPLY_IN_THREAD', 'false')
+    const harness = await createHarness()
+    const { server, fake } = harness
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      groupMention('om_grp_plain', 'oc_group_1', 'summarize today')
+    )
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(1))
+    expect(fake.starts[0]?.externalId).toBe(larkConversationExternalId(APP_SCOUT, 'om_grp_plain'))
+    const status = server.ops.find((op) => op.kind === 'reply' && op.targetId === 'om_grp_plain')
+    expect(status?.replyInThread).toBe(false)
+
+    await pushAnswer(harness, fake.starts[0]!.externalId, 'om_grp_plain', 'Plain group answer.')
+    const answer = server.ops.find(
+      (op) => op.kind === 'reply' && op.content?.includes('Plain group answer.')
+    )
+    expect(answer?.replyInThread).toBe(false)
+
+    // A message already inside a thread (or topic chat) still gets a thread reply.
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      groupMention('om_grp_threaded', 'oc_group_1', 'follow up in thread', {
+        threadId: 'omt_om_existing',
+        rootId: 'om_existing'
+      })
+    )
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(2))
+    expect(fake.starts[1]?.externalId).toBe(
+      larkConversationExternalId(APP_SCOUT, 'omt_om_existing')
+    )
+    const threaded = server.ops.find(
+      (op) => op.kind === 'reply' && op.targetId === 'om_grp_threaded'
+    )
+    expect(threaded?.replyInThread).toBe(true)
+  })
+
+  it('lets a per-app setting override the environment default', async () => {
+    vi.stubEnv('ORCA_LARK_GROUP_REPLY_IN_THREAD', 'false')
+    const { server, fake } = await createHarness({ groupReplyInThread: true })
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      groupMention('om_grp_override', 'oc_group_1', 'keep the topic')
+    )
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(1))
+    const status = server.ops.find((op) => op.kind === 'reply' && op.targetId === 'om_grp_override')
+    expect(status?.replyInThread).toBe(true)
+  })
+
+  const memberKey = (chatId: string, senderOpenId: string) =>
+    larkConversationExternalId(APP_SCOUT, `member:${chatId}:${senderOpenId}`)
+
+  it('pins one group conversation per sender when member-scoped conversations are on, keeping topics by default and isolating members and DM', async () => {
+    vi.stubEnv('ORCA_LARK_GROUP_MEMBER_CONVERSATIONS', 'true')
+    const { server, fake, service } = await createHarness()
+    const ownerKey = memberKey('oc_group_1', 'ou_owner_ada')
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      groupMention('om_mem_1', 'oc_group_1', 'first ask')
+    )
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(1))
+    expect(fake.starts[0]?.externalId).toBe(ownerKey)
+    const status = server.ops.find((op) => op.kind === 'reply' && op.targetId === 'om_mem_1')
+    // Reply mode is still the default: a topic is created and the card is posted in it.
+    expect(status?.replyInThread).toBe(true)
+    expect(status?.content).toContain(ownerKey)
+
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      groupMention('om_mem_2', 'oc_group_1', 'second ask')
+    )
+    await vi.waitFor(() => expect(fake.sends).toHaveLength(1))
+    // The same sender's next mention reuses the same conversation (sent, not started).
+    expect(fake.sends[0]?.externalId).toBe(ownerKey)
+    expect(fake.sends[0]?.text).toBe('second ask')
+
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      groupMention('om_mem_sam', 'oc_group_1', 'sam asks', { senderOpenId: 'ou_member_sam' })
+    )
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(2))
+    const samKey = memberKey('oc_group_1', 'ou_member_sam')
+    expect(fake.starts[1]?.externalId).toBe(samKey)
+    expect(samKey).not.toBe(ownerKey)
+
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      dmMessage('om_mem_dm', 'oc_dm_owner', 'dm ask')
+    )
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(3))
+    expect(fake.starts[2]?.externalId).toBe(larkConversationExternalId(APP_SCOUT, 'oc_dm_owner'))
+    expect(fake.starts[2]?.externalId).not.toBe(ownerKey)
+
+    // The status card's Stop button resolves to the member conversation.
+    const stopped = await service.router.handleCardAction({
+      appId: APP_SCOUT,
+      openMessageId: status!.messageId,
+      openChatId: 'oc_group_1',
+      operatorOpenId: 'ou_owner_ada',
+      actionValue: { action: 'stop', externalId: ownerKey }
+    })
+    expect(JSON.stringify(stopped)).toContain('Stopping')
+    expect(fake.cancels.map((c) => c.externalId)).toContain(ownerKey)
+  })
+
+  it('keeps member-scoped groups on plain replies when the reply mode switch is off', async () => {
+    vi.stubEnv('ORCA_LARK_GROUP_MEMBER_CONVERSATIONS', 'true')
+    vi.stubEnv('ORCA_LARK_GROUP_REPLY_IN_THREAD', 'false')
+    const harness = await createHarness()
+    const { server, fake } = harness
+    const ownerKey = memberKey('oc_group_1', 'ou_owner_ada')
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      groupMention('om_mp_1', 'oc_group_1', 'plain ask')
+    )
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(1))
+    expect(fake.starts[0]?.externalId).toBe(ownerKey)
+    const status = server.ops.find((op) => op.kind === 'reply' && op.targetId === 'om_mp_1')
+    expect(status?.replyInThread).toBe(false)
+
+    await pushAnswer(harness, ownerKey, 'om_mp_1', 'Member plain answer.')
+    const answer = server.ops.find(
+      (op) => op.kind === 'reply' && op.content?.includes('Member plain answer.')
+    )
+    expect(answer?.replyInThread).toBe(false)
+    expect(answer?.targetId).toBe('om_mp_1')
+  })
+
+  it('keeps thread replies for a message inside a topic while member scoping is on', async () => {
+    vi.stubEnv('ORCA_LARK_GROUP_MEMBER_CONVERSATIONS', 'true')
+    vi.stubEnv('ORCA_LARK_GROUP_REPLY_IN_THREAD', 'false')
+    const { server, fake } = await createHarness()
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      groupMention('om_mt_1', 'oc_group_1', 'thread ask', {
+        threadId: 'omt_om_topic',
+        rootId: 'om_topic'
+      })
+    )
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(1))
+    expect(fake.starts[0]?.externalId).toBe(memberKey('oc_group_1', 'ou_owner_ada'))
+    const status = server.ops.find((op) => op.kind === 'reply' && op.targetId === 'om_mt_1')
+    expect(status?.replyInThread).toBe(true)
+  })
+
+  it('lets a per-app member-scoped setting override the environment default', async () => {
+    const { server, fake } = await createHarness({ groupMemberConversations: true })
+    await server.pushEvent(
+      APP_SCOUT,
+      'im.message.receive_v1',
+      groupMention('om_mp_app', 'oc_group_1', 'per-app member scope')
+    )
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(1))
+    expect(fake.starts[0]?.externalId).toBe(memberKey('oc_group_1', 'ou_owner_ada'))
   })
 })

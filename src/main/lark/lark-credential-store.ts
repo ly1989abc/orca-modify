@@ -35,6 +35,8 @@ const LarkAppCredentialSchema = lazyZodSchema(() =>
     groupMsgStatus: LarkGroupMsgStatusSchema.optional(),
     appEnabled: z.boolean().optional(),
     canSendReplies: z.boolean().optional(),
+    groupReplyInThread: z.boolean().optional(),
+    groupMemberConversations: z.boolean().optional(),
     installationId: z.string().min(1).optional(),
     updatedAt: z.string().min(1)
   })
@@ -60,6 +62,8 @@ export type LarkAppCredential = {
   groupMsgStatus?: LarkGroupMsgStatus
   appEnabled?: boolean
   canSendReplies?: boolean
+  groupReplyInThread?: boolean
+  groupMemberConversations?: boolean
   installationId?: string
   updatedAt: string
 }

@@ -113,6 +113,27 @@ export function parseLarkConversationExternalId(
   return { appId: externalId.slice(0, idx), containerId: externalId.slice(idx + 1) }
 }
 
+const MEMBER_CONVERSATION_PREFIX = 'member:'
+
+/** Member-scoped group conversation container: one Orca conversation per sender in a group chat. */
+export function larkMemberConversationContainer(chatId: string, senderOpenId: string): string {
+  return `${MEMBER_CONVERSATION_PREFIX}${chatId}:${senderOpenId}`
+}
+
+export function parseLarkMemberConversationContainer(
+  containerId: string
+): { chatId: string; senderOpenId: string } | null {
+  if (!containerId.startsWith(MEMBER_CONVERSATION_PREFIX)) {
+    return null
+  }
+  const rest = containerId.slice(MEMBER_CONVERSATION_PREFIX.length)
+  const idx = rest.indexOf(':')
+  if (idx <= 0 || idx === rest.length - 1) {
+    return null
+  }
+  return { chatId: rest.slice(0, idx), senderOpenId: rest.slice(idx + 1) }
+}
+
 /** The tracked thread a group message belongs to; none when it would open its own. */
 export function findLarkGroupThread(
   stateStore: Pick<LarkStateStore, 'findThread' | 'listThreadsForApp'>,

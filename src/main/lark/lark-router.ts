@@ -13,6 +13,7 @@ import {
   findLarkGroupThread,
   isLarkAddressedToOther,
   larkConversationExternalId,
+  larkMemberConversationContainer,
   parseLarkConversationExternalId
 } from './lark-message-text'
 import { findLarkPersonName } from './lark-identity-lookup'
@@ -129,9 +130,12 @@ export class LarkRouter {
     run: (onQueued?: () => void) => Promise<void>
   ): Promise<void> {
     const { appId, chatId, chatType, threadId } = event
+    const memberKey =
+      chatType === 'group' && this.deps.memberScopedConversations?.(appId)
+        ? larkMemberConversationContainer(chatId, event.senderOpenId)
+        : undefined
     const key =
-      threadId ||
-      (chatType === 'p2p' ? chatId : findLarkGroupThread(this.deps.stateStore, event)?.threadId)
+      memberKey || threadId || (chatType === 'p2p' ? chatId : this.groupThreadOf(event)?.threadId)
     // A topic never releases early: its next message looks for the chat this one opens.
     return key
       ? runSerializedByKey(this.topicQueues, `${appId}:${key}`, (release) =>
@@ -142,11 +146,20 @@ export class LarkRouter {
 
   /** The thread a group message continues; a run that failed to start leaves its thread to people. */
   private openThreadOf(event: LarkInboundMessageEvent): LarkThreadRecord | null {
-    const thread = findLarkGroupThread(this.deps.stateStore, event)
+    const thread = this.groupThreadOf(event)
     return thread?.openedByRun &&
       !this.deps.hasChat?.(larkConversationExternalId(thread.appId, thread.threadId))
       ? null
       : thread
+  }
+
+  private groupThreadOf(event: LarkInboundMessageEvent): LarkThreadRecord | null {
+    if (this.deps.memberScopedConversations?.(event.appId)) {
+      return this.deps.stateStore.findThread(event.appId, {
+        threadId: larkMemberConversationContainer(event.chatId, event.senderOpenId)
+      })
+    }
+    return findLarkGroupThread(this.deps.stateStore, event)
   }
 
   roleNow = (routed: LarkRoutedMessage) => larkRoleNow(this.deps, routed)

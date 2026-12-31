@@ -6,6 +6,7 @@ import {
   asLarkString,
   isLarkAuthErrorCode
 } from './lark-http-transport'
+import { retryLarkNetwork } from './lark-network-retry'
 
 const ENDPOINT_HEADERS = {
   'Content-Type': 'application/json',
@@ -25,46 +26,57 @@ export async function pullLarkWsEndpoint(opts: {
   domain: string
   appId: string
   appSecret: string
+  sleep?: (ms: number) => Promise<void>
 }): Promise<LarkWsEndpointResult> {
   try {
-    const res = await mainSessionFetch(`${opts.domain.replace(/\/+$/, '')}/callback/ws/endpoint`, {
-      method: 'POST',
-      headers: ENDPOINT_HEADERS,
-      body: JSON.stringify({ AppID: opts.appId, AppSecret: opts.appSecret }),
-      signal: AbortSignal.timeout(15_000)
-    })
-    if (!res.ok) {
-      void res.body?.cancel().catch(() => undefined)
-      return { ok: false, retryable: true }
-    }
-    const body = asLarkRecord(await res.json())
-    const code = asLarkNumber(body?.code)
-    if (code === undefined || code === WS_ENDPOINT_RETRYABLE_CODE) {
-      return { ok: false, retryable: true }
-    }
-    // Check code before reading data so fatal error bodies without `data` surface as failed (SDK destructures data first).
-    if (code !== 0) {
-      const msg = code === 1 ? 'system busy' : (asLarkString(body?.msg) ?? '')
+    const attempt = async (): Promise<LarkWsEndpointResult> => {
+      const res = await mainSessionFetch(
+        `${opts.domain.replace(/\/+$/, '')}/callback/ws/endpoint`,
+        {
+          method: 'POST',
+          headers: ENDPOINT_HEADERS,
+          body: JSON.stringify({ AppID: opts.appId, AppSecret: opts.appSecret }),
+          signal: AbortSignal.timeout(15_000)
+        }
+      )
+      if (!res.ok) {
+        void res.body?.cancel().catch(() => undefined)
+        return { ok: false, retryable: true }
+      }
+      const body = asLarkRecord(await res.json())
+      const code = asLarkNumber(body?.code)
+      if (code === undefined || code === WS_ENDPOINT_RETRYABLE_CODE) {
+        return { ok: false, retryable: true }
+      }
+      // Check code before reading data so fatal error bodies without `data` surface as failed (SDK destructures data first).
+      if (code !== 0) {
+        const msg = code === 1 ? 'system busy' : (asLarkString(body?.msg) ?? '')
+        return {
+          ok: false,
+          retryable: false,
+          code,
+          authRejected: code === WS_ENDPOINT_INVALID_CREDENTIALS_CODE || isLarkAuthErrorCode(code),
+          error: `pullConnectConfig failed: code=${code}, msg=${msg}`
+        }
+      }
+      const data = asLarkRecord(body?.data)
+      const url = asLarkString(data?.URL)
+      if (!url) {
+        return { ok: false, retryable: true }
+      }
+      const sid = Number(new URL(url).searchParams.get('service_id') ?? '')
       return {
-        ok: false,
-        retryable: false,
-        code,
-        authRejected: code === WS_ENDPOINT_INVALID_CREDENTIALS_CODE || isLarkAuthErrorCode(code),
-        error: `pullConnectConfig failed: code=${code}, msg=${msg}`
+        ok: true,
+        url,
+        serviceId: Number.isInteger(sid) ? sid : 0,
+        rawConfig: data?.ClientConfig
       }
     }
-    const data = asLarkRecord(body?.data)
-    const url = asLarkString(data?.URL)
-    if (!url) {
-      return { ok: false, retryable: true }
-    }
-    const sid = Number(new URL(url).searchParams.get('service_id') ?? '')
-    return {
-      ok: true,
-      url,
-      serviceId: Number.isInteger(sid) ? sid : 0,
-      rawConfig: data?.ClientConfig
-    }
+    return await retryLarkNetwork(attempt, {
+      ...(opts.sleep ? { sleep: opts.sleep } : {}),
+      onRetry: (_error, delayMs, retry) =>
+        console.warn('[lark-ws] endpoint network error; retrying', { retry, delayMs })
+    })
   } catch {
     return { ok: false, retryable: true }
   }

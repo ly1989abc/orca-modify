@@ -11,6 +11,7 @@ import {
 } from './lark-http-response'
 
 import { resolveLarkEndpoints } from './lark-endpoint-overrides'
+import { LARK_NETWORK_MAX_RETRIES, retryLarkNetwork } from './lark-network-retry'
 import { isLarkQuotaExceededError, LarkQuotaPause } from './lark-quota-pause'
 
 export { asLarkNumber, asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-response'
@@ -110,6 +111,7 @@ export type LarkRestClientOptions = {
   now?: () => number
   sleep?: (ms: number) => Promise<void>
   maxRateLimitRetries?: number
+  maxNetworkRetries?: number
   timeoutMs?: number
   /** The monthly quota pause began or ended. */
   onQuotaChange?: () => void
@@ -124,6 +126,7 @@ export class LarkHttpTransport {
   private readonly now: () => number
   private readonly sleep: (ms: number) => Promise<void>
   private readonly maxRateLimitRetries: number
+  private readonly maxNetworkRetries: number
   private readonly timeoutMs: number
   private tokenCache: { token: string; refreshAt: number } | null = null
   private inflightToken: Promise<string> | null = null
@@ -142,6 +145,7 @@ export class LarkHttpTransport {
     this.now = options.now ?? Date.now
     this.sleep = options.sleep ?? defaultSleep
     this.maxRateLimitRetries = options.maxRateLimitRetries ?? DEFAULT_MAX_RATE_LIMIT_RETRIES
+    this.maxNetworkRetries = options.maxNetworkRetries ?? LARK_NETWORK_MAX_RETRIES
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
     this.quota = new LarkQuotaPause(this.appId, this.now, options.onQuotaChange)
   }
@@ -174,7 +178,7 @@ export class LarkHttpTransport {
     method: string,
     path: string,
     body?: unknown,
-    options?: { maxRateLimitRetries?: number; timeoutMs?: number }
+    options?: { maxRateLimitRetries?: number; maxNetworkRetries?: number; timeoutMs?: number }
   ): Promise<LarkRawRecord> {
     return this.executeWithAuthRetry(async (token) => {
       const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
@@ -186,12 +190,12 @@ export class LarkHttpTransport {
         headers,
         ...(body !== undefined ? { body: JSON.stringify(body) } : {})
       }
-      return this.request(
-        path,
-        init,
-        (response) => this.readJsonResponse(path, response),
-        options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : undefined
-      )
+      return this.request(path, init, (response) => this.readJsonResponse(path, response), {
+        ...(options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+        ...(options?.maxNetworkRetries !== undefined
+          ? { maxNetworkRetries: options.maxNetworkRetries }
+          : {})
+      })
     }, options?.maxRateLimitRetries)
   }
 
@@ -310,7 +314,27 @@ export class LarkHttpTransport {
   }
 
   /** The timeout covers the body read too: a stalled body would otherwise never end. */
-  private async request<T>(
+  private request<T>(
+    path: string,
+    init: RequestInit,
+    read: (response: Response) => Promise<T>,
+    options?: { signal?: AbortSignal; timeoutMs?: number; maxNetworkRetries?: number }
+  ): Promise<T> {
+    const cleanPath = path.split('?')[0] ?? path
+    return retryLarkNetwork(() => this.requestOnce(path, init, read, options), {
+      maxRetries: options?.maxNetworkRetries ?? this.maxNetworkRetries,
+      sleep: this.sleep,
+      ...(options?.signal ? { signal: options.signal } : {}),
+      onRetry: (_error, delayMs, retry) =>
+        console.warn('[lark] transient network error; retrying', {
+          path: cleanPath,
+          retry,
+          delayMs
+        })
+    })
+  }
+
+  private async requestOnce<T>(
     path: string,
     init: RequestInit,
     read: (response: Response) => Promise<T>,

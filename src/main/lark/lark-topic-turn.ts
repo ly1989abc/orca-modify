@@ -8,7 +8,11 @@ import { refused, type Delivery } from '../external-conversations/external-conve
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import { buildConnectorAsker, larkTeammateItems, openLarkGroupThread } from './lark-bridge-delivery'
 import { larkNamesAt, NAMES_WAIT_MS } from './lark-mentions'
-import { larkReplyAccount } from './lark-message-text'
+import {
+  larkMemberConversationContainer,
+  larkReplyAccount,
+  parseLarkMemberConversationContainer
+} from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRouter } from './lark-router'
 import type { LarkRoutedMessage } from './lark-router-types'
@@ -54,6 +58,10 @@ export async function openOrReuseLarkContainer(params: {
   routed: LarkRoutedMessage
   stateStore: LarkStateStore
   replyInThreadDisabled: Set<string>
+  /** False turns off `reply_in_thread` for a new group container (plain replies). */
+  groupReplyInThread?: (appId: string) => boolean
+  /** True keys group conversations by sender in the chat instead of by topic/message id. */
+  memberScopedConversations?: (appId: string) => boolean
   now: number
 }) {
   const { client, routed, stateStore, replyInThreadDisabled, now } = params
@@ -68,15 +76,44 @@ export async function openOrReuseLarkContainer(params: {
   let replyToMessageId: string | undefined
   let rootMessageId: string | undefined
   let unopened = false
-  if (routed.isGroup && routed.existingThreadId) {
+  let replyInThread = true
+  let resolvedExisting = existingThread
+  const groupReplyMode = params.groupReplyInThread?.(routed.app.appId) ?? true
+  const memberScoped =
+    routed.isGroup && (params.memberScopedConversations?.(routed.app.appId) ?? false)
+  if (memberScoped) {
+    containerId = larkMemberConversationContainer(chatId, routed.event.senderOpenId)
+    replyInThread = Boolean(threadId) || groupReplyMode
+    const record = stateStore.findThread(routed.app.appId, { threadId: containerId })
+    resolvedExisting = record ?? existingThread
+    if (!record) {
+      const opened = await openLarkGroupThread(
+        client,
+        routed,
+        replyInThreadDisabled,
+        replyInThread,
+        containerId
+      )
+      statusMessageId = opened.statusMessageId
+      unopened = replyInThread && !threadId && !statusMessageId
+    }
+    rootMessageId = record?.rootMessageId ?? messageId
+    replyToMessageId = messageId
+  } else if (routed.isGroup && routed.existingThreadId) {
     containerId = routed.existingThreadId
-    rootMessageId = replyToMessageId = routed.existingRootMessageId ?? messageId
+    rootMessageId = routed.existingRootMessageId ?? messageId
+    // A message inside a real topic stays there; a plain-reply group container follows the setting.
+    replyInThread = Boolean(threadId) || existingThread?.replyInThread !== false
+    replyToMessageId = replyInThread ? rootMessageId : messageId
   } else if (routed.isGroup) {
-    const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled)
+    const groupInThread = Boolean(threadId) || groupReplyMode
+    const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled, groupInThread)
     ;({ threadId: containerId, statusMessageId } = opened)
+    replyInThread = groupInThread
     // A thread Lark minted here, or will once a quota pause ends, is rooted at this message, not at the quoted rootId.
-    const mintedThread = !threadId && (containerId !== messageId || !statusMessageId)
-    unopened = !threadId && !statusMessageId
+    const mintedThread =
+      !threadId && (groupInThread ? containerId !== messageId || !statusMessageId : true)
+    unopened = groupInThread && !threadId && !statusMessageId
     rootMessageId = mintedThread ? messageId : (rootId ?? messageId)
     replyToMessageId = messageId
   } else if (threadId) {
@@ -93,10 +130,21 @@ export async function openOrReuseLarkContainer(params: {
       botId: routed.bot.id,
       ...(unopened ? { unopened } : {}),
       ...(routed.isGroup ? {} : { direct: true }),
+      ...(memberScoped
+        ? { replyInThread }
+        : routed.isGroup && !replyInThread
+          ? { replyInThread: false }
+          : {}),
       now
     })
   }
-  return { containerId, statusMessageId, replyToMessageId, existingThread }
+  return {
+    containerId,
+    statusMessageId,
+    replyToMessageId,
+    existingThread: resolvedExisting,
+    replyInThread
+  }
 }
 
 const bareMentionNote = (context?: readonly ConnectorContextItem[]): string =>
@@ -161,7 +209,11 @@ export async function resolveLarkTopicTurnContext(params: {
     const hasLinkedChat =
       !params.ignoreWatermark && (await larkTopicHasChat(seam, host, externalId, routed))
     resettingChat = !hasLinkedChat
-    const watermarkCreateTime = hasLinkedChat ? existingThread?.lastHandledCreateTime : undefined
+    // A member-scoped conversation can span several threads, so one thread's watermark can't stand for another.
+    const watermarkCreateTime =
+      hasLinkedChat && !parseLarkMemberConversationContainer(containerId)
+        ? existingThread?.lastHandledCreateTime
+        : undefined
     usedWatermark = watermarkCreateTime !== undefined
     const history = await readLarkTopicHistory({ ...params, watermarkCreateTime })
     if (history.status === 'ok') {

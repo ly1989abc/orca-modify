@@ -132,4 +132,41 @@ describe('LarkWsClient against FakeLarkServer', () => {
     expect(received).toHaveLength(3)
     expect(warnSpy).toHaveBeenCalledTimes(1)
   })
+
+  it('retries a transient endpoint connect timeout before giving up on the connection', async () => {
+    const server = await startServer()
+    const sleeps: number[] = []
+    let endpointAttempts = 0
+    setMainHttpClient({
+      fetch: async (url, init) => {
+        if (String(url).endsWith('/callback/ws/endpoint')) {
+          endpointAttempts += 1
+          if (endpointAttempts === 1) {
+            throw new TypeError('fetch failed', {
+              cause: Object.assign(new Error('Connect Timeout Error'), {
+                name: 'ConnectTimeoutError',
+                code: 'UND_ERR_CONNECT_TIMEOUT'
+              })
+            })
+          }
+        }
+        return fetch(url, init)
+      },
+      proxySession: () => null
+    })
+    const client = new LarkWsClient({
+      appId: APP_ID,
+      appSecret: APP_SECRET,
+      domain: server.baseUrl,
+      sleep: async (ms) => {
+        sleeps.push(ms)
+      }
+    })
+    clients.push(client)
+    client.start({})
+    await server.waitForClient(APP_ID)
+
+    expect(endpointAttempts).toBe(2)
+    expect(sleeps).toEqual([2_000])
+  })
 })

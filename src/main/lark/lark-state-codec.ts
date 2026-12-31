@@ -19,6 +19,8 @@ export type LarkThreadRecord = {
   unopened?: boolean
   /** A topic in a direct message, not in a group. */
   direct?: boolean
+  /** Plain group replies (no Lark topic): a group container opened while topics are turned off. */
+  replyInThread?: boolean
   /** The newest message asked there, still answerable when the topic's first one was recalled. */
   latestMessageId?: string
   /** An automation's run opened it: until a chat takes it, only a mention asks the bot there. */
@@ -58,6 +60,7 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     lastHandledCreateTime: z.string().optional(),
     unopened: z.boolean().optional(),
     direct: z.boolean().optional(),
+    replyInThread: z.boolean().optional(),
     latestMessageId: z.string().optional(),
     openedByRun: z.literal(true).optional()
   })
