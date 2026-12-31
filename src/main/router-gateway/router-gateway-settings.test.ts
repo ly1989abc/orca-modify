@@ -31,4 +31,23 @@ describe('runtime client settings 投影 routerGatewayEnabled', () => {
       ).get().routerGatewayEnabled
     ).toBe(false)
   })
+
+  it('routerFailoverProxyEnabled 默认 false，显式 true 保持开启', () => {
+    const defaults = getDefaultSettings('/home/user')
+    expect(
+      new RuntimeClientSettingsController(storeReading(defaults)).get().routerFailoverProxyEnabled
+    ).toBe(false)
+
+    const { routerFailoverProxyEnabled: _omitted, ...legacy } = defaults
+    expect(
+      new RuntimeClientSettingsController(storeReading({ ...legacy })).get()
+        .routerFailoverProxyEnabled
+    ).toBe(false)
+
+    expect(
+      new RuntimeClientSettingsController(
+        storeReading({ ...defaults, routerFailoverProxyEnabled: true })
+      ).get().routerFailoverProxyEnabled
+    ).toBe(true)
+  })
 })

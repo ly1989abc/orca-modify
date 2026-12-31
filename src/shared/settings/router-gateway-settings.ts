@@ -8,6 +8,17 @@ export type RouterGatewayGlobalSettings = {
   routerGatewayUrl?: string | null
   /** Explicit model-router switch; false opts out like an empty URL. Absent reads as true. */
   routerGatewayEnabled?: boolean
+  /** Loopback failover proxy switch (routerFailoverProxy.enabled); off by default, sessions keep Phase C env. */
+  routerFailoverProxyEnabled?: boolean
+}
+
+/** Runtime state of the loopback failover proxy as the settings page sees it. */
+export type RouterFailoverProxyStatus = {
+  enabled: boolean
+  listening: boolean
+  url: string | null
+  port: number | null
+  error: string | null
 }
 
 /** The router-gateway state the UI shows; shared so the renderer can type the RPC answer. */
@@ -17,4 +28,6 @@ export type RouterGatewayStatus = {
   online: boolean
   checkedAt: number | null
   baseUrl: string | null
+  /** Present only when the failover proxy flag is on; `online` still means the real gateway. */
+  failoverProxy?: RouterFailoverProxyStatus
 }

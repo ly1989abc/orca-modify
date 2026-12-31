@@ -10,6 +10,17 @@ describe('routerGatewayEnabled 设置字段', () => {
     expect(defaults.routerGatewayUrl).toBe(DEFAULT_ROUTER_GATEWAY_URL)
   })
 
+  it('routerFailoverProxyEnabled 默认关闭，settings.update 接受显式布尔开关', () => {
+    const defaults = getDefaultSettings('/home/user')
+    expect(defaults.routerFailoverProxyEnabled).toBe(false)
+    expect(SettingsUpdate.parse({ routerFailoverProxyEnabled: true })).toEqual({
+      routerFailoverProxyEnabled: true
+    })
+    expect(SettingsUpdate.parse({ routerFailoverProxyEnabled: false })).toEqual({
+      routerFailoverProxyEnabled: false
+    })
+  })
+
   it('settings.update 接受显式布尔开关', () => {
     expect(SettingsUpdate.parse({ routerGatewayEnabled: false })).toEqual({
       routerGatewayEnabled: false

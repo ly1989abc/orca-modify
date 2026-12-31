@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { agentModelCatalogDeps } from '../../session-tabs/chat/agent-model-catalog-deps'
 
 const { routerSessionEnv } = vi.hoisted(() => ({
-  routerSessionEnv: vi.fn(async (url: string | null | undefined, enabled?: boolean) =>
-    url && enabled !== false ? { ANTHROPIC_BASE_URL: url } : {}
+  routerSessionEnv: vi.fn(
+    async (url: string | null | undefined, enabled?: boolean, _failover?: boolean) =>
+      url && enabled !== false ? { ANTHROPIC_BASE_URL: url } : {}
   )
 }))
 vi.mock('../../../router-gateway/router-gateway-wiring', () => ({ routerSessionEnv }))
@@ -13,6 +14,7 @@ type CatalogDepsInput = Parameters<typeof agentModelCatalogDeps>
 function depsReading(settings: {
   routerGatewayUrl?: string | null
   routerGatewayEnabled?: boolean
+  routerFailoverProxyEnabled?: boolean
 }) {
   const host = {
     requireStore: () => ({ getSettings: () => settings }),
@@ -42,9 +44,11 @@ describe('agentModelCatalogDeps router gateway env', () => {
     const settings: {
       routerGatewayUrl?: string | null
       routerGatewayEnabled?: boolean
+      routerFailoverProxyEnabled?: boolean
     } = {
       routerGatewayUrl: 'http://127.0.0.1:19974',
-      routerGatewayEnabled: true
+      routerGatewayEnabled: true,
+      routerFailoverProxyEnabled: true
     }
     const deps = depsReading(settings)
 
@@ -57,13 +61,14 @@ describe('agentModelCatalogDeps router gateway env', () => {
     await expect(deps.resolveRouterEnv?.()).resolves.toEqual({
       ANTHROPIC_BASE_URL: 'http://127.0.0.1:20000'
     })
-    expect(routerSessionEnv).toHaveBeenLastCalledWith('http://127.0.0.1:20000', true)
+    expect(routerSessionEnv).toHaveBeenLastCalledWith('http://127.0.0.1:20000', true, true)
   })
 
   it('passes the explicit router switch through so off injects nothing', async () => {
     const settings: {
       routerGatewayUrl?: string | null
       routerGatewayEnabled?: boolean
+      routerFailoverProxyEnabled?: boolean
     } = {
       routerGatewayUrl: 'http://127.0.0.1:19974',
       routerGatewayEnabled: false
@@ -71,6 +76,6 @@ describe('agentModelCatalogDeps router gateway env', () => {
     const deps = depsReading(settings)
 
     await expect(deps.resolveRouterEnv?.()).resolves.toEqual({})
-    expect(routerSessionEnv).toHaveBeenLastCalledWith('http://127.0.0.1:19974', false)
+    expect(routerSessionEnv).toHaveBeenLastCalledWith('http://127.0.0.1:19974', false, undefined)
   })
 })

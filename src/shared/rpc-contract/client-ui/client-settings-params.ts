@@ -187,6 +187,8 @@ export const SettingsUpdate = lazyZodSchema(() =>
       routerGatewayUrl: z.string().trim().max(2_048).nullable().optional(),
       /** Explicit model-router switch; false opts out like an empty URL. */
       routerGatewayEnabled: z.boolean().optional(),
+      /** Loopback failover proxy switch (routerFailoverProxy.enabled); off by default. */
+      routerFailoverProxyEnabled: z.boolean().optional(),
       /** The saved Orca server holding the master copy of project shared memory; null = this host. */
       memoryHost: z.string().trim().max(512).nullable().optional(),
       /** Owner switch: allow root/lead bots to create bots directly. */

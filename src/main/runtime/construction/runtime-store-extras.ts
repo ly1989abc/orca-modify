@@ -10,6 +10,7 @@ export type StoreExtrasSettings = {
   // Read by the bot session env wiring: which router gateway new sessions route through.
   routerGatewayUrl?: GlobalSettings['routerGatewayUrl']
   routerGatewayEnabled?: GlobalSettings['routerGatewayEnabled']
+  routerFailoverProxyEnabled?: GlobalSettings['routerFailoverProxyEnabled']
   // Read by the bot memory wiring: which server holds the projects' shared memory master copy.
   memoryHost?: GlobalSettings['memoryHost']
   forkOriginProjectIdentityMigrated?: GlobalSettings['forkOriginProjectIdentityMigrated']

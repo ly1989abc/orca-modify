@@ -243,12 +243,17 @@ export async function resolveHostAgentBaseEnvironment(
     | 'nativeChatShellEnvironmentVariables'
     | 'routerGatewayUrl'
     | 'routerGatewayEnabled'
+    | 'routerFailoverProxyEnabled'
   >
 ): Promise<Record<string, string>> {
   return structuredAgentBaseEnvironment({
     shellEnv: await hostShellEnvironment(),
     policy: nativeChatShellEnvironmentPolicy(settings),
-    routerEnv: await routerSessionEnv(settings.routerGatewayUrl, settings.routerGatewayEnabled)
+    routerEnv: await routerSessionEnv(
+      settings.routerGatewayUrl,
+      settings.routerGatewayEnabled,
+      settings.routerFailoverProxyEnabled
+    )
   })
 }
 
