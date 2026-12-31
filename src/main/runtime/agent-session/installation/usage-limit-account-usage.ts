@@ -139,7 +139,11 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
           resolveRouterEnv: () =>
             settings.routerGatewayUrl === undefined
               ? Promise.resolve({})
-              : routerSessionEnv(settings.routerGatewayUrl, settings.routerGatewayEnabled),
+              : routerSessionEnv(
+                  settings.routerGatewayUrl,
+                  settings.routerGatewayEnabled,
+                  settings.routerFailoverProxyEnabled
+                ),
           ...(deps.processEnvironment ? { processEnvironment: deps.processEnvironment } : {})
         })
         const env = await environment.resolveAgentEnvironment('claude')

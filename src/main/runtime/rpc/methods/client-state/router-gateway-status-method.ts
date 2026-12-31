@@ -10,7 +10,11 @@ export const ROUTER_GATEWAY_STATUS_METHODS = [
     params: null,
     handler: async (_params, { runtime }) => {
       const settings = runtime.parts.host.getClientSettings()
-      return routerGatewayStatus(settings.routerGatewayUrl, settings.routerGatewayEnabled)
+      return routerGatewayStatus(
+        settings.routerGatewayUrl,
+        settings.routerGatewayEnabled,
+        settings.routerFailoverProxyEnabled
+      )
     }
   })
 ]

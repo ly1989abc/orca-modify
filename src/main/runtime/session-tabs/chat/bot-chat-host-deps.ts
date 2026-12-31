@@ -87,7 +87,11 @@ function wireBotSessions(
     imessageBotId: () => bots.imessageHost?.connectedBotId() ?? null,
     routerEnv: () => {
       const settings = store().getSettings()
-      return routerSessionEnv(settings.routerGatewayUrl, settings.routerGatewayEnabled)
+      return routerSessionEnv(
+        settings.routerGatewayUrl,
+        settings.routerGatewayEnabled,
+        settings.routerFailoverProxyEnabled
+      )
     },
     cloudHasTeams: () => listsTeams(bots.getConnectorCloud()?.cloudFeatures()),
     orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts()

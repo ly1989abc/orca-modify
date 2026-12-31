@@ -41,7 +41,11 @@ export function agentModelCatalogDeps(
     resolveAgentLaunchEnv: (agent) =>
       isTuiAgent(agent) ? structuredAgentLaunchEnv(agent, getSettings()) : {},
     resolveRouterEnv: () =>
-      routerSessionEnv(getSettings().routerGatewayUrl, getSettings().routerGatewayEnabled),
+      routerSessionEnv(
+        getSettings().routerGatewayUrl,
+        getSettings().routerGatewayEnabled,
+        getSettings().routerFailoverProxyEnabled
+      ),
     resolveAgentCommandSettings: () => getSettings(),
     resolveCodexAccountKind: (home) => resolveStructuredCodexAccountKind(home, getSettings()),
     bindClaudeRateLimits: (home, accountId) =>

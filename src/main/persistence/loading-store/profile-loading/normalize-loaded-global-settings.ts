@@ -212,6 +212,7 @@ export function normalizeLoadedGlobalSettings(
     ...migratedPortugueseUiLanguage,
     nativeChatInheritShellEnvironment: parsed.settings?.nativeChatInheritShellEnvironment !== false,
     routerGatewayEnabled: parsed.settings?.routerGatewayEnabled !== false,
+    routerFailoverProxyEnabled: parsed.settings?.routerFailoverProxyEnabled === true,
     nativeChatShellEnvironmentVariables: normalizeNativeChatShellEnvironmentVariables(
       parsed.settings?.nativeChatShellEnvironmentVariables
     ),

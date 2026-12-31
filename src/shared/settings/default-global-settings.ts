@@ -316,6 +316,7 @@ export function buildDefaultSettings(args: {
     voiceDictationModeDefaultedToAuto: true,
     routerGatewayUrl: DEFAULT_ROUTER_GATEWAY_URL,
     routerGatewayEnabled: true,
+    routerFailoverProxyEnabled: false,
     // Why null: this host holds its projects' shared memory until an orchestrating server is named.
     ...DEFAULT_YARD_MEMORY_SETTINGS
   }

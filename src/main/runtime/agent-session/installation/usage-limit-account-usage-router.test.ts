@@ -18,7 +18,8 @@ describe('usageLimitAccountSources router gateway env', () => {
       }),
       settings: () => ({
         routerGatewayUrl: 'http://127.0.0.1:19974',
-        routerGatewayEnabled: true
+        routerGatewayEnabled: true,
+        routerFailoverProxyEnabled: true
       }),
       shellEnvironment: async () => ({}),
       shellEnvironmentRevision: () => 1,
@@ -31,7 +32,7 @@ describe('usageLimitAccountSources router gateway env', () => {
       path: join(tmpdir(), 'router-gateway-usage-home')
     })
 
-    expect(routerSessionEnv).toHaveBeenCalledWith('http://127.0.0.1:19974', true)
+    expect(routerSessionEnv).toHaveBeenCalledWith('http://127.0.0.1:19974', true, true)
     expect(usage?.scope).toContain('non-subscription')
   })
 
@@ -58,7 +59,7 @@ describe('usageLimitAccountSources router gateway env', () => {
       path: join(tmpdir(), 'router-gateway-usage-home')
     })
 
-    expect(routerSessionEnv).toHaveBeenLastCalledWith('http://127.0.0.1:19974', false)
+    expect(routerSessionEnv).toHaveBeenLastCalledWith('http://127.0.0.1:19974', false, undefined)
     expect(usage?.scope).toContain('subscription')
   })
 })
