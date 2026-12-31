@@ -7,6 +7,7 @@ import {
   type BotWorkChoicesEdit,
   BotWorkChoicesEditSchema
 } from '#shared/bots/settings/bot-work-choices'
+import { CLAUDE_PROFILE_NAMES, isClaudeProfileName } from '#shared/bots/claude-profile'
 import { BotSetupEditSchema, type BotSetupEdit } from '../../shared/rpc-contract/bots-params'
 import {
   getPresentNonBlankStringFlag,
@@ -150,17 +151,21 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       typeof workspaceFlag === 'string' ? workspaceFlag : workspaceFlag === true ? '' : undefined
     const roleFlag = flags.get('memory-role')
     const roleValue = typeof roleFlag === 'string' ? roleFlag : roleFlag === true ? '' : undefined
+    const profileFlag = flags.get('claude-profile')
+    const profileValue =
+      typeof profileFlag === 'string' ? profileFlag : profileFlag === true ? '' : undefined
     const hostProjectValues = getRepeatedStringFlag(flags, 'host-project')
     const clearHostProjects = flags.get('host-project-clear') === true
     if (
       setupEdit === undefined &&
       workspaceFlag === undefined &&
       roleValue === undefined &&
+      profileValue === undefined &&
       hostProjectValues.length === 0 &&
       !clearHostProjects
     ) {
       invalid(
-        'Pass --agent, --model, --effort, --workspace, --memory-role, --host-project or a combination.'
+        'Pass --agent, --model, --effort, --workspace, --memory-role, --claude-profile, --host-project or a combination.'
       )
     }
 
@@ -169,10 +174,24 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       setupEdit?: BotSetupEdit
       workspace?: string | null
       memoryRole?: 'root' | 'lead' | 'worker' | null
+      claudeProfile?: (typeof CLAUDE_PROFILE_NAMES)[number] | null
       hostProjects?: string[] | null
     } = {}
     if (setupEdit !== undefined) {
       updates.setupEdit = setupEdit
+    }
+    if (profileValue !== undefined) {
+      if (profileValue === 'default' || profileValue === '-' || profileValue === '') {
+        // `default` clears it, so the bot follows its shared-memory role's profile again.
+        updates.claudeProfile = null
+      } else if (isClaudeProfileName(profileValue)) {
+        updates.claudeProfile = profileValue
+      } else {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          `--claude-profile takes ${CLAUDE_PROFILE_NAMES.join(', ')} or default.`
+        )
+      }
     }
     if (roleValue !== undefined) {
       if (roleValue === '-' || roleValue === '') {
@@ -223,7 +242,13 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
           : updated.workspace
             ? ` Its new chats run in ${updated.workspace}.`
             : ' Its new chats run in its home folder again.'
-      return `Updated ${updated.name}'s default for future chats and automations to ${updated.agent} with ${model}${effort ? ` (effort ${effort})` : ''}.${workspaceNote} On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.`
+      const profileNote =
+        profileValue === undefined
+          ? ''
+          : updated.claudeProfile
+            ? ` Its Claude profile is ${updated.claudeProfile}.`
+            : ' Its Claude profile follows its role again.'
+      return `Updated ${updated.name}'s default for future chats and automations to ${updated.agent} with ${model}${effort ? ` (effort ${effort})` : ''}.${workspaceNote}${profileNote} On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.`
     })
   }
 }

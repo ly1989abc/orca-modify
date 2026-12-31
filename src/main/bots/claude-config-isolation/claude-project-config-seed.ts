@@ -92,6 +92,7 @@ export async function claudeProjectConfigFingerprint(args: {
       name: profile.name,
       tools: profile.tools ?? null,
       skills: profile.skills ?? null,
+      sdkSkills: profile.sdkSkills,
       agents: [...profile.agents],
       plugins: [...profile.plugins],
       strictMcpConfig: profile.strictMcpConfig,

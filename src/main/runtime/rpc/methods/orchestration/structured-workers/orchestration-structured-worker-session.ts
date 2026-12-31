@@ -1,4 +1,6 @@
 import { stampWorkerChatActsFor } from '../../../../../bots/team-share/bot-share-chats'
+import { rememberWorkerClaudeProfile } from '../../../../../bots/claude-config-isolation/claude-project-config-worker'
+import type { ClaudeProfileName } from '#shared/bots/claude-profile'
 import { closeStructuredAgentSessionChild } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 /** Create structured workers directly; attach is not readiness, so hold the preamble until the agent takes it.
  * Open dispatches retain agents through the idle sweep; settled workers rest and restart on mail. The preamble is a turn, never keystrokes. */
@@ -134,6 +136,8 @@ export async function createStructuredWorkerSession(args: {
   dispatchId: string
   /** The dispatch's model, effort and inherited chat permission seeds. */
   options?: Readonly<Record<string, string>>
+  /** Claude config-isolation profile for a Claude worker; absent uses dev-worker. */
+  claudeProfile?: ClaudeProfileName
   person: NewChatTabPerson
 }): Promise<{
   identity: StructuredWorkerIdentity
@@ -146,6 +150,7 @@ export async function createStructuredWorkerSession(args: {
   const sessionId = randomUUID()
   // Register before attach builds child env or missing ORCA_TERMINAL_HANDLE can misroute orchestration to the coordinator.
   // Assert the provisional local scope against the created record; discard non-local sessions.
+  rememberWorkerClaudeProfile(sessionId, args.claudeProfile)
   const identity = structuredWorkerIdentities.register({
     handle: mintStructuredWorkerHandle(),
     sessionId,

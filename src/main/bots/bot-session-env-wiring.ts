@@ -129,6 +129,19 @@ export async function resolveBotSessionEnvForRecord(args: {
   }
 }
 
+/** Adds a prepared Claude isolation's config dir and in-memory auth env to a session's env. */
+export function withClaudeConfigIsolationEnv(
+  env: Record<string, string>,
+  session: { provider?: string; sessionId?: string },
+  launch?: SessionEnvLaunch
+): Record<string, string> {
+  const isolation =
+    session.provider === 'claude'
+      ? claudeConfigIsolationEnvForSession(session.sessionId, launch)
+      : undefined
+  return isolation ? { ...isolation.authEnv, ...env, CLAUDE_CONFIG_DIR: isolation.configDir } : env
+}
+
 /** The wiring's resolveSessionEnv: bot chats get the router gateway and shared-memory role. */
 export function botSessionEnvResolver(args: {
   botOfRecord: (record: AgentSessionRecord) => ResolveEnvBot

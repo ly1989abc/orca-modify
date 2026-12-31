@@ -13,7 +13,8 @@ import { NO_BOT_CHAT_JOURNAL } from '../turns/bot-turn-rows'
 export async function createBotHarness(
   initial: Bot,
   tempDirs: string[],
-  groupMemberBotId?: (sessionId: string) => string | undefined
+  groupMemberBotId?: (sessionId: string) => string | undefined,
+  storeOverrides?: Partial<ReturnType<Parameters<typeof botStructuredSessionWiring>[0]['store']>>
 ) {
   const botsRoot = await mkdtemp(join(tmpdir(), 'orca-bot-follow-'))
   tempDirs.push(botsRoot)
@@ -38,7 +39,8 @@ export async function createBotHarness(
     flushPendingOrThrowAsync: async () => {
       flushCount += 1
       await flushed
-    }
+    },
+    ...storeOverrides
   }
   const bots = new BotController({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RuntimeStore subset for BotController tests.

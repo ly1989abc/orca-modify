@@ -10,6 +10,7 @@ import {
   structuredLaunchModelSeedOptions
 } from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { ClaudeProfileName } from '#shared/bots/claude-profile'
 import { workerChatPermissionMode, type CoordinatorChatPermission } from '../worker-chat-permission'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
@@ -139,6 +140,8 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   parentPermission: CoordinatorChatPermission | undefined
   /** `--model`/`--effort`, matching a new chat picked onto that model; without `--model`, overlays the new-chat seed. */
   launchPreferences?: AgentLaunchPreferences
+  /** `--claude-profile` for a Claude worker's isolated Claude config; absent uses dev-worker. */
+  claudeProfile?: ClaudeProfileName
   effects: WorkerEffect[]
   person: NewChatTabPerson
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
@@ -169,6 +172,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     agent: args.agent,
     dispatchId: args.dispatchId,
     person: args.person,
+    ...(args.claudeProfile ? { claudeProfile: args.claudeProfile } : {}),
     ...(options ? { options } : {})
   })
   args.effects.push({

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { withRetryWorkerLaunchDefaults } from './worker-retry-launch-defaults'
-
 let db: OrchestrationDb
 beforeEach(() => {
   db = new OrchestrationDb(':memory:')
@@ -11,7 +10,7 @@ afterEach(() => {
 })
 
 type LaunchPreferences = { model: string | null; effort: string | null }
-type RetryFlags = { agent?: string; model?: string; effort?: string }
+type RetryFlags = { agent?: string; model?: string; effort?: string; claudeProfile?: string }
 
 const NOTHING_REQUESTED: LaunchPreferences = { model: null, effort: null }
 const OPUS_MAX: LaunchPreferences = { model: 'opus', effort: 'max' }
@@ -19,7 +18,8 @@ const OPUS_MAX: LaunchPreferences = { model: 'opus', effort: 'max' }
 function startChatWorker(
   requested: LaunchPreferences,
   effective: LaunchPreferences,
-  followUpOf?: string
+  followUpOf?: string,
+  claudeProfile?: string
 ) {
   const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Continue the work' })
   return db.workerStarts.createStartingWorkerDispatch({
@@ -29,6 +29,7 @@ function startChatWorker(
     followUpOf,
     startOptions: {
       agent: 'claude',
+      ...(claudeProfile ? { claudeProfile } : {}),
       launch: {
         requested: { agent: 'claude', ...requested },
         effective: { agent: 'claude', ...effective }
@@ -96,4 +97,13 @@ describe('withRetryWorkerLaunchDefaults', () => {
       expect(params.inheritedLaunchPreferences).toBeUndefined()
     }
   )
+
+  it('inherits a recorded Claude profile unless the retry names one', async () => {
+    const prior = startChatWorker(NOTHING_REQUESTED, OPUS_MAX, undefined, 'dev-worker')
+    expect((await retryDefaults(prior)).claudeProfile).toBe('dev-worker')
+    expect((await retryDefaults(prior, { claudeProfile: 'monitor' })).claudeProfile).toBe('monitor')
+    expect(
+      (await retryDefaults(startChatWorker(NOTHING_REQUESTED, OPUS_MAX))).claudeProfile
+    ).toBeUndefined()
+  })
 })

@@ -43,7 +43,7 @@ export const BOT_CREATE_SETUP_SPECS: CommandSpec[] = [
     summary:
       'Set an existing bot’s default agent, model or reasoning effort, how it works, workspace, or memory role',
     usage:
-      'orca bot set --bot <name> [--agent <agent>] [--model <id|default>] [--effort <level|default>] [--workspace <path|->] [--memory-role root|lead|worker|-] [--host-project <projectId>]... [--host-project-clear] [--json]\n  orca bot set [--bot <name>] [--code-work self|workers|default] [--questions chat|needs-you|default] [--json]\n  orca bot set --all-bots [--code-work self|workers] [--questions chat|needs-you] [--json]',
+      'orca bot set --bot <name> [--agent <agent>] [--model <id|default>] [--effort <level|default>] [--workspace <path|->] [--memory-role root|lead|worker|-] [--claude-profile <role|default>] [--host-project <projectId>]... [--host-project-clear] [--json]\n  orca bot set [--bot <name>] [--code-work self|workers|default] [--questions chat|needs-you|default] [--json]\n  orca bot set --all-bots [--code-work self|workers] [--questions chat|needs-you] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'bot',
@@ -52,6 +52,7 @@ export const BOT_CREATE_SETUP_SPECS: CommandSpec[] = [
       'effort',
       'workspace',
       'memory-role',
+      'claude-profile',
       'host-project',
       'host-project-clear',
       'code-work',
@@ -62,11 +63,12 @@ export const BOT_CREATE_SETUP_SPECS: CommandSpec[] = [
     repeatableFlags: ['host-project'],
     notes: [
       '--code-work is "Use worker agents" in Orca: who does repo code work, the bot itself (self) or worker agents (workers). --questions is "Track tasks and questions": where it asks its owner, only in the chat (chat) or on items in Needs you too (needs-you). default follows --all-bots again. Without --bot, a bot changes itself. The owner and teammates it is shared with change them, a bot only while it answers a message of theirs; --all-bots is the owner’s.',
-      'Pass --agent, --model, --effort, --workspace, --memory-role, --host-project or a combination. A choice you leave out keeps its current value unless --agent switches to another agent (which clears the old agent’s model and options) or --model switches to a model that does not support the saved effort (which clears that effort).',
+      'Pass --agent, --model, --effort, --workspace, --memory-role, --claude-profile, --host-project or a combination. A choice you leave out keeps its current value unless --agent switches to another agent (which clears the old agent’s model and options) or --model switches to a model that does not support the saved effort (which clears that effort).',
       'Pass --model default to reset the saved model and options back to defaults (applying any --effort passed in the same call), or --effort default to clear only the saved effort.',
       'The bot’s host validates the target agent, model, and effort before saving. Use `orca agent models --agent <agent>` to list valid model IDs.',
       'Changes the bot’s default agent, model, or reasoning effort for future chats and automations. On hosts that sync bot settings to open chats, chats using the bot’s defaults also switch on their next turn.',
       "`--workspace` pins the bot's new chats to a folder, so that folder's rules, skills, MCP servers and Claude Code memory load; `-` clears it and chats run in the bot's home folder again.",
+      '--claude-profile picks the Claude config-isolation profile its isolated Claude sessions use: monitor, tl, worker or dev-worker (dev-worker enables the superpowers plugin); `default` clears it so the profile follows its shared-memory role. Its owner can change it; a bot run cannot.',
       "`--memory-role root` makes it the one global host: it keeps every project's shared-memory index (and demotes any other root to lead). `--memory-role lead` makes it a project host: it keeps the index of each project in --host-project, taking each from any other lead that hosts it. Workers only add their own fact files. `-` clears the role (reads as worker). `--host-project <projectId>` adds a hosted project (repeatable); `--host-project-clear` empties the list first, so both together replace it. A root hosts every project already.",
       'A bot run cannot change its memory role, host projects, project, workspace, skills or secret grants: the host refuses those fields when the call carries the bot run token. Ask your owner to change them in Orca.'
     ]

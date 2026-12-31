@@ -59,16 +59,21 @@ import {
   mergeBotEffectiveSkillRepoIds,
   type BotProjectRuntimeEnvStore
 } from '../workspaces/bot-project-runtime-env'
-import { botSessionEnvResolver } from '../bot-session-env-wiring'
+import { botSessionEnvResolver, withClaudeConfigIsolationEnv } from '../bot-session-env-wiring'
 import {
   forgetClaudeConfigIsolation,
-  prepareBotClaudeConfigIsolation
+  prepareBotClaudeConfigIsolation,
+  prepareWorkerClaudeConfigIsolation
 } from '../claude-config-isolation/claude-project-config-session'
+import {
+  structuredWorkerClaudeTarget,
+  type ClaudeWorkerProfileDb
+} from '../claude-config-isolation/claude-project-config-worker'
+import type { SessionEnvLaunch } from '../../runtime/agent-session/launch/structured-session-env-resolver'
 import { appendBotProjectMemoryForRecord } from '../bot-project-memory'
 import type { YardBotWiringOptions, YardBotWiringStore } from '../yard-bot-wiring-types'
 import { getBotMcpWorkspaceKey } from '../workspaces/bot-project-session-context'
 import { syncBotLinkedSkills } from '../bot-linked-skills-sync'
-import type { SessionPartyReader } from '../../runtime/orchestration/addressing/session-party-reader'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
@@ -117,7 +122,7 @@ export function botStructuredSessionWiring(
     /** Whether Orca Cloud lists Teams for this host's account. */
     cloudHasTeams?: () => boolean
     /** The orchestration database, once one exists: it names the workers started in a bot's home. */
-    orchestrationDb?: () => SessionPartyReader | null
+    orchestrationDb?: () => ClaudeWorkerProfileDb | null
   } & YardBotWiringOptions
 ): Required<
   Pick<
@@ -140,7 +145,14 @@ export function botStructuredSessionWiring(
     | 'quietTurnEnd'
     | 'isBotHome'
   >
-> {
+> & {
+  /** Adds a prepared Claude isolation's config dir and auth env to a non-bot chat or worker env. */
+  withClaudeConfigIsolationEnv: (
+    env: Record<string, string>,
+    record: Pick<AgentSessionRecord, 'provider' | 'sessionId'>,
+    launch?: SessionEnvLaunch
+  ) => Record<string, string>
+} {
   const lookup = createBotLookupIndex(() => deps.store().getBots())
   const botById = (botId: string) => lookup.byId(botId)
   const withChoices = (bot: Bot) => ({
@@ -277,13 +289,29 @@ export function botStructuredSessionWiring(
     },
     // Every launch of a bot's chat, Look around too: a copy left in its config would be readable by it.
     prepareSessionLaunch: async (record, launchDirectory) => {
-      await prepareBotClaudeConfigIsolation({
-        bot: botOfRecord(record),
-        store: deps.store(),
-        record,
-        launchDirectory,
-        readOnly: readOnlySession(record.sessionId) !== null
-      }).catch((error: unknown) => {
+      const worker = structuredWorkerClaudeTarget(
+        record.sessionId,
+        deps.orchestrationDb?.() ?? null
+      )
+      const preparation = worker
+        ? prepareWorkerClaudeConfigIsolation({
+            worker: {
+              sessionId: worker.sessionId,
+              worktreeId: worker.worktreeId,
+              profileName: worker.profileName
+            },
+            store: deps.store(),
+            record,
+            launchDirectory
+          })
+        : prepareBotClaudeConfigIsolation({
+            bot: botOfRecord(record),
+            store: deps.store(),
+            record,
+            launchDirectory,
+            readOnly: readOnlySession(record.sessionId) !== null
+          })
+      await preparation.catch((error: unknown) => {
         forgetClaudeConfigIsolation(record.sessionId)
         console.warn(
           '[bots] Claude config isolation preparation failed; launching without isolation',
@@ -397,6 +425,7 @@ export function botStructuredSessionWiring(
     readOnlySession,
     quietTurnEnd: (id, outcome, usageLimited) =>
       deps.lookAround.lookTurnIsQuiet(id, outcome, usageLimited === true),
-    isBotHome: (workspaceId) => lookup.byHome(workspaceId) !== null
+    isBotHome: (workspaceId) => lookup.byHome(workspaceId) !== null,
+    withClaudeConfigIsolationEnv
   }
 }

@@ -1,6 +1,7 @@
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { ClaudeProfileName } from '#shared/bots/claude-profile'
 import { workerTabPerson } from '../../../../../../../bots/team-share/chat-tab-person'
 import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launch/agent-launch-surface-factories'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
@@ -23,6 +24,7 @@ type WorkerSurfaceFactoryArgs = {
   terminalTitle: string
   parentPermission?: CoordinatorChatPermission
   launch: { preferences?: AgentLaunchPreferences }
+  claudeProfile?: ClaudeProfileName
   effects: WorkerEffect[]
 }
 
@@ -54,6 +56,7 @@ export function workerSurfaceFactory(
         dispatchId: args.dispatchId,
         parentPermission: args.parentPermission,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+        ...(args.claudeProfile ? { claudeProfile: args.claudeProfile } : {}),
         effects: args.effects,
         person: workerTabPerson(args.runtime.parts.bots.records.list(), dispatch, worktreeId)
       })

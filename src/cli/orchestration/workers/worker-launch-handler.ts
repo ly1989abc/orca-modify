@@ -6,6 +6,7 @@ import {
   getPresentNonBlankStringFlag,
   getPresentStringFlag
 } from '../../arguments/flags'
+import { CLAUDE_PROFILE_NAMES, isClaudeProfileName } from '#shared/bots/claude-profile'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -39,6 +40,13 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
+    const claudeProfile = getPresentNonBlankStringFlag(flags, 'claude-profile')
+    if (claudeProfile !== undefined && !isClaudeProfileName(claudeProfile)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `--claude-profile takes ${CLAUDE_PROFILE_NAMES.join(', ')}.`
+      )
+    }
     if (model || effort) {
       const status = await client.call('status.get')
       if (
@@ -87,6 +95,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       comment: getOptionalStringFlag(flags, 'comment'),
       setup: getOptionalStringFlag(flags, 'setup'),
       agent: getOptionalStringFlag(flags, 'agent'),
+      ...(claudeProfile ? { claudeProfile } : {}),
       model,
       effort,
       terminal,
