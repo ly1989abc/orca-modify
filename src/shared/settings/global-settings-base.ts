@@ -71,6 +71,7 @@ import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing
 import type { BotsTlCreateGlobalSettings } from './bots-tl-create-settings'
 import type { BotInjectionTrimGlobalSettings } from './bot-injection-trim-settings'
 import type { BotItemChatAutoCloseGlobalSettings } from './bot-item-chat-autoclose-settings'
+import type { BotClaudeConfigIsolationGlobalSettings } from './bot-claude-config-isolation-settings'
 import type { RouterGatewayGlobalSettings } from './router-gateway-settings'
 import type { YardMemoryGlobalSettings } from './yard-memory-settings'
 
@@ -92,6 +93,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   BotsTlCreateGlobalSettings &
   BotInjectionTrimGlobalSettings &
   BotItemChatAutoCloseGlobalSettings &
+  BotClaudeConfigIsolationGlobalSettings &
   UncHostGlobalSettings &
   TerminalDividerSettings &
   TerminalPredictiveEchoGlobalSettings &

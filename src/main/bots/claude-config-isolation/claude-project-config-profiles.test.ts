@@ -1,0 +1,83 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  DEFAULT_CLAUDE_CONFIG_PROFILES,
+  SUPERPOWERS_PLUGIN,
+  claudeProfileNameForBot,
+  resolveClaudeConfigProfile
+} from './claude-project-config-profiles'
+import { claudeProfileSdkOptions } from './claude-project-config-options'
+
+describe('claude config profiles', () => {
+  let root: string
+  let originalRoot: string | undefined
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'yard-claude-profiles-'))
+    originalRoot = process.env.YARD_CLAUDE_CONFIG_ROOT
+    process.env.YARD_CLAUDE_CONFIG_ROOT = root
+  })
+
+  afterEach(async () => {
+    if (originalRoot === undefined) {
+      delete process.env.YARD_CLAUDE_CONFIG_ROOT
+    } else {
+      process.env.YARD_CLAUDE_CONFIG_ROOT = originalRoot
+    }
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it('dev-worker enables superpowers and a skills whitelist; monitor has no Skill/Agent tools', () => {
+    const devWorker = claudeProfileSdkOptions(DEFAULT_CLAUDE_CONFIG_PROFILES['dev-worker'])
+    expect(DEFAULT_CLAUDE_CONFIG_PROFILES['dev-worker'].plugins).toEqual([SUPERPOWERS_PLUGIN])
+    expect(devWorker.skills).toContain('superpowers:using-superpowers')
+    expect(devWorker.skills).toContain('orca-cli')
+    expect(devWorker.strictMcpConfig).toBe(true)
+    expect(devWorker.tools).toBeUndefined()
+    expect(devWorker.settingSources).toEqual(['user', 'project', 'local'])
+
+    const monitor = claudeProfileSdkOptions(DEFAULT_CLAUDE_CONFIG_PROFILES.monitor)
+    expect(monitor.tools).toEqual(['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash'])
+    expect(monitor.tools).not.toContain('Skill')
+    expect(monitor.tools).not.toContain('Agent')
+    expect(monitor.skills).toEqual([])
+    expect(DEFAULT_CLAUDE_CONFIG_PROFILES.monitor.plugins).toEqual([])
+  })
+
+  it('reads profiles/<role>.json overrides from the config root', async () => {
+    const dir = join(root, 'profiles')
+    await mkdir(dir, { recursive: true })
+    await writeFile(
+      join(dir, 'dev-worker.json'),
+      JSON.stringify({
+        tools: ['Read', 'Bash'],
+        skills: ['orca-cli'],
+        plugins: ['custom@marketplace'],
+        strictMcpConfig: false,
+        settingSources: ['user']
+      }),
+      'utf8'
+    )
+    const profile = await resolveClaudeConfigProfile('dev-worker')
+    expect(profile.tools).toEqual(['Read', 'Bash'])
+    expect(profile.skills).toEqual(['orca-cli'])
+    expect(profile.plugins).toEqual(['custom@marketplace'])
+    expect(profile.strictMcpConfig).toBe(false)
+    expect(profile.settingSources).toEqual(['user'])
+    expect(profile.agents).toEqual(DEFAULT_CLAUDE_CONFIG_PROFILES['dev-worker'].agents)
+  })
+
+  it('ignores a malformed override file and picks the profile from the bot role', async () => {
+    const dir = join(root, 'profiles')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'tl.json'), '{ not json', 'utf8')
+    expect((await resolveClaudeConfigProfile('tl')).plugins).toEqual([])
+    expect(claudeProfileNameForBot({ memoryRole: 'worker' })).toBe('worker')
+    expect(claudeProfileNameForBot({ memoryRole: 'lead' })).toBe('tl')
+    expect(claudeProfileNameForBot({ claudeProfile: 'monitor', memoryRole: 'lead' })).toBe(
+      'monitor'
+    )
+  })
+})

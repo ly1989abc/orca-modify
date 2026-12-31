@@ -32,6 +32,7 @@ export function newBotRecord(
     ...(input.workspace ? { workspace: input.workspace } : {}),
     ...(input.memoryRole ? { memoryRole: input.memoryRole } : {}),
     ...(input.hostProjects?.length ? { hostProjects: input.hostProjects } : {}),
+    ...(input.claudeProfile ? { claudeProfile: input.claudeProfile } : {}),
     paused: false,
     notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
     members: [],

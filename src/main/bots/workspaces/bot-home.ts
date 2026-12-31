@@ -252,7 +252,8 @@ export function generatedBotHomeFiles(bot: Bot): BotHomeFile[] {
           ...(bot.skillProjects?.length ? { skillProjects: bot.skillProjects } : {}),
           ...(bot.workspace ? { workspace: bot.workspace } : {}),
           ...(bot.memoryRole ? { memoryRole: bot.memoryRole } : {}),
-          ...(bot.hostProjects?.length ? { hostProjects: bot.hostProjects } : {})
+          ...(bot.hostProjects?.length ? { hostProjects: bot.hostProjects } : {}),
+          ...(bot.claudeProfile ? { claudeProfile: bot.claudeProfile } : {})
         },
         null,
         2

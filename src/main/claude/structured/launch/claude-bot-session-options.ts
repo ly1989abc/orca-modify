@@ -15,6 +15,7 @@ import type { StructuredAgentLaunchBasis } from '../../../runtime/agent-session/
 import { claudeLookAroundSuggestServer } from './claude-look-around-suggest-server'
 import type { ClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { claudeManagedMcpPresent } from '../../configuration/claude-managed-settings-file'
+import type { ClaudeProfileSdkOptions } from '../../../bots/claude-config-isolation/claude-project-config-options'
 
 /** What a chat adds over the base launch: its instructions, a read-only session's limits, and a
  *  bot's own tools on top of the owner's (a read-only session gets none, nor one whose managed
@@ -24,6 +25,8 @@ export async function claudeBotSessionOptions(
     instructions(linkedSkills?: string | null): Promise<string | null>
     readOnly?: ReadOnlySessionMode | null
     suggest?: StructuredAgentLaunchBasis['suggest']
+    /** Profile options for an isolated bot session; absent keeps upstream behavior. */
+    claudeProfile?: ClaudeProfileSdkOptions
   },
   linked: LinkedSkills,
   tools: SessionMcpTools,
@@ -31,7 +34,8 @@ export async function claudeBotSessionOptions(
   managedMcpPresent: () => Promise<boolean> = claudeManagedMcpPresent
 ): Promise<
   Pick<ClaudeAgentSdkOptions, 'systemPrompt' | 'mcpServers' | 'mcpServersDelivery'> &
-    ClaudeReadOnlyOptions
+    ClaudeReadOnlyOptions &
+    ClaudeProfileSdkOptions
 > {
   // Claude loads every linked project's skills, so the section lists none as unloaded.
   const own = await basis.instructions(linkedSkillsSection(linked, []))
@@ -45,6 +49,7 @@ export async function claudeBotSessionOptions(
         .join('\n\n')
     : own
   return {
+    ...(basis.readOnly ? {} : (basis.claudeProfile ?? {})),
     ...(instructions
       ? { systemPrompt: { type: 'preset', preset: 'claude_code', append: instructions } }
       : {}),

@@ -48,6 +48,7 @@ import { normalizeWorkspaceDirHistory } from '../../../../shared/worktree/paths/
 import { normalizeLoadedBotsTlCreateSettings } from '../../../../shared/settings/bots-tl-create-settings'
 import { normalizeLoadedBotInjectionTrimSettings } from '../../../../shared/settings/bot-injection-trim-settings'
 import { normalizeLoadedBotItemChatAutoCloseSettings } from '../../../../shared/settings/bot-item-chat-autoclose-settings'
+import { normalizeLoadedBotClaudeConfigIsolationSettings } from '#shared/settings/bot-claude-config-isolation-settings'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
@@ -255,7 +256,8 @@ export function normalizeLoadedGlobalSettings(
     voiceDictationModeDefaultedToAuto: true,
     ...normalizeLoadedBotsTlCreateSettings(parsed.settings),
     ...normalizeLoadedBotInjectionTrimSettings(parsed.settings),
-    ...normalizeLoadedBotItemChatAutoCloseSettings(parsed.settings)
+    ...normalizeLoadedBotItemChatAutoCloseSettings(parsed.settings),
+    ...normalizeLoadedBotClaudeConfigIsolationSettings(parsed.settings)
   }
 }
 
