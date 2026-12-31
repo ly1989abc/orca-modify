@@ -179,3 +179,9 @@ ci-shards/
 
 # Local screenshots (not part of the product).
 screenshots/
+
+# Spike artifacts (specs, reports, prototype scripts) stay untracked.
+.spike/
+
+# Scratch / temporary files stay untracked.
+.tmp/
