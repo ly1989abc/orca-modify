@@ -84,6 +84,7 @@ export type RuntimeClientSettings = Pick<
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
   | 'routerGatewayUrl'
+  | 'routerGatewayEnabled'
 > & {
   /** Present on hosts that accept paired edits to their artifact publishing setting. */
   artifactSharingBlockedByTeam?: boolean

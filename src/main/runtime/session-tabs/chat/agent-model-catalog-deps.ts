@@ -40,7 +40,8 @@ export function agentModelCatalogDeps(
     resolveClaudeAuthPolicy: () => claudeStructuredAuthPolicyForSettings(getSettings()),
     resolveAgentLaunchEnv: (agent) =>
       isTuiAgent(agent) ? structuredAgentLaunchEnv(agent, getSettings()) : {},
-    resolveRouterEnv: () => routerSessionEnv(getSettings().routerGatewayUrl),
+    resolveRouterEnv: () =>
+      routerSessionEnv(getSettings().routerGatewayUrl, getSettings().routerGatewayEnabled),
     resolveAgentCommandSettings: () => getSettings(),
     resolveCodexAccountKind: (home) => resolveStructuredCodexAccountKind(home, getSettings()),
     bindClaudeRateLimits: (home, accountId) =>

@@ -16,7 +16,10 @@ describe('usageLimitAccountSources router gateway env', () => {
         usageReading: () => null,
         requestUsageReading: () => true
       }),
-      settings: () => ({ routerGatewayUrl: 'http://127.0.0.1:19974' }),
+      settings: () => ({
+        routerGatewayUrl: 'http://127.0.0.1:19974',
+        routerGatewayEnabled: true
+      }),
       shellEnvironment: async () => ({}),
       shellEnvironmentRevision: () => 1,
       claudeLaunchEnv: () => ({}),
@@ -28,7 +31,34 @@ describe('usageLimitAccountSources router gateway env', () => {
       path: join(tmpdir(), 'router-gateway-usage-home')
     })
 
-    expect(routerSessionEnv).toHaveBeenCalledWith('http://127.0.0.1:19974')
+    expect(routerSessionEnv).toHaveBeenCalledWith('http://127.0.0.1:19974', true)
     expect(usage?.scope).toContain('non-subscription')
+  })
+
+  it('passes the explicit router switch through so off stays subscription-scoped', async () => {
+    routerSessionEnv.mockResolvedValueOnce({})
+    const sources = usageLimitAccountSources({
+      rateLimits: () => ({
+        usageReadingAccount: () => null,
+        usageReading: () => null,
+        requestUsageReading: () => true
+      }),
+      settings: () => ({
+        routerGatewayUrl: 'http://127.0.0.1:19974',
+        routerGatewayEnabled: false
+      }),
+      shellEnvironment: async () => ({}),
+      shellEnvironmentRevision: () => 1,
+      claudeLaunchEnv: () => ({}),
+      processEnvironment: {}
+    })
+
+    const usage = await sources.accountUsage('claude', {
+      variable: 'CLAUDE_CONFIG_DIR',
+      path: join(tmpdir(), 'router-gateway-usage-home')
+    })
+
+    expect(routerSessionEnv).toHaveBeenLastCalledWith('http://127.0.0.1:19974', false)
+    expect(usage?.scope).toContain('subscription')
   })
 })
