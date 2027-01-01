@@ -3,6 +3,7 @@ import type { StructuredAgentSessionHost } from '../host/structured-agent-sessio
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { agentSessionConversationCommandFields } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
 import type {
+  AgentSessionCompactionBranch,
   AgentSessionCompactionResult,
   AgentSessionCompactionSource
 } from '../../../../shared/agent-session/conversation-context/agent-session-compaction-result'
@@ -16,6 +17,10 @@ import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type {
+  AgentJournalStatusItem,
+  AgentJournalTurnLifecycle
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import {
   COMPACTION_AUDIT_SCOPE,
@@ -35,6 +40,8 @@ export type StructuredCompactionRuntime = {
   cancel: (sessionId: string) => void
   cancelReportWait: (sessionId: string) => void
   cancelCompletionWait: (sessionId: string) => void
+  scheduleCompactionRetry?: (sessionId: string, options: CompactionRequestOptions) => void
+  clearCompactionRetry?: (sessionId: string) => void
   isDisposed: () => boolean
 }
 
@@ -48,6 +55,8 @@ export type CompactionRequestOptions = {
   requestedAt?: number
   usedTokens?: number | null
   thresholdTokens?: number
+  branch?: AgentSessionCompactionBranch
+  dueAt?: number
   operationId?: string
 }
 
@@ -79,10 +88,15 @@ export async function sendStructuredAgentSessionCompaction(
   options: CompactionRequestOptions
 ): Promise<AgentSessionCompactionResult> {
   const context = runtime.ctx()
-  const base: Pick<AgentSessionCompactionResult, 'command' | 'source' | 'usedTokens'> = {
+  const base: Pick<
+    AgentSessionCompactionResult,
+    'command' | 'source' | 'usedTokens' | 'branch' | 'dueAt'
+  > = {
     command: 'compact',
     source: options.source,
-    ...(options.usedTokens !== undefined ? { usedTokens: options.usedTokens } : {})
+    ...(options.usedTokens !== undefined ? { usedTokens: options.usedTokens } : {}),
+    ...(options.branch !== undefined ? { branch: options.branch } : {}),
+    ...(options.dueAt !== undefined ? { dueAt: options.dueAt } : {})
   }
   const operationId =
     options.operationId ??
@@ -124,6 +138,8 @@ export async function sendStructuredAgentSessionCompaction(
     turnId: options.turnId,
     usedTokens: options.usedTokens ?? null,
     ...(options.thresholdTokens !== undefined ? { thresholdTokens: options.thresholdTokens } : {}),
+    ...(options.branch !== undefined ? { branch: options.branch } : {}),
+    ...(options.dueAt !== undefined ? { dueAt: options.dueAt } : {}),
     operationId
   })
   runtime.cancelReportWait(sessionId)
@@ -143,6 +159,9 @@ export async function sendStructuredAgentSessionCompaction(
       operationId,
       message
     })
+    if (options.source !== 'cli') {
+      runtime.scheduleCompactionRetry?.(sessionId, { ...options, operationId: undefined })
+    }
     return {
       ...base,
       state: 'skipped',
@@ -173,7 +192,7 @@ export async function sendStructuredAgentSessionCompaction(
         state: result.value.state,
         error: message
       })
-      watchCompactionCompletion(runtime, sessionId, operationId, options.source)
+      watchCompactionCompletion(runtime, sessionId, operationId, options.source, options)
       return { ...base, state: result.value.state, started: true, error: message }
     }
     auditInfo('compaction request completed', {
@@ -182,7 +201,7 @@ export async function sendStructuredAgentSessionCompaction(
       operationId,
       state: result.value.state
     })
-    watchCompactionCompletion(runtime, sessionId, operationId, options.source)
+    watchCompactionCompletion(runtime, sessionId, operationId, options.source, options)
     return { ...base, state: result.value.state, started: true }
   } catch (error) {
     runtime.releaseAfter.delete(sessionId)
@@ -205,12 +224,128 @@ export async function sendStructuredAgentSessionCompaction(
   }
 }
 
+/** A compaction row under the command turn proves success even when the result row named no boundary. */
+async function commandTurnCompactionRow(
+  journal: AgentSessionJournal,
+  commandTurnItemId: string
+): Promise<AgentJournalStatusItem | null> {
+  let found: AgentJournalStatusItem | null = null
+  await journal.reads.visitItems(
+    { kinds: ['status'], outputs: 'preview' },
+    (_itemId, _sequence, body, attribution) => {
+      if (
+        found === null &&
+        attribution.turnScope?.kind === 'turn' &&
+        attribution.turnScope.turnItemId === commandTurnItemId &&
+        isAgentSessionCompactionRow(body)
+      ) {
+        found = body
+      }
+    }
+  )
+  return found
+}
+
+function compactionTriggerFields(options: CompactionRequestOptions): {
+  branch?: AgentSessionCompactionBranch
+  dueAt?: number
+} {
+  return {
+    ...(options.branch !== undefined ? { branch: options.branch } : {}),
+    ...(options.dueAt !== undefined ? { dueAt: options.dueAt } : {})
+  }
+}
+
+function auditCompactionCompleted(
+  runtime: StructuredCompactionRuntime,
+  sessionId: string,
+  source: AgentSessionCompactionSource,
+  turnId: string,
+  options: CompactionRequestOptions,
+  usedTokensAfter: number | null
+): void {
+  runtime.ctx().deps.logger.info?.('compaction completed', {
+    scope: COMPACTION_AUDIT_SCOPE,
+    sessionId,
+    source,
+    turnId,
+    ...compactionTriggerFields(options),
+    usedTokensAfter
+  })
+}
+
+function compactionRetrySkipReason(
+  outcome: ReturnType<typeof readAgentJournalTurnOutcome>,
+  failureKind: string | undefined
+): 'cancelled' | 'unconfirmed' | null {
+  if (outcome === 'cancellation') {
+    return 'cancelled'
+  }
+  return failureKind === 'compactionUnconfirmed' ? 'unconfirmed' : null
+}
+
+/** A failure row may land after an in-flight inspection began, so read it again once the turn ended. */
+async function auditCompactionFailure(
+  runtime: StructuredCompactionRuntime,
+  sessionId: string,
+  source: AgentSessionCompactionSource,
+  turnId: string,
+  options: CompactionRequestOptions,
+  journal: AgentSessionJournal,
+  ids: { turnItemId: string; resultItemId: string },
+  lifecycle: AgentJournalTurnLifecycle
+): Promise<void> {
+  runtime.lastTriggerSource.delete(sessionId)
+  const existingRow = await commandTurnCompactionRow(journal, ids.turnItemId)
+  if (existingRow) {
+    auditCompactionCompleted(
+      runtime,
+      sessionId,
+      source,
+      turnId,
+      options,
+      existingRow.compaction?.tokensAfter ?? null
+    )
+    runtime.clearCompactionRetry?.(sessionId)
+    return
+  }
+  const outcome = readAgentJournalTurnOutcome(lifecycle)
+  const failureBody = (await journal.reads.itemBody(ids.resultItemId)) ?? undefined
+  const failureKind = failureBody?.kind === 'status' ? failureBody.failure?.kind : undefined
+  runtime.ctx().deps.logger.warn('compaction failed', {
+    scope: COMPACTION_AUDIT_SCOPE,
+    sessionId,
+    source,
+    turnId,
+    ...compactionTriggerFields(options),
+    outcome,
+    ...(failureKind !== undefined ? { failure: failureKind } : {})
+  })
+  if (source === 'cli') {
+    return
+  }
+  const skipReason = compactionRetrySkipReason(outcome, failureKind)
+  if (skipReason !== null) {
+    runtime.ctx().deps.logger.info?.('compaction retry skipped', {
+      scope: COMPACTION_AUDIT_SCOPE,
+      sessionId,
+      source,
+      turnId,
+      reason: skipReason,
+      ...compactionTriggerFields(options)
+    })
+    return
+  }
+  runtime.scheduleCompactionRetry?.(sessionId, { ...options, operationId: undefined })
+}
+
 /** The command turn's completion never reaches the turn-completion feed, so audit its row directly. */
 function watchCompactionCompletion(
   runtime: StructuredCompactionRuntime,
   sessionId: string,
   operationId: string,
-  source: AgentSessionCompactionSource
+  source: AgentSessionCompactionSource,
+  options: CompactionRequestOptions
 ): void {
   runtime.cancelCompletionWait(sessionId)
   const turn = structuredAgentSessionCommandTurn(operationId)
@@ -219,6 +354,8 @@ function watchCompactionCompletion(
   let unsubscribe: () => void = () => {}
   let closed = false
   let evaluating = false
+  let queued = false
+  let latestJournal: AgentSessionJournal | undefined
   const close = () => {
     if (closed) {
       return
@@ -230,7 +367,12 @@ function watchCompactionCompletion(
     }
   }
   const inspect = async (journal: AgentSessionJournal) => {
-    if (closed || evaluating || runtime.isDisposed()) {
+    if (closed || runtime.isDisposed()) {
+      return
+    }
+    latestJournal = journal
+    if (evaluating) {
+      queued = true
       return
     }
     evaluating = true
@@ -238,14 +380,16 @@ function watchCompactionCompletion(
       const body = (await journal.reads.itemBody(resultItemId)) ?? undefined
       if (isAgentSessionCompactionRow(body)) {
         close()
-        runtime.ctx().deps.logger.info?.('compaction completed', {
-          scope: COMPACTION_AUDIT_SCOPE,
+        auditCompactionCompleted(
+          runtime,
           sessionId,
           source,
-          turnId: turn.turnId,
-          usedTokensAfter: body.compaction?.tokensAfter ?? null
-        })
+          turn.turnId,
+          options,
+          body.compaction?.tokensAfter ?? null
+        )
         runtime.lastTriggerSource.delete(sessionId)
+        runtime.clearCompactionRetry?.(sessionId)
         return
       }
       const lifecycle = readAgentJournalTurn(
@@ -256,7 +400,16 @@ function watchCompactionCompletion(
         readAgentJournalTurnOutcome(lifecycle) !== 'success'
       ) {
         close()
-        runtime.lastTriggerSource.delete(sessionId)
+        await auditCompactionFailure(
+          runtime,
+          sessionId,
+          source,
+          turn.turnId,
+          options,
+          journal,
+          { turnItemId, resultItemId },
+          lifecycle
+        )
       }
     } catch (error) {
       runtime.ctx().deps.logger.warn('could not audit compaction completion', {
@@ -266,6 +419,10 @@ function watchCompactionCompletion(
       })
     } finally {
       evaluating = false
+      if (queued && !closed && latestJournal) {
+        queued = false
+        void inspect(latestJournal)
+      }
     }
   }
   unsubscribe = runtime.host.observeJournalPublications(

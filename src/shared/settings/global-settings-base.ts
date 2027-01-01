@@ -180,6 +180,14 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   WslMoveKeptEditsSetting & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
+    /** Minutes a TTL-unknown chat must sit idle before idle compaction runs; 0 turns the fallback off. */
+    nativeChatIdleCompactionFallbackMinutes?: number
+    /** Context tokens a chat needs before idle compaction may run; stored in tokens. */
+    nativeChatIdleCompactionMinContextTokens?: number
+    /** Least minutes between two compactions of the same chat. */
+    nativeChatContextCompactionMinIntervalMinutes?: number
+    /** Minutes to wait after an awaiting-user turn before the threshold backstop compacts. */
+    nativeChatThresholdCompactionDelayMinutes?: number
     /** Compact an idle chat once its context reaches this many tokens; 0 disables the trigger. */
     nativeChatContextCompactionTokens?: number
     /** Off by default: prepare context summaries while an agent works where supported. */

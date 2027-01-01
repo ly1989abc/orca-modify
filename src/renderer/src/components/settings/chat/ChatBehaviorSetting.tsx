@@ -10,6 +10,7 @@ import {
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ChatPermissionSetting } from './ChatPermissionSetting'
 import { NativeChatShellEnvironmentSetting } from './NativeChatShellEnvironmentSetting'
+import { NativeChatIdleCompactionSetting } from './NativeChatIdleCompactionSetting'
 import { NativeChatIdleStopSetting } from './NativeChatIdleStopSetting'
 import { NativeChatSendShortcutSetting } from './NativeChatSendShortcutSetting'
 import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
@@ -59,7 +60,7 @@ export function ChatBehaviorSetting({
   // Only force-on locally; older remote hosts may still treat switching and auto-continue separately.
   const automaticSwitchingOn =
     hostScope.target.kind === 'local' && settings.automaticAccountSwitching === true
-  const entries = getChatBehaviorEntriesByKey()
+  const entries = getChatBehaviorEntriesByKey(t)
   const rows = [
     ...(settings.nativeChatPermissionMode !== undefined
       ? [getChatPermissionSearchEntry(typedPermissions)]
@@ -68,6 +69,10 @@ export function ChatBehaviorSetting({
     entries.idleStop,
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
     entries.idleCompaction,
+    entries.idleCompactionFallbackMinutes,
+    entries.idleCompactionMinContextTokens,
+    entries.idleCompactionMinIntervalMinutes,
+    entries.idleCompactionThresholdDelayMinutes,
     entries.backgroundCompaction,
     entries.claudeArtifactTool,
     entries.sendShortcut,
@@ -96,6 +101,24 @@ export function ChatBehaviorSetting({
   const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
   const composerDetailsShown = settings.nativeChatComposerDetails === true
   const continueInTerminalButtonShown = settings.nativeChatContinueInTerminalButton !== false
+  const idleCompactionSearchEntry = [
+    entries.idleCompaction,
+    entries.idleCompactionFallbackMinutes,
+    entries.idleCompactionMinContextTokens,
+    entries.idleCompactionMinIntervalMinutes,
+    entries.idleCompactionThresholdDelayMinutes
+  ].reduce(
+    (parent, child) => ({
+      ...parent,
+      keywords: [
+        ...(parent.keywords ?? []),
+        child.title,
+        child.description ?? '',
+        ...(child.keywords ?? [])
+      ]
+    }),
+    entries.idleCompaction
+  )
   return (
     <SettingsGroup id="chat-behavior" title={getChatBehaviorTitle(t)}>
       <ChatPermissionSetting
@@ -170,21 +193,16 @@ export function ChatBehaviorSetting({
         </SearchableSetting>
       ) : null}
       <SearchableSetting
-        {...entries.idleCompaction}
+        {...idleCompactionSearchEntry}
         id={entries.idleCompaction.targetSectionId}
         forceVisible={forceVisible}
         className="max-w-none"
       >
-        <NativeChatHostSwitchSetting
+        <NativeChatIdleCompactionSetting
           settings={settings}
           hostScope={hostScope}
-          settingKey="nativeChatIdleCompaction"
-          label={entries.idleCompaction.title}
+          title={entries.idleCompaction.title}
           description={entries.idleCompaction.description}
-          ariaLabel={t(
-            'components.settings.nativeChat.idleCompactionToggleLabel',
-            'Toggle compacting idle Claude chats'
-          )}
         />
       </SearchableSetting>
       <SearchableSetting

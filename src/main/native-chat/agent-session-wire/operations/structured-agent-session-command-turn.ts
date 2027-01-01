@@ -55,7 +55,8 @@ export const STRUCTURED_AGENT_SESSION_COMPACT_COMMAND = 'compact'
 
 export function structuredAgentSessionCompactBody(
   instructions?: string,
-  idle?: true
+  idle?: true,
+  userSend?: true
 ): AgentJournalMessageItem {
   return {
     kind: 'message',
@@ -64,7 +65,8 @@ export function structuredAgentSessionCompactBody(
     command: {
       name: STRUCTURED_AGENT_SESSION_COMPACT_COMMAND,
       ...(instructions ? { instructions } : {}),
-      ...(idle ? { idle } : {})
+      ...(idle ? { idle } : {}),
+      ...(userSend ? { userSend } : {})
     }
   }
 }
@@ -280,7 +282,8 @@ async function commandBlocked(
     ctx,
     record,
     compactionChildWork(capabilities, childWork),
-    'handover'
+    'handover',
+    { allowPromptPending: body.command?.idle === true && body.command?.userSend !== true }
   )
   return refusal
     ? agentSessionFailureFact('commandRefused', { refusal: agentSessionRefusalReference(refusal) })

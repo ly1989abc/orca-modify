@@ -1,6 +1,13 @@
 export const AGENT_SESSION_COMPACTION_SOURCES = ['idle-ttl', 'context-threshold', 'cli'] as const
 export type AgentSessionCompactionSource = (typeof AGENT_SESSION_COMPACTION_SOURCES)[number]
 
+export const AGENT_SESSION_COMPACTION_BRANCHES = [
+  'known-ttl-90%',
+  'unknown-ttl-floor',
+  'threshold-backstop'
+] as const
+export type AgentSessionCompactionBranch = (typeof AGENT_SESSION_COMPACTION_BRANCHES)[number]
+
 export const AGENT_SESSION_COMPACTION_SKIP_REASONS = [
   'disabled',
   'missing',
@@ -35,5 +42,7 @@ export type AgentSessionCompactionResult = {
   message?: string
   usedTokens?: number | null
   thresholdTokens?: number
+  branch?: AgentSessionCompactionBranch
+  dueAt?: number
   error?: string
 }

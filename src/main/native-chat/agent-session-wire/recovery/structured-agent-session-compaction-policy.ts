@@ -162,7 +162,12 @@ function emptyCompactionSnapshot(
 export async function readStructuredAgentSessionCompactionSnapshot(
   context: StructuredAgentSessionMutationContext,
   sessionId: string,
-  options: { expectedTurnId?: string; requireAutoCompact?: boolean } = {}
+  options: {
+    expectedTurnId?: string
+    requireAutoCompact?: boolean
+    /** A threshold backstop runs after an awaiting-user turn, whose pending prompt is not child work. */
+    allowActionablePrompt?: boolean
+  } = {}
 ): Promise<StructuredCompactionSnapshot> {
   const { store, usageLimitAutoContinue } = context.deps
   const record = store.getRecord(sessionId)
@@ -234,7 +239,11 @@ export async function readStructuredAgentSessionCompactionSnapshot(
     return { ...base, idle: false, reason: 'autoCompactOff' }
   }
   const work = retainedStructuredAgentSessionWork(context, sessionId)
-  if (structuredAgentSessionChildHasOpenWork(work, await work.currentWork())) {
+  if (
+    structuredAgentSessionChildHasOpenWork(work, await work.currentWork(), {
+      allowActionablePrompt: options.allowActionablePrompt === true
+    })
+  ) {
     return { ...base, idle: false, reason: 'childWork' }
   }
   return { ...base, idle: true, reason: null }

@@ -186,6 +186,26 @@ export async function ensureRuntimeStructuredAgentSessionHost(
           resolveHostOwnedSetting(
             context.requireStore().getSettings(),
             'nativeChatContextCompactionTokens'
+          ),
+        compactionMinIntervalMs: () =>
+          resolveHostOwnedSetting(
+            context.requireStore().getSettings(),
+            'nativeChatContextCompactionMinIntervalMinutes'
+          ) * 60_000,
+        idleFallbackMinutes: () =>
+          resolveHostOwnedSetting(
+            context.requireStore().getSettings(),
+            'nativeChatIdleCompactionFallbackMinutes'
+          ),
+        idleMinContextTokens: () =>
+          resolveHostOwnedSetting(
+            context.requireStore().getSettings(),
+            'nativeChatIdleCompactionMinContextTokens'
+          ),
+        thresholdCompactionDelayMinutes: () =>
+          resolveHostOwnedSetting(
+            context.requireStore().getSettings(),
+            'nativeChatThresholdCompactionDelayMinutes'
           )
       },
       nativeChatVisuals: {

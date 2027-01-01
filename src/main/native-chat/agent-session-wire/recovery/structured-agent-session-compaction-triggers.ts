@@ -26,29 +26,34 @@ export type StructuredCompactionTriggerRuntime = StructuredCompactionRuntime & {
   contextThresholdMinIntervalMs: () => number
 }
 
-function compactionOperationAt(snapshot: StructuredCompactionSnapshot): number | undefined {
+export function compactionOperationAt(snapshot: StructuredCompactionSnapshot): number | undefined {
   return snapshot.completedAt ?? snapshot.startedAt ?? snapshot.requestedAt
 }
 
-function auditCompactionSkip(
+export function auditCompactionSkip(
   runtime: StructuredCompactionTriggerRuntime,
   sessionId: string,
   turnId: string,
-  reason: string
+  reason: string,
+  meta: { source?: string; branch?: string; dueAt?: number } = {}
 ): void {
   runtime.ctx().deps.logger.info?.('compaction skipped', {
     scope: COMPACTION_AUDIT_SCOPE,
-    source: 'context-threshold',
+    source: meta.source ?? 'context-threshold',
     sessionId,
     turnId,
-    reason
+    reason,
+    ...(meta.branch !== undefined ? { branch: meta.branch } : {}),
+    ...(meta.dueAt !== undefined ? { dueAt: meta.dueAt } : {})
   })
 }
 
-function waitForCompactionReport(
+export function waitForStructuredAgentSessionCompactionReport(
   runtime: StructuredCompactionTriggerRuntime,
   sessionId: string,
-  turnId: string
+  turnId: string,
+  onReport: () => Promise<void> | void,
+  meta: { branch?: string } = {}
 ): void {
   runtime.cancelReportWait(sessionId)
   let unsubscribe: () => void = () => {}
@@ -82,7 +87,7 @@ function waitForCompactionReport(
         return
       }
       close()
-      await maybeCompactStructuredAgentSessionForContext(runtime, sessionId, turnId)
+      await onReport()
     } catch (error) {
       runtime.ctx().deps.logger.warn('compaction report check failed', {
         scope: COMPACTION_AUDIT_SCOPE,
@@ -110,7 +115,8 @@ function waitForCompactionReport(
     source: 'context-threshold',
     sessionId,
     turnId,
-    reason: 'awaitingReport'
+    reason: 'awaitingReport',
+    ...(meta.branch !== undefined ? { branch: meta.branch } : {})
   })
 }
 
@@ -155,7 +161,9 @@ export async function maybeCompactStructuredAgentSessionForContext(
     }
     // Only a `/context` report proves the provider's auto-compact state; estimates wait for it.
     if (snapshot.usedKind !== 'report') {
-      waitForCompactionReport(runtime, sessionId, turnId)
+      waitForStructuredAgentSessionCompactionReport(runtime, sessionId, turnId, () =>
+        maybeCompactStructuredAgentSessionForContext(runtime, sessionId, turnId)
+      )
       return
     }
     const decision = contextThresholdCompactionDue({

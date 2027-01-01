@@ -16,6 +16,16 @@ import { PausedAccountsSchema } from './paused-accounts'
 import { HOST_SETTINGS_WRITABLE_WHEN_REPORTED } from './host-setting-write-compatibility'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
 import { DEFAULT_NATIVE_CHAT_CONTEXT_COMPACTION_TOKENS } from '../native-chat/settings/native-chat-context-compaction'
+import {
+  DEFAULT_NATIVE_CHAT_CONTEXT_COMPACTION_MIN_INTERVAL_MINUTES,
+  DEFAULT_NATIVE_CHAT_IDLE_COMPACTION_FALLBACK_MINUTES,
+  DEFAULT_NATIVE_CHAT_IDLE_COMPACTION_MIN_CONTEXT_TOKENS,
+  DEFAULT_NATIVE_CHAT_THRESHOLD_COMPACTION_DELAY_MINUTES,
+  NATIVE_CHAT_CONTEXT_COMPACTION_MIN_INTERVAL_MINUTES_RANGE,
+  NATIVE_CHAT_IDLE_COMPACTION_FALLBACK_MINUTES_RANGE,
+  NATIVE_CHAT_IDLE_COMPACTION_MIN_CONTEXT_TOKENS_RANGE,
+  NATIVE_CHAT_THRESHOLD_COMPACTION_DELAY_MINUTES_RANGE
+} from '../native-chat/settings/native-chat-idle-compaction'
 import { PromptSuggestionPredictorSchema } from '../native-chat/prompt-suggestions/prompt-suggestion-predictor-schema'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import {
@@ -175,6 +185,42 @@ const HOST_OWNED_SETTINGS = {
     DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES
   ),
   nativeChatIdleCompaction: hostSwitch(true),
+  nativeChatIdleCompactionFallbackMinutes: hostSetting(
+    () =>
+      z
+        .number()
+        .int()
+        .min(NATIVE_CHAT_IDLE_COMPACTION_FALLBACK_MINUTES_RANGE.min)
+        .max(NATIVE_CHAT_IDLE_COMPACTION_FALLBACK_MINUTES_RANGE.max),
+    DEFAULT_NATIVE_CHAT_IDLE_COMPACTION_FALLBACK_MINUTES
+  ),
+  nativeChatIdleCompactionMinContextTokens: hostSetting(
+    () =>
+      z
+        .number()
+        .int()
+        .min(NATIVE_CHAT_IDLE_COMPACTION_MIN_CONTEXT_TOKENS_RANGE.min)
+        .max(NATIVE_CHAT_IDLE_COMPACTION_MIN_CONTEXT_TOKENS_RANGE.max),
+    DEFAULT_NATIVE_CHAT_IDLE_COMPACTION_MIN_CONTEXT_TOKENS
+  ),
+  nativeChatContextCompactionMinIntervalMinutes: hostSetting(
+    () =>
+      z
+        .number()
+        .int()
+        .min(NATIVE_CHAT_CONTEXT_COMPACTION_MIN_INTERVAL_MINUTES_RANGE.min)
+        .max(NATIVE_CHAT_CONTEXT_COMPACTION_MIN_INTERVAL_MINUTES_RANGE.max),
+    DEFAULT_NATIVE_CHAT_CONTEXT_COMPACTION_MIN_INTERVAL_MINUTES
+  ),
+  nativeChatThresholdCompactionDelayMinutes: hostSetting(
+    () =>
+      z
+        .number()
+        .int()
+        .min(NATIVE_CHAT_THRESHOLD_COMPACTION_DELAY_MINUTES_RANGE.min)
+        .max(NATIVE_CHAT_THRESHOLD_COMPACTION_DELAY_MINUTES_RANGE.max),
+    DEFAULT_NATIVE_CHAT_THRESHOLD_COMPACTION_DELAY_MINUTES
+  ),
   nativeChatContextCompactionTokens: hostSetting(
     () => z.number().int().min(0),
     DEFAULT_NATIVE_CHAT_CONTEXT_COMPACTION_TOKENS

@@ -142,6 +142,7 @@ function acceptStructuredConversationCommand(
     ...(params.instructions ? { instructions: params.instructions } : {}),
     ...(params.delivery ? { delivery: params.delivery } : {}),
     ...(params.idle ? { idle: true } : {}),
+    ...(params.userSend ? { userSend: true } : {}),
     priorRecord
   })
   return runAfterRewindStart(context, caller.callerKey, params.envelope, plan, (selection) =>
@@ -188,7 +189,12 @@ function acceptUnderSerialize(
           }
         }
         const record = context.deps.store.requireWritableRecord(ctx.sessionId)
-        const refusal = record && (await compactionAdmissionBlocked(context, ctx, record))
+        const automaticIdle = params.idle === true && !params.userSend
+        const refusal =
+          record &&
+          (await compactionAdmissionBlocked(context, ctx, record, {
+            allowPromptPending: automaticIdle
+          }))
         const blocked =
           structuredAgentSessionSendBlock(record) ??
           (refusal ? { ok: false as const, refusal } : null)
