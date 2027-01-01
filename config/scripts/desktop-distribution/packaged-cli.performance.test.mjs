@@ -7,7 +7,12 @@ import { describe, expect, it, onTestFinished } from 'vitest'
 describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
   '%s packaged CLI',
   (platform) => {
-    function fixture({ appName = 'Orca.app', executable = 'Orca' } = {}) {
+    function fixture({
+      appName = 'Orca.app',
+      executable = 'Orca',
+      electronOutput = 'electron',
+      withOrcaExecutable = false
+    } = {}) {
       const home = realpathSync(mkdtempSync(join(tmpdir(), 'orca-cli-')))
       onTestFinished(() => rmSync(home, { recursive: true, force: true }))
       const mac = platform === 'darwin'
@@ -21,7 +26,10 @@ describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
         mkdirSync(dirname(file), { recursive: true })
       }
       copyFileSync(`resources/${platform}/bin/${name}`, launcher)
-      writeFileSync(electron, '#!/bin/sh\necho electron\n', { mode: 0o755 })
+      writeFileSync(electron, `#!/bin/sh\necho ${electronOutput}\n`, { mode: 0o755 })
+      if (withOrcaExecutable) {
+        writeFileSync(join(app, 'MacOS/Orca'), '#!/bin/sh\necho electron-Orca\n', { mode: 0o755 })
+      }
       writeFileSync(metadata, '{"version":"1.2.3"}\n')
       const custom = join(home, 'custom profile')
       const config = join(home, mac ? 'Library/Application Support' : '.config')
@@ -66,10 +74,8 @@ describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
       expect(stderr.match(/read_packaged_version /g)).toHaveLength(1)
     })
 
-    it('prefers the Yard profile runtime and the Yard macOS executable', () => {
-      const { custom, config, run } = fixture(
-        platform === 'darwin' ? { appName: 'Yard.app', executable: 'Yard' } : {}
-      )
+    it('prefers the Yard profile runtime', () => {
+      const { custom, config, run } = fixture()
       mkdirSync(join(custom, 'runtime/bun-aot'), { recursive: true })
       install(join(config, 'Orca'), 'orca')
       install(join(config, 'Yard'), 'yard')
@@ -77,5 +83,20 @@ describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
       expect(status).toBe(0)
       expect(stdout.trim()).toBe('yard')
     })
+
+    it.runIf(platform === 'darwin')(
+      'prefers the Yard macOS executable over the Orca fallback',
+      () => {
+        const { run } = fixture({
+          appName: 'Yard.app',
+          executable: 'Yard',
+          electronOutput: 'electron-Yard',
+          withOrcaExecutable: true
+        })
+        const { stdout, status } = run()
+        expect(status).toBe(0)
+        expect(stdout.trim()).toBe('electron-Yard')
+      }
+    )
   }
 )

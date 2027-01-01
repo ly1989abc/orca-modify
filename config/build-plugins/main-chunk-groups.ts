@@ -63,7 +63,7 @@ export const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks
 export const MAX_PRE_WHEN_READY_CHUNKS = 27
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
-// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 packed-worker-orchestration-db-init, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser).
+// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 packed-worker-orchestration-db-init / -schema, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser; build guard total=106/108, margin 2).
 export const MAX_TOTAL_MAIN_CHUNKS =
   60 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
 
