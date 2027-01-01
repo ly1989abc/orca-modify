@@ -27,8 +27,6 @@ type ContextThresholdCompactionSettings = {
 export type IdleCompactionPolicySettings = {
   fallbackMinutes: number
   minContextTokens: number
-  minIntervalMs: number
-  thresholdTokens: number
   thresholdCompactionDelayMs: number
 }
 
@@ -84,9 +82,6 @@ export function idleCompactionPolicySettings(
       settings?.idleMinContextTokens?.(),
       DEFAULT_NATIVE_CHAT_IDLE_COMPACTION_MIN_CONTEXT_TOKENS
     ),
-    minIntervalMs: minIntervalMsFrom(settings),
-    thresholdTokens:
-      settings?.contextThresholdTokens?.() ?? DEFAULT_CONTEXT_THRESHOLD_COMPACTION_TOKENS,
     thresholdCompactionDelayMs:
       nonNegative(
         settings?.thresholdCompactionDelayMinutes?.(),

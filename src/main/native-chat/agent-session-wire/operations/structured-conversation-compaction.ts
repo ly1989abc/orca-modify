@@ -142,6 +142,7 @@ function acceptStructuredConversationCommand(
     ...(params.instructions ? { instructions: params.instructions } : {}),
     ...(params.delivery ? { delivery: params.delivery } : {}),
     ...(params.idle ? { idle: true } : {}),
+    ...(params.userSend ? { userSend: true } : {}),
     priorRecord
   })
   return runAfterRewindStart(context, caller.callerKey, params.envelope, plan, (selection) =>

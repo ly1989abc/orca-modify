@@ -20,6 +20,8 @@ import type { StructuredAgentSessionEventSink } from '../../journal-ingress/stru
 import type { AgentSessionProviderHandleLink } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionHost } from '../structured-agent-session-host'
 import { startsWhenPublished } from './structured-agent-session-instant-start.test-fixture'
+import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_THREAD as THREAD,
@@ -254,11 +256,28 @@ export function createQueuedRigProvider(
   const started = options.starting ? scripted : startsWhenPublished(scripted, host)
   const adapter = options.wrapAdapter?.(started) ?? started
 
-  function finishCompact(outcome: 'success' | 'failure' = 'success'): void {
+  function finishCompact(
+    outcome: 'success' | 'failure' | 'cancellation' = 'success',
+    failure?: AgentSessionFailureFact
+  ): void {
     const { command } = compact.mock.calls.at(-1)![0]
     events!.appendLifecycleBatch!(
       `turn-completed:${command.clientMessageId}`,
       [
+        ...(failure
+          ? [
+              {
+                kind: 'item' as const,
+                identity: command.resultIdentity,
+                body: {
+                  kind: 'status' as const,
+                  ...agentSessionFailureWords(failure, { surface: 'row' as const }),
+                  tone: 'error' as const
+                },
+                turnScope: AGENT_JOURNAL_THREAD_SCOPE
+              }
+            ]
+          : []),
         {
           kind: 'item',
           identity: command.identity,

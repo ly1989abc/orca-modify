@@ -1,260 +1,30 @@
 import { expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { structuredAgentSessionCommandTurn } from '../../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
-import type { AgentSessionPromptCacheClock } from '../../recovery/structured-agent-session-idle-compaction'
 import type { AgentSessionCompactionResult } from '../../../../../shared/agent-session/conversation-context/agent-session-compaction-result'
-import { DEFAULT_CONTEXT_THRESHOLD_COMPACTION_TOKENS } from '../../recovery/structured-agent-session-compaction-policy'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
 } from './structured-agent-session-host-test-data.test-fixture'
 import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
-import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { recordingStructuredAgentSessionLogger } from './structured-agent-session-logger.test-fixture'
-import type { StructuredAgentSessionAdapter } from '../../providers/structured-agent-session-adapter'
-import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
+import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { CLAUDE_STRUCTURED_AGENT } from '../../../../claude/structured/claude-structured-agent-definition'
 import { CODEX_STRUCTURED_AGENT } from '../../../../codex/structured/launch/codex-structured-agent-definition'
+import { setupContextCompaction as setup } from './structured-agent-session-context-compaction.test-fixture'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
-
-type SetupOptions = {
-  thresholdTokens?: number
-  minIntervalMs?: number
-  omitThresholdSetting?: boolean
-  asleep?: boolean
-  enabled?: boolean
-  idleFallbackMinutes?: number
-  idleMinContextTokens?: number
-  thresholdCompactionDelayMinutes?: number
-  compactionRetryDelayMs?: number
-  promptCacheClock?: () => AgentSessionPromptCacheClock | null
-}
-
-async function setup(options: SetupOptions = {}) {
-  const clock = { now: NOW }
-  const logging = recordingStructuredAgentSessionLogger()
-  const rig = await createQueuedMessageTestRig({
-    now: () => clock.now,
-    ...(options.promptCacheClock
-      ? {
-          wrapAdapter: (scripted: StructuredAgentSessionAdapter) => ({
-            ...scripted,
-            promptCacheClock: () => options.promptCacheClock?.() ?? null
-          })
-        }
-      : {}),
-    hostDeps: {
-      logger: logging.logger,
-      idleCompaction: {
-        enabled: () => options.enabled ?? true,
-        ...(options.omitThresholdSetting
-          ? {}
-          : {
-              contextThresholdTokens: () =>
-                options.thresholdTokens ?? DEFAULT_CONTEXT_THRESHOLD_COMPACTION_TOKENS
-            }),
-        ...(options.minIntervalMs !== undefined
-          ? { contextThresholdMinIntervalMs: () => options.minIntervalMs! }
-          : {}),
-        ...(options.idleFallbackMinutes !== undefined
-          ? { idleFallbackMinutes: () => options.idleFallbackMinutes! }
-          : {}),
-        ...(options.idleMinContextTokens !== undefined
-          ? { idleMinContextTokens: () => options.idleMinContextTokens! }
-          : {}),
-        ...(options.thresholdCompactionDelayMinutes !== undefined
-          ? { thresholdCompactionDelayMinutes: () => options.thresholdCompactionDelayMinutes! }
-          : {}),
-        ...(options.compactionRetryDelayMs !== undefined
-          ? { compactionRetryDelayMs: () => options.compactionRetryDelayMs! }
-          : {})
-      },
-      ...(options.asleep
-        ? {
-            usageLimitAutoContinue: {
-              isEnabled: () => true,
-              isWorkspaceAsleep: () => true,
-              subscribe: () => () => {}
-            }
-          }
-        : {})
-    }
-  })
-  await eventually(() =>
-    expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
-  )
-  await rig.host.tabs.setSessionTabVisibility(SESSION, true)
-  const completions: string[] = []
-  const completionEvents: AgentSessionTurnCompletionEvent[] = []
-  rig.host.subscribeTurnCompletions({
-    id: 'test-observer',
-    emit: (event: AgentSessionTurnCompletionEvent) => {
-      if (event.type === 'completion') {
-        completions.push(event.completion.turnId)
-        completionEvents.push(event)
-      }
-    }
-  })
-  const fence = () => rig.store.getRecord(SESSION)!.lease.runtimeFence
-  const publish = async (journal: ReturnType<typeof rig.journal>) => {
-    rig.host.collaboratorsForTests().clientDelivery.publishJournal(SESSION, journal)
-    await rig.host.collaboratorsForTests().clientDelivery.drainStatusWrites()
-  }
-  const reportUsage = (usedTokens: number, autoCompact: boolean) => ({
-    window: { tokens: 1_000_000, capturedAt: clock.now },
-    used: {
-      kind: 'report' as const,
-      model: 'claude',
-      usedTokens,
-      windowTokens: 1_000_000,
-      percentage: Math.round(usedTokens / 10_000),
-      ...(autoCompact ? { autoCompactAtTokens: 900_000 } : {}),
-      categories: [],
-      capturedAt: clock.now
-    }
-  })
-  const estimateUsage = (usedTokens: number) => ({
-    window: { tokens: 1_000_000, capturedAt: clock.now },
-    used: {
-      kind: 'estimate' as const,
-      usage: {
-        inputTokens: usedTokens,
-        cacheCreationInputTokens: 0,
-        cacheReadInputTokens: 0,
-        outputTokens: 0
-      },
-      capturedAt: clock.now
-    }
-  })
-  const startTurn = async (name: string) => {
-    const journal = rig.journal()
-    await journal.appendItem(
-      { provider: 'orca', clientMessageId: name },
-      { kind: 'turn', turnId: name, providerTurnId: name, state: 'running', startedAt: clock.now },
-      { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-    await publish(journal)
-  }
-  const completeTurn = async (
-    name: string,
-    usedTokens: number,
-    options: {
-      autoCompact?: boolean
-      usedKind?: 'report' | 'estimate'
-      completedAt?: number | null
-      startedAt?: number
-    } = {}
-  ) => {
-    const journal = rig.journal()
-    const completedAt =
-      options.completedAt === null ? undefined : (options.completedAt ?? clock.now)
-    await journal.appendItem(
-      { provider: 'orca', clientMessageId: name },
-      {
-        kind: 'turn',
-        turnId: name,
-        providerTurnId: name,
-        state: 'completed',
-        outcome: 'success',
-        startedAt: options.startedAt ?? clock.now,
-        ...(completedAt !== undefined ? { completedAt } : {}),
-        contextUsage:
-          options.usedKind === 'estimate'
-            ? estimateUsage(usedTokens)
-            : reportUsage(usedTokens, options.autoCompact !== false)
-      },
-      { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-    await publish(journal)
-  }
-  const writeReport = async (name: string, usedTokens: number, autoCompact: boolean) => {
-    const journal = rig.journal()
-    await journal.appendItem(
-      { provider: 'orca', clientMessageId: name },
-      {
-        kind: 'turn',
-        turnId: name,
-        providerTurnId: name,
-        state: 'completed',
-        outcome: 'success',
-        startedAt: clock.now,
-        completedAt: clock.now,
-        contextUsage: reportUsage(usedTokens, autoCompact)
-      },
-      { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-    await publish(journal)
-  }
-  const waitForCompletion = async (turnId: string) => {
-    await eventually(() => expect(completions).toContain(turnId))
-  }
-  const waitForSkip = async (reason: string) => {
-    await eventually(() =>
-      expect(
-        logging.entries.some(
-          (entry) =>
-            entry.fields.scope === 'compaction-audit' &&
-            entry.message === 'compaction skipped' &&
-            entry.fields.reason === reason
-        )
-      ).toBe(true)
-    )
-  }
-  const finishCompaction = async (outcome: 'success' | 'failure' = 'success') => {
-    rig.finishCompact(outcome)
-    await eventually(async () => {
-      await rig.host.collaboratorsForTests().clientDelivery.drainStatusWrites()
-      const newest = await rig.journal().reads.newestTurn()
-      expect(newest?.turnId.startsWith('compact:')).toBe(true)
-      expect(newest?.state).toBe('completed')
-    })
-  }
-  const addPendingQuestion = async (name: string) => {
-    const journal = rig.journal()
-    await journal.appendItem(
-      { provider: 'orca', clientMessageId: `question-${name}` },
-      {
-        kind: 'question',
-        question: 'Continue?',
-        options: [{ id: 'yes', label: 'Yes' }],
-        resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
-      },
-      { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-    await publish(journal)
-  }
-  return {
-    rig,
-    clock,
-    logging,
-    completions,
-    completionEvents,
-    startTurn,
-    completeTurn,
-    addPendingQuestion,
-    writeReport,
-    waitForCompletion,
-    waitForSkip,
-    finishCompaction,
-    publish,
-    fence,
-    audit: (message: string) =>
-      logging.entries.filter(
-        (entry) => entry.fields.scope === 'compaction-audit' && entry.message === message
-      )
-  }
-}
-
 it('compacts an idle chat once its context reaches the threshold and audits the trigger', async () => {
   const ctx = await setup({ thresholdTokens: 250_000 })
   try {
     await ctx.startTurn('turn-high')
     await ctx.completeTurn('turn-high', 300_000)
     await eventually(() => expect(ctx.rig.compact).toHaveBeenCalledTimes(1))
+    expect(ctx.rig.compact.mock.calls[0]?.[0].command.idle).toBe(true)
     await eventually(() => expect(ctx.audit('compaction requested')).toHaveLength(1))
     expect(ctx.audit('compaction requested')[0]?.fields).toMatchObject({
       source: 'context-threshold',
@@ -806,6 +576,102 @@ it('does not run the threshold backstop when model auto-compaction is off or con
     expect(below.rig.compact).not.toHaveBeenCalled()
   } finally {
     await below.rig.dispose()
+  }
+})
+
+it('waits for a late context report before arming the threshold backstop', async () => {
+  const ctx = await setup({
+    thresholdTokens: 0,
+    promptCacheClock: () => null,
+    thresholdCompactionDelayMinutes: 0.001
+  })
+  try {
+    await ctx.startTurn('turn-awaiting-late-report')
+    await ctx.addPendingQuestion('turn-awaiting-late-report')
+    await ctx.completeTurn('turn-awaiting-late-report', 950_000, { usedKind: 'estimate' })
+    await ctx.waitForCompletion('turn-awaiting-late-report')
+    await eventually(() =>
+      expect(
+        ctx
+          .audit('compaction deferred')
+          .some((entry) => entry.fields.branch === 'threshold-backstop')
+      ).toBe(true)
+    )
+    expect(ctx.rig.compact).not.toHaveBeenCalled()
+    await ctx.writeReport('turn-awaiting-late-report', 950_000, true)
+    await eventually(() => expect(ctx.rig.compact).toHaveBeenCalledTimes(1))
+    expect(ctx.rig.compact.mock.calls[0]?.[0].command.idle).toBe(true)
+    const armed = ctx
+      .audit('compaction armed')
+      .find((entry) => entry.fields.branch === 'threshold-backstop')
+    expect(armed?.fields).toMatchObject({
+      source: 'context-threshold',
+      branch: 'threshold-backstop',
+      usedTokens: 950_000,
+      thresholdTokens: 900_000
+    })
+  } finally {
+    await ctx.rig.dispose()
+  }
+})
+
+it('does not retry an automatic compaction the user stopped or left unconfirmed', async () => {
+  const cancelled = await setup({ thresholdTokens: 250_000, compactionRetryDelayMs: 20 })
+  try {
+    await cancelled.startTurn('turn-stop')
+    await cancelled.completeTurn('turn-stop', 300_000)
+    await eventually(() => expect(cancelled.rig.compact).toHaveBeenCalledTimes(1))
+    await cancelled.finishCompaction('cancellation')
+    await eventually(() => expect(cancelled.audit('compaction retry skipped')).toHaveLength(1))
+    expect(cancelled.audit('compaction retry skipped')[0]?.fields).toMatchObject({
+      reason: 'cancelled'
+    })
+    expect(cancelled.audit('compaction retry scheduled')).toEqual([])
+    expect(cancelled.rig.compact).toHaveBeenCalledTimes(1)
+  } finally {
+    await cancelled.rig.dispose()
+  }
+
+  const unconfirmed = await setup({ thresholdTokens: 250_000, compactionRetryDelayMs: 20 })
+  try {
+    await unconfirmed.startTurn('turn-unconfirmed')
+    await unconfirmed.completeTurn('turn-unconfirmed', 300_000)
+    await eventually(() => expect(unconfirmed.rig.compact).toHaveBeenCalledTimes(1))
+    await unconfirmed.finishCompaction('failure', agentSessionFailureFact('compactionUnconfirmed'))
+    await eventually(() => expect(unconfirmed.audit('compaction retry skipped')).toHaveLength(1))
+    expect(unconfirmed.audit('compaction retry skipped')[0]?.fields).toMatchObject({
+      reason: 'unconfirmed'
+    })
+    expect(unconfirmed.audit('compaction retry scheduled')).toEqual([])
+    expect(unconfirmed.rig.compact).toHaveBeenCalledTimes(1)
+  } finally {
+    await unconfirmed.rig.dispose()
+  }
+})
+
+it('retries a synchronously refused automatic compaction', async () => {
+  const ctx = await setup({ thresholdTokens: 250_000, compactionRetryDelayMs: 20 })
+  try {
+    const command = vi.spyOn(ctx.rig.host, 'conversationCommand').mockResolvedValueOnce({
+      ok: true,
+      replayed: false,
+      fence: 1,
+      cursor: { epoch: 'epoch-1', sequence: 0 },
+      value: {
+        command: 'compact',
+        state: 'completed',
+        error: 'Compaction request failed (400).'
+      }
+    })
+    await ctx.startTurn('turn-refused')
+    await ctx.completeTurn('turn-refused', 300_000)
+    await eventually(() => expect(command).toHaveBeenCalled())
+    await eventually(() => expect(ctx.audit('compaction request refused')).toHaveLength(1))
+    await eventually(() => expect(ctx.rig.compact).toHaveBeenCalledTimes(1))
+    expect(ctx.audit('compaction retry scheduled')).toHaveLength(1)
+    command.mockRestore()
+  } finally {
+    await ctx.rig.dispose()
   }
 })
 

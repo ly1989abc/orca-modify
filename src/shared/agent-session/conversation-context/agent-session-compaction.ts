@@ -13,7 +13,8 @@ export const AgentJournalMessageCommandSchema = lazyZodSchema(() =>
   z.object({
     name: z.string().min(1),
     instructions: z.string().min(1).optional(),
-    idle: z.literal(true).optional()
+    idle: z.literal(true).optional(),
+    userSend: z.literal(true).optional()
   })
 )
 

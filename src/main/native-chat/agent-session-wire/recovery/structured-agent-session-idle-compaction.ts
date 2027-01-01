@@ -9,6 +9,7 @@ import {
   readStructuredAgentSessionCompactionSnapshot
 } from './structured-agent-session-compaction-policy'
 import { idleCompactionPolicySettings } from '../host/structured-agent-session-idle-compaction-settings'
+import { waitForStructuredAgentSessionCompactionReport } from './structured-agent-session-compaction-triggers'
 import * as idleCompactionRuntime from './structured-agent-session-idle-compaction-runtime'
 
 const ONE_HOUR_MS = 60 * 60_000
@@ -151,7 +152,9 @@ export function startStructuredAgentSessionIdleCompaction(
       runtime.cancelReportWait(sessionId)
       runtime.clearCompactionRetry(sessionId)
       if (awaitingUser) {
-        armer.armThresholdBackstop(sessionId, turnId, completedAt)
+        if (outcome === 'success') {
+          armer.armThresholdBackstop(sessionId, turnId, completedAt)
+        }
         return
       }
       if (outcome === 'success') {
@@ -326,7 +329,7 @@ function createIdleCompactionArmers(deps: IdleCompactionArmDeps): {
             minContextTokens: policy.minContextTokens
           }),
           'unknown-ttl-floor',
-          fallbackEmptyReason
+          snapshot.usedTokens === null ? 'unknownContext' : fallbackEmptyReason
         )
       })
       .catch((error: unknown) => warn('idle compaction check failed', sessionId, error))
@@ -359,7 +362,18 @@ function createIdleCompactionArmers(deps: IdleCompactionArmDeps): {
           return
         }
         if (snapshot.usedKind !== 'report') {
-          skip(sessionId, turnId, 'context-threshold', 'threshold-backstop', 'awaitingReport')
+          waitForStructuredAgentSessionCompactionReport(
+            runtime,
+            sessionId,
+            turnId,
+            () => {
+              if (armTokens.get(sessionId) !== token || !enabled()) {
+                return
+              }
+              armThresholdBackstop(sessionId, turnId, completedAt)
+            },
+            { branch: 'threshold-backstop' }
+          )
           return
         }
         if (snapshot.autoCompactAtTokens === null) {

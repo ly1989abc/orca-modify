@@ -27,18 +27,15 @@ it('reads threshold settings and falls back to the O6 defaults when absent', () 
   ).toEqual({ thresholdTokens: 400_000, minIntervalMs: 30_000 })
 })
 
-it('reads the idle compaction settings with 45 min / 250k / 2h / 5 min defaults', () => {
+it('reads the idle compaction settings with 45 min / 250k / 5 min defaults', () => {
   expect(idleCompactionPolicySettings(undefined)).toEqual({
     fallbackMinutes: 45,
     minContextTokens: 250_000,
-    minIntervalMs: 2 * 60 * 60_000,
-    thresholdTokens: 250_000,
     thresholdCompactionDelayMs: 5 * 60_000
   })
   expect(
     idleCompactionPolicySettings({
       enabled: () => true,
-      contextThresholdTokens: () => 300_000,
       compactionMinIntervalMs: () => 30 * 60_000,
       idleFallbackMinutes: () => 0,
       idleMinContextTokens: () => 200_000,
@@ -47,8 +44,6 @@ it('reads the idle compaction settings with 45 min / 250k / 2h / 5 min defaults'
   ).toEqual({
     fallbackMinutes: 0,
     minContextTokens: 200_000,
-    minIntervalMs: 30 * 60_000,
-    thresholdTokens: 300_000,
     thresholdCompactionDelayMs: 60_000
   })
   // An invalid min context floor falls back to the 250k default instead of blocking eligibility.
@@ -59,8 +54,7 @@ it('reads the idle compaction settings with 45 min / 250k / 2h / 5 min defaults'
       compactionMinIntervalMs: () => 0
     })
   ).toMatchObject({
-    minContextTokens: 250_000,
-    minIntervalMs: CONTEXT_THRESHOLD_COMPACTION_MIN_INTERVAL_MS
+    minContextTokens: 250_000
   })
 })
 

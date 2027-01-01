@@ -14,6 +14,7 @@ import {
 } from '../host/structured-agent-session-idle-compaction-settings'
 import {
   COMPACTION_AUDIT_SCOPE,
+  compactionOperationId,
   readStructuredAgentSessionCompactionSnapshot
 } from './structured-agent-session-compaction-policy'
 import {
@@ -193,7 +194,7 @@ export function createStructuredIdleCompactionRuntime(
           if (conversation(sessionId) !== armed) {
             return
           }
-          const operationId = createStructuredAgentSessionOperationId(randomUUID, ctx().now())
+          const operationId = await retryOperationId(runtime, sessionId, retryOptions)
           await sendStructuredAgentSessionCompaction(runtime, sessionId, {
             source: retryOptions.source,
             idle: retryOptions.idle,
@@ -255,6 +256,26 @@ function warn(
   error: unknown
 ): void {
   runtime.ctx().deps.logger.warn(message, { scope: 'idle-compaction', sessionId, error })
+}
+
+/** Deterministic per turn; only a previous failed attempt under that id earns a fresh one. */
+async function retryOperationId(
+  runtime: StructuredCompactionTriggerRuntime,
+  sessionId: string,
+  options: CompactionRequestOptions
+): Promise<string> {
+  const at = options.completedAt ?? options.startedAt ?? options.requestedAt
+  const deterministic = compactionOperationId({
+    sessionId,
+    turnId: options.turnId,
+    ...(at !== undefined ? { at } : {}),
+    now: runtime.ctx().now()
+  })
+  const { journal } = await runtime.ctx().conversation(sessionId)
+  const existing = await journal.reads.submission(deterministic)
+  return existing === undefined
+    ? deterministic
+    : createStructuredAgentSessionOperationId(randomUUID, runtime.ctx().now())
 }
 
 async function sendIdleCompaction(

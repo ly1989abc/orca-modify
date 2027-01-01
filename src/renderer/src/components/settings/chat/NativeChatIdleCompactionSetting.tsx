@@ -121,7 +121,7 @@ function IdleCompactionNumberRow({
     if (disabled) {
       return
     }
-    const base = currentShown ?? savedShown
+    const base = currentShown ?? fromStored(defaultValue)
     const next = Math.min(max, Math.max(min, base + delta))
     setDraft(String(next))
     const stored = toStored(next)
@@ -250,7 +250,7 @@ function IdleCompactionSettingRow({
       {...row}
       value={setting.setting.state === 'ready' ? setting.setting.value : undefined}
       description={
-        setting.setting.state === 'unsupported'
+        setting.setting.state === 'unsupported' || setting.readOnly
           ? getHostSettingUnsupportedNote(hostLabel, t)
           : description
       }
@@ -295,7 +295,7 @@ export function NativeChatIdleCompactionSetting({
       <SettingsSwitchRow
         label={title}
         description={
-          parent.setting.state === 'unsupported'
+          parent.setting.state === 'unsupported' || parent.readOnly
             ? getHostSettingUnsupportedNote(hostLabel, t)
             : description
         }
