@@ -8,6 +8,8 @@ export type BotSessionStart = {
   message?: { text: string; clientMessageId: string; run?: BotRunFields }
   /** Background work that cancels instead of installing the host once it is shutting down. */
   refuseDuringShutdown?: true
+  /** A user-created side chat beside the Home Chat may reuse its project cwd (item 203 A2). */
+  reuseProjectChatCwd?: true
 } & (
   | {
       background: true

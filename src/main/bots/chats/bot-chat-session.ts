@@ -289,7 +289,8 @@ export async function startBotSession(
     host,
     bot,
     sessionId,
-    settings()
+    settings(),
+    input.reuseProjectChatCwd === true
   )
   // A chat the owner made in a teammate's workspace is listed there, as theirs are: no host tab.
   const create =
@@ -347,9 +348,11 @@ async function reuseProjectMainChatCwd(
   host: ReturnType<typeof botStructuredHost>,
   bot: Bot,
   sessionId: string,
-  settings: ReuseProjectChatCwdSettingsInput
+  settings: ReuseProjectChatCwdSettingsInput,
+  sideChat: boolean
 ): Promise<string | undefined> {
   if (
+    !sideChat ||
     !resolveReuseProjectChatCwd(settings) ||
     !bot.chatSessionId ||
     bot.chatSessionId === sessionId
@@ -375,10 +378,14 @@ async function reuseProjectMainChatCwd(
   }
   return botSideChatReuseProjectMainCwd({
     enabled: true,
+    sideChat,
     homeChatSessionId: bot.chatSessionId,
     chatSessionId: sessionId,
     homeChatLaunchDirectory: record?.launchDirectory,
-    homeChatResolvedDirectory: resolvedDirectory
+    homeChatResolvedDirectory: resolvedDirectory,
+    homeChatHostId: record?.location.executionHostId,
+    homeChatWslDistro: record?.location.wslDistro,
+    chatHostId: bot.hostId
   })
 }
 

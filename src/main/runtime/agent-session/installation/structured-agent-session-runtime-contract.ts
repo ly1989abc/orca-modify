@@ -53,11 +53,16 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveSessionProjectDirectory?: (
     record: StructuredSessionProjectDirectoryRecord
   ) => Promise<string | null>
-  /** Claude worker fallback models, in order, for a launch whose primary model fails (item 197). */
+  /** Claude worker fallback launch plan (item 197): worker identity, cooled-primary override and ordered candidates. */
   resolveSessionModelFallback?: (
     record: AgentSessionRecord,
-    model: string
-  ) => Promise<readonly string[]>
+    model: string,
+    agentName?: string
+  ) => Promise<{
+    worker: boolean
+    primaryModel?: string
+    fallbackModels: readonly string[]
+  }>
   createWorkspacePathResolver?: () => (workspaceId: string) => Promise<string | null>
   resolveCodexCommand?: (options?: {
     pathEnv?: string | null

@@ -126,6 +126,7 @@ export const PROVIDER_FRAME_CLASSIFICATIONS = {
     'message:system:api_retry': 'status-chrome',
     'message:system:control_request_progress': 'status-chrome',
     'message:system:model_refusal_fallback': 'status-chrome',
+    'message:system:model_fallback': 'status-chrome',
     'message:system:model_refusal_no_fallback': 'error-surface',
     'message:system:local_command_output': 'timeline-substantive',
     'message:system:hook_started': 'suppressed-benign',

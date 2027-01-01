@@ -122,6 +122,12 @@ export function createClaudeAtRestHistoryReconciler(options?: {
         ? record.launchDirectory
         : splitWorktreeIdForFilesystem(record.location.workspaceId)?.worktreePath
       const projectDirectory = await options?.resolveProjectDirectory?.(record).catch(() => null)
+      // A pre-upgrade worker transcript can still live in the worktree bucket; probe it after the project one.
+      const transcriptCwds = [
+        ...new Set(
+          [projectDirectory, cwd].filter((value): value is string => Boolean(value?.trim()))
+        )
+      ]
       const transcriptCwd = projectDirectory ?? cwd
       const identityKey = buildAtRestHistoryIdentityKey({
         sessionId: record.sessionId,
@@ -175,7 +181,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           const resolved = await resolveAdmittedClaudeTranscriptPath(
             admittedHome,
             providerSessionId,
-            transcriptCwd,
+            transcriptCwds,
             signal,
             assertCurrent
           )
@@ -242,7 +248,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
             const selected = await resolveAdmittedClaudeTranscriptPath(
               admittedHome,
               providerSessionId,
-              transcriptCwd,
+              transcriptCwds,
               active,
               assertCurrent
             )

@@ -7,14 +7,15 @@ import {
 import {
   observeClaudeSettingsApplied,
   observeClaudeSettingsEffort,
-  readClaudeSettingsFastMode
+  readClaudeSettingsFastMode,
+  claudeObservedEffort
 } from './claude-structured-session-options'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
+import { continueWorkerWithFallbackModel } from '../../../router-gateway/worker-model-fallback'
 
-import { beginClaudeOptionMutation } from '../turns/claude-structured-execution-observations'
 import {
   CLAUDE_APPLY_FLAG_SETTINGS_CONTROL,
   CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS
@@ -27,6 +28,40 @@ export function claudeEffortLevel(value: string) {
 }
 
 const OPTION_ORDER = ['model', 'effort', 'fastMode'] as const
+
+/** Fast routing reports precede this input and cannot vouch for its execution. */
+export function claudeExecutionObservations(session: ClaudeSession): Record<string, string> {
+  const model =
+    session.reportedModelMutation === session.optionMutationSequence
+      ? (session.reportedOptions.model ?? session.appliedOptions?.model)
+      : session.appliedOptions?.model
+  const effort = claudeObservedEffort(
+    session.appliedOptions?.effort,
+    session.appliedOptions?.ultracode
+  )
+  return {
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {})
+  }
+}
+
+/** Retire affected evidence before a control can change the child, even if its answer is lost. */
+export function beginClaudeOptionMutation(session: ClaudeSession, key: string): number {
+  const previous = session.optionMutationSequence++
+  const sequence = session.optionMutationSequence
+  if (key === 'model') {
+    delete session.appliedOptions
+  } else {
+    if (session.reportedModelMutation === previous) {
+      session.reportedModelMutation = sequence
+    }
+    if (key === 'effort' && session.appliedOptions) {
+      const { effort: _old, ...applied } = session.appliedOptions
+      session.appliedOptions = applied
+    }
+  }
+  return sequence
+}
 
 /** A fallback approval mode is dropped only by reopening for a newly picked model (only an approved plan
  *  changes the live mode). Compares with what Orca itself launched, so the reopened child never matches again. */
@@ -129,10 +164,18 @@ export function setClaudeStructuredSessionOption(
   return setClaudeStructuredOption(session, input, timeoutMs)
 }
 
+type ClaudeOptionWriteBehavior = {
+  /** The model this automatic fallback replaced; kept so the next turn does not restore it. */
+  fallbackReplaced?: string
+  /** False for an automatic fallback, which records its own ledger entry with retry details. */
+  recordManualContinuation?: boolean
+}
+
 export async function setClaudeStructuredOption(
   session: ClaudeSession,
   input: { key: string; value: string },
-  timeoutMs: number | undefined
+  timeoutMs: number | undefined,
+  behavior: ClaudeOptionWriteBehavior = {}
 ): Promise<Readonly<Record<string, string>>> {
   const fastMode =
     input.key === 'fastMode'
@@ -174,6 +217,11 @@ export async function setClaudeStructuredOption(
   if (input.key === 'fastMode' && typeof fastMode !== 'boolean') {
     throw new AgentSessionOptionRejectedError('claude fast mode must be encoded as true or false')
   }
+  const previousModel =
+    session.appliedInputOptions.get('model') ??
+    session.options.get('model') ??
+    session.reportedOptions.model ??
+    session.launchIntent?.model
   const mutationSequence = beginClaudeInputWrite(session, input.key, input.value)
   // Read with the fence bump, so a write that lands after an earlier one's bookkeeping compares against it.
   const held = session.options.get(input.key)
@@ -192,7 +240,28 @@ export async function setClaudeStructuredOption(
     }
     if (input.key === 'model') {
       session.translator?.modelWritten(input.value)
-      delete session.modelFallback
+      if (behavior.fallbackReplaced !== undefined) {
+        session.modelFallback = {
+          model: input.value,
+          replaced: behavior.fallbackReplaced,
+          ...(session.modelFallback?.picked ? { picked: true as const } : {})
+        }
+      } else {
+        delete session.modelFallback
+      }
+      if (
+        behavior.recordManualContinuation !== false &&
+        session.launchIntent?.worker &&
+        previousModel &&
+        previousModel !== input.value
+      ) {
+        void continueWorkerWithFallbackModel({
+          sessionId: session.providerSessionId,
+          originalModel: previousModel,
+          switchedModel: input.value,
+          trigger: 'manual'
+        })
+      }
     }
   } catch (error) {
     if (error instanceof ClaudeControlRequestError) {
@@ -212,6 +281,75 @@ export async function setClaudeStructuredOption(
     void confirmClaudeOption(session, input, mutationSequence, timeoutMs).catch(() => {})
   }
   return Object.fromEntries(session.options)
+}
+
+type ClaudeModelWriteSnapshot = {
+  sequence: number
+  appliedOptions: ClaudeSession['appliedOptions']
+  appliedInput: Map<string, string | undefined>
+  confirmed: Set<string>
+  modelFallback: ClaudeSession['modelFallback']
+}
+
+function captureClaudeModelWrite(session: ClaudeSession): ClaudeModelWriteSnapshot {
+  return {
+    sequence: session.optionMutationSequence,
+    appliedOptions: session.appliedOptions ? { ...session.appliedOptions } : undefined,
+    appliedInput: new Map(
+      (['model', 'effort', 'fastMode'] as const).map((key) => [
+        key,
+        session.appliedInputOptions.get(key)
+      ])
+    ),
+    confirmed: new Set(session.confirmedOptions),
+    modelFallback: session.modelFallback
+  }
+}
+
+/** A failed automatic fallback write leaves no half-cleared options behind. */
+function restoreClaudeModelWrite(session: ClaudeSession, snapshot: ClaudeModelWriteSnapshot): void {
+  if (session.optionMutationSequence !== snapshot.sequence + 1) {
+    return
+  }
+  if (snapshot.appliedOptions === undefined) {
+    delete session.appliedOptions
+  } else {
+    session.appliedOptions = { ...snapshot.appliedOptions }
+  }
+  for (const [key, value] of snapshot.appliedInput) {
+    if (value === undefined) {
+      session.appliedInputOptions.delete(key)
+    } else {
+      session.appliedInputOptions.set(key, value)
+    }
+  }
+  session.confirmedOptions.clear()
+  for (const key of snapshot.confirmed) {
+    session.confirmedOptions.add(key)
+  }
+  if (snapshot.modelFallback === undefined) {
+    delete session.modelFallback
+  } else {
+    session.modelFallback = snapshot.modelFallback
+  }
+}
+
+/** Keeps a worker's next turn on Claude's in-turn fallback model through the standard write path. */
+export async function applyClaudeWorkerFallbackModel(
+  session: ClaudeSession,
+  input: { model: string; replaced: string },
+  timeoutMs?: number
+): Promise<void> {
+  const snapshot = captureClaudeModelWrite(session)
+  try {
+    await setClaudeStructuredOption(session, { key: 'model', value: input.model }, timeoutMs, {
+      fallbackReplaced: input.replaced,
+      recordManualContinuation: false
+    })
+  } catch (error) {
+    restoreClaudeModelWrite(session, snapshot)
+    throw error
+  }
 }
 
 async function confirmClaudeOption(

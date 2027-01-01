@@ -1,5 +1,8 @@
 import { claudeBotSessionOptions } from './claude-bot-session-options'
-import { claudeProjectDirectoryEnvPatch } from './claude-project-directory'
+import {
+  CLAUDE_PROJECT_DIR_NAME_ENV,
+  claudeProjectDirectoryEnvPatch
+} from './claude-project-directory'
 import { restoredClaudeStructuredSessionOptions } from './claude-structured-options'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { claudeProjectConfigProfileOptionsForSession } from '../../../bots/claude-config-isolation/claude-project-config-options'
@@ -102,11 +105,16 @@ export type ClaudeStructuredLaunchPartDeps = {
     providerSessionId: string
     claudeConfigDir: string
   }) => Promise<boolean>
-  /** Ordered models Claude may fall back to when the primary model keeps failing. */
+  /** Worker identity and ordered models for a launch whose primary model fails (item 197). */
   resolveWorkerModelFallback?: (input: {
     record: AgentSessionRecord
     model: string
-  }) => Promise<readonly string[]>
+    agentName?: string
+  }) => Promise<{
+    worker: boolean
+    primaryModel?: string
+    fallbackModels: readonly string[]
+  }>
 }
 
 /** Share binary/env resolution with catalog probes; inherited env drift heals on refresh. */
@@ -320,12 +328,19 @@ export function claudeStructuredLaunchPart(
         routerEnv: (await deps.resolveRouterEnv?.()) ?? {}
       }
     )
-    const fallbackModels = await resolveWorkerFallbackModels(
+    const requestedModel = workerLaunchModel(record, baseOptions)
+    const agentName = claudeAgentNameFromArgs(record.launchArgs ?? [], launchArgs)
+    const workerFallback = await resolveWorkerFallbackModels(
       deps.resolveWorkerModelFallback,
       record,
-      workerLaunchModel(record, baseOptions)
+      requestedModel,
+      agentName
     )
-    const options = withWorkerFallbackModel(baseOptions, fallbackModels)
+    const { options, launchFields: workerLaunchFields } = workerFallbackLaunchPlan(
+      baseOptions,
+      workerFallback,
+      requestedModel
+    )
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
@@ -341,6 +356,7 @@ export function claudeStructuredLaunchPart(
           deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown',
         continuesChain,
         readOnly: basis.readOnly,
+        ...workerLaunchFields,
         ...(deps.backgroundCompaction !== undefined
           ? { backgroundCompaction: deps.backgroundCompaction() }
           : {}),
@@ -353,11 +369,21 @@ export function claudeStructuredLaunchPart(
       },
       env: withSessionMcpToolsEnv(baseEnv, delivered),
       configDir: launchHome,
-      inheritedEnvToDelete: refused.envToDelete,
+      inheritedEnvToDelete: claudeInheritedEnvToDelete(refused.envToDelete, projectEnv),
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
       cliRuntimeCommand: command
     }
   }
+}
+
+function claudeInheritedEnvToDelete(
+  refused: readonly string[],
+  projectEnv: Readonly<Record<string, string>>
+): string[] {
+  // A non-project launch must not inherit another session's project bucket from the host env.
+  return Object.keys(projectEnv).length === 0
+    ? [...refused, CLAUDE_PROJECT_DIR_NAME_ENV]
+    : [...refused]
 }
 
 async function launchProjectIdentity(
@@ -392,18 +418,81 @@ function withWorkerFallbackModel(
     : options
 }
 
+type WorkerFallbackResolution = {
+  worker: boolean
+  primaryModel?: string
+  fallbackModels: readonly string[]
+} | null
+
+function workerFallbackLaunchPlan(
+  baseOptions: ClaudeStructuredSdkOptions,
+  resolution: WorkerFallbackResolution,
+  requestedModel: string | undefined
+): {
+  options: ClaudeStructuredSdkOptions
+  launchFields: Pick<ClaudeStructuredLaunch, 'workerModelFallback'>
+} {
+  const fallbackModels = resolution?.fallbackModels ?? []
+  const options = withWorkerFallbackModel(baseOptions, fallbackModels)
+  if (!resolution?.worker) {
+    return { options, launchFields: {} }
+  }
+  const primaryModel =
+    resolution.primaryModel && resolution.primaryModel !== requestedModel
+      ? resolution.primaryModel
+      : undefined
+  return {
+    options,
+    launchFields: { workerModelFallback: primaryModel ? { primaryModel } : {} }
+  }
+}
+
+function claudeAgentNameFromArgs(...argLists: readonly (readonly string[])[]): string | undefined {
+  let name: string | undefined
+  for (const args of argLists) {
+    for (let index = 0; index < args.length; index += 1) {
+      const arg = args[index]
+      if (arg === '--') {
+        break
+      }
+      if (arg === '--agent') {
+        const value = args[index + 1]?.trim()
+        if (value && !value.startsWith('-')) {
+          name = value
+        }
+        index += 1
+      } else if (arg?.startsWith('--agent=')) {
+        const value = arg.slice('--agent='.length).trim()
+        if (value) {
+          name = value
+        }
+      }
+    }
+  }
+  return name
+}
+
 async function resolveWorkerFallbackModels(
   resolve: ClaudeStructuredLaunchPartDeps['resolveWorkerModelFallback'],
   record: AgentSessionRecord,
-  model: string | undefined
-): Promise<string[]> {
+  model: string | undefined,
+  agentName: string | undefined
+): Promise<{
+  worker: boolean
+  primaryModel?: string
+  fallbackModels: readonly string[]
+} | null> {
   if (!resolve || !model) {
-    return []
+    return null
   }
   try {
-    const candidates = await resolve({ record, model })
+    const resolution = await resolve({
+      record,
+      model,
+      ...(agentName ? { agentName } : {})
+    })
     const seen = new Set<string>([model])
-    return candidates.flatMap((candidate) => {
+    const fallbackModels = resolution.fallbackModels.flatMap((candidate) => {
       const trimmed = candidate.trim()
       if (!trimmed || seen.has(trimmed)) {
         return []
@@ -411,8 +500,13 @@ async function resolveWorkerFallbackModels(
       seen.add(trimmed)
       return [trimmed]
     })
+    return {
+      worker: resolution.worker,
+      ...(resolution.primaryModel ? { primaryModel: resolution.primaryModel } : {}),
+      fallbackModels
+    }
   } catch (error) {
     console.warn('[claude] worker model fallback candidates failed', record.sessionId, error)
-    return []
+    return null
   }
 }

@@ -11,6 +11,7 @@ import {
   createClaudeAtRestHistoryReconciler,
   isCompleteClaudeAtRestTail
 } from './claude-at-rest-history'
+import { ClaudeStructuredSessionAdapter } from '../structured/claude-structured-session-adapter'
 import {
   cleanupClaudeAtRestHarnesses,
   setupClaudeAtRestHarness as setup,
@@ -98,6 +99,63 @@ it('preserves project and profile isolation', async () => {
     await reconciler.reconcile(input(chat))
     expect(await readTexts(chat.journal)).toEqual(['Initial prompt', 'Initial reply'])
   }
+})
+
+it('imports a new worker transcript from the project bucket while the launch directory is the worktree', async () => {
+  const chat = await setup({
+    launchDirectory: '/tmp/wt-project-new',
+    transcriptCwd: '/tmp/project-checkout-new',
+    rows: [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'a0', 10, 'Project turn', 'Project reply')]
+  })
+  const reconciler = createClaudeAtRestHistoryReconciler({
+    resolveProjectDirectory: async () => '/tmp/project-checkout-new'
+  })
+  await reconciler.reconcile(input(chat))
+  expect(await readTexts(chat.journal)).toEqual([
+    'Initial prompt',
+    'Initial reply',
+    'Project turn',
+    'Project reply'
+  ])
+})
+
+it('falls back to the worktree bucket for a pre-upgrade worker transcript when the project bucket is empty', async () => {
+  const chat = await setup({
+    launchDirectory: '/tmp/wt-legacy-bucket',
+    transcriptCwd: '/tmp/wt-legacy-bucket',
+    rows: [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'a0', 10, 'Legacy turn', 'Legacy reply')]
+  })
+  const reconciler = createClaudeAtRestHistoryReconciler({
+    resolveProjectDirectory: async () => '/tmp/project-checkout-legacy'
+  })
+  await reconciler.reconcile(input(chat))
+  expect(await readTexts(chat.journal)).toEqual([
+    'Initial prompt',
+    'Initial reply',
+    'Legacy turn',
+    'Legacy reply'
+  ])
+})
+
+it('threads the resolved project directory through the Claude adapter into at-rest catch-up', async () => {
+  const chat = await setup({
+    launchDirectory: '/tmp/wt-adapter',
+    transcriptCwd: '/tmp/project-adapter',
+    rows: [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'a0', 10, 'Adapter turn', 'Adapter reply')]
+  })
+  const adapter = new ClaudeStructuredSessionAdapter({
+    resolveSessionProjectDirectory: async () => '/tmp/project-adapter',
+    resolveLaunch: async () => {
+      throw new Error('unused')
+    }
+  })
+  await adapter.reconcileAtRestHistory(input(chat))
+  expect(await readTexts(chat.journal)).toEqual([
+    'Initial prompt',
+    'Initial reply',
+    'Adapter turn',
+    'Adapter reply'
+  ])
 })
 
 it('declines a transcript suffix containing a reply from another session', async () => {

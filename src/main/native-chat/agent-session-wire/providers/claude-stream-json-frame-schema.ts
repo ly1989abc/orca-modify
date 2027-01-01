@@ -16,6 +16,7 @@ export const CLAUDE_STREAM_JSON_FRAME_KINDS = [
   'message:system:api_retry',
   'message:system:control_request_progress',
   'message:system:model_refusal_fallback',
+  'message:system:model_fallback',
   'message:system:model_refusal_no_fallback',
   'message:system:local_command_output',
   'message:system:hook_started',

@@ -18,7 +18,11 @@ import {
 import { grantClaudeAttachmentFolders } from '../permissions/claude-attachment-folder-grant'
 import { claudeStartedUnechoedSend } from '../turns/claude-command-lifecycle'
 import { backgroundClaudeWorkForSteer } from '../turns/claude-steer-background-work'
-import { claudeExecutionObservations } from '../turns/claude-structured-execution-observations'
+import {
+  claudeExecutionObservations,
+  claudeTakesFlagSettings,
+  setClaudeStructuredOption
+} from './claude-structured-options'
 import { dispatchClaudeTurn } from '../dispatch/claude-structured-dispatch'
 import {
   syncClaudeTurnBackgroundCompaction,
@@ -34,7 +38,6 @@ import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { claudeTakesFlagSettings, setClaudeStructuredOption } from './claude-structured-options'
 import { claudeSteers } from './claude-structured-steer'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import {

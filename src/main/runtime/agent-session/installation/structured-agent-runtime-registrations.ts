@@ -176,8 +176,8 @@ function createClaudeAdapter(
           ...(deps.resolveRouterEnv ? { resolveRouterEnv: deps.resolveRouterEnv } : {}),
           ...(deps.resolveSessionModelFallback
             ? {
-                resolveWorkerModelFallback: ({ record, model }) =>
-                  deps.resolveSessionModelFallback!(record, model)
+                resolveWorkerModelFallback: ({ record, model, agentName }) =>
+                  deps.resolveSessionModelFallback!(record, model, agentName)
               }
             : {}),
           ...optionalBackgroundCompaction(deps.nativeChatBackgroundCompaction)

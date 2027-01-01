@@ -7,7 +7,7 @@ import { structuredSessionProjectDirectory } from '../launch/structured-session-
 import { resolveStructuredWorkerIdentityForRoot } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { routerStateUrlForGateway } from '../../../router-gateway/router-failover-proxy'
 import { effectiveRouterGatewayUrl } from '../../../router-gateway/router-health'
-import { workerFallbackModelsForLaunch } from '../../../router-gateway/worker-model-fallback'
+import { workerFallbackLaunchForLaunch } from '../../../router-gateway/worker-model-fallback'
 
 export type WorkerLaunchBindingsContext = {
   requireStore: () => RuntimeStore
@@ -33,10 +33,14 @@ export function resolveSessionProjectDirectoryForHost(
 
 export function resolveSessionModelFallbackForHost(
   context: WorkerLaunchBindingsContext
-): (record: AgentSessionRecord, model: string) => Promise<readonly string[]> {
-  return async (record, model) => {
+): (
+  record: AgentSessionRecord,
+  model: string,
+  agentName?: string
+) => Promise<{ worker: boolean; primaryModel?: string; fallbackModels: readonly string[] }> {
+  return async (record, model, agentName) => {
     if (record.provider !== 'claude') {
-      return []
+      return { worker: false, fallbackModels: [] }
     }
     if (
       resolveStructuredWorkerIdentityForRoot(
@@ -44,14 +48,16 @@ export function resolveSessionModelFallbackForHost(
         context.getExistingOrchestrationDb()
       ) === null
     ) {
-      return []
+      return { worker: false, fallbackModels: [] }
     }
     const settings = context.requireStore().getSettings()
-    return workerFallbackModelsForLaunch({
+    const launch = await workerFallbackLaunchForLaunch({
       stateUrl: routerStateUrlForGateway(
         effectiveRouterGatewayUrl(settings.routerGatewayUrl, settings.routerGatewayEnabled)
       ),
-      model
+      model,
+      ...(agentName ? { agentName } : {})
     })
+    return { worker: true, ...launch }
   }
 }

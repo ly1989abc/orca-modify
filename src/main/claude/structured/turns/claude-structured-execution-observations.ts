@@ -1,8 +1,11 @@
 import {
-  claudeObservedEffort,
   claudeShownFallbackModel,
   observeClaudeFastModeFacts
 } from '../launch/claude-structured-session-options'
+import {
+  applyClaudeWorkerFallbackModel,
+  claudeExecutionObservations
+} from '../launch/claude-structured-options'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import { claudeSessionStateEndsTurn } from './claude-session-state-turn-over'
 import { isRootClaudeFrame } from './claude-turn-opening'
@@ -12,40 +15,6 @@ import {
   recordWorkerModelFailureAudit,
   recordWorkerModelRetryAudit
 } from '../../../router-gateway/worker-model-fallback'
-
-/** Fast routing reports precede this input and cannot vouch for its execution. */
-export function claudeExecutionObservations(session: ClaudeSession): Record<string, string> {
-  const model =
-    session.reportedModelMutation === session.optionMutationSequence
-      ? (session.reportedOptions.model ?? session.appliedOptions?.model)
-      : session.appliedOptions?.model
-  const effort = claudeObservedEffort(
-    session.appliedOptions?.effort,
-    session.appliedOptions?.ultracode
-  )
-  return {
-    ...(model ? { model } : {}),
-    ...(effort ? { effort } : {})
-  }
-}
-
-/** Retire affected evidence before a control can change the child, even if its answer is lost. */
-export function beginClaudeOptionMutation(session: ClaudeSession, key: string): number {
-  const previous = session.optionMutationSequence++
-  const sequence = session.optionMutationSequence
-  if (key === 'model') {
-    delete session.appliedOptions
-  } else {
-    if (session.reportedModelMutation === previous) {
-      session.reportedModelMutation = sequence
-    }
-    if (key === 'effort' && session.appliedOptions) {
-      const { effort: _old, ...applied } = session.appliedOptions
-      session.appliedOptions = applied
-    }
-  }
-  return sequence
-}
 
 /** An init names execution; a control answer only acknowledges its input. */
 function observeClaudeExecutionModel(
@@ -73,7 +42,7 @@ function observeClaudeModelFallback(
     frame.type === 'system'
       ? frame.subtype === 'model_refusal_fallback' && frame.scope !== 'local'
         ? { model: frame.fallback_model, replaced: frame.original_model }
-        : frame.subtype === 'model_fallback'
+        : frame.subtype === 'model_fallback' && isRootClaudeFrame(frame) && frame.scope !== 'local'
           ? { model: frame.fallback_model, replaced: frame.original_model }
           : null
       : null
@@ -85,8 +54,9 @@ function observeClaudeModelFallback(
   ) {
     return false
   }
-  // The input Orca sends, which may be an alias of the resolved id Claude names.
-  const replaced = session.appliedInputOptions.get('model') ?? swap.replaced
+  // The first replaced model stays the guard across chained fallbacks; an input alias may name it.
+  const replaced =
+    session.modelFallback?.replaced ?? session.appliedInputOptions.get('model') ?? swap.replaced
   session.modelFallback = { model: swap.model, replaced }
   return true
 }
@@ -136,7 +106,7 @@ export function observeClaudeProviderRetry(
   session: ClaudeSession,
   frame: Record<string, unknown>
 ): void {
-  if (!session.launchIntent?.fallbackModel) {
+  if (!session.launchIntent?.worker) {
     return
   }
   if (frame.type === 'system' && frame.subtype === 'api_retry' && isRootClaudeFrame(frame)) {
@@ -162,7 +132,12 @@ export function observeClaudeProviderRetry(
     }
     return
   }
-  if (frame.type === 'system' && frame.subtype === 'model_fallback') {
+  if (
+    frame.type === 'system' &&
+    frame.subtype === 'model_fallback' &&
+    isRootClaudeFrame(frame) &&
+    frame.scope !== 'local'
+  ) {
     const swap = readClaudeModelSwitchFrame(frame)
     if (!swap) {
       return
@@ -179,11 +154,17 @@ export function observeClaudeProviderRetry(
     })
     session.providerRetry = undefined
     // Cooldown: keep the next turn on the fallback model instead of retrying the failed model at once.
-    const connection = session.connection
-    if (connection && typeof connection.setModel === 'function') {
-      session.appliedInputOptions.set('model', swap.to)
-      session.reportedOptions.model = swap.to
-      void connection.setModel(swap.to).catch(() => {})
+    if (session.connection && typeof session.connection.setModel === 'function') {
+      const replaced = session.modelFallback?.replaced ?? swap.from
+      void applyClaudeWorkerFallbackModel(session, { model: swap.to, replaced }, undefined).catch(
+        (error: unknown) => {
+          console.warn(
+            '[claude] worker fallback model switch failed',
+            session.providerSessionId,
+            error
+          )
+        }
+      )
     }
     return
   }

@@ -13,6 +13,8 @@ import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-se
 import { createClaudeStructuredLaunchResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
 import { structuredSessionProjectDirectory } from '../../../runtime/agent-session/launch/structured-session-project-directory'
 import { resolveAdmittedClaudeTranscriptPath } from '../../transcripts/claude-at-rest-history-resolve'
+import { buildClaudeChildProcessEnv } from '../../child-process/claude-child-process-environment'
+import { claudeSessionIdForOrcaSession } from '../lifecycle/claude-structured-session-id'
 import { CLAUDE_PROJECT_DIR_NAME_ENV, claudeProjectDirectoryName } from './claude-project-directory'
 
 const PROVIDER_SESSION = '5cb2acdc-b8f7-42d0-a39f-296b59100b52'
@@ -58,6 +60,7 @@ function resolverFor(input: {
   worktree: string
   project: string
   isWorkerSession?: boolean
+  inheritedEnv?: Record<string, string>
 }) {
   const handle = claudeProviderHandle(PROVIDER_SESSION, null)
   const record = {
@@ -75,7 +78,7 @@ function resolverFor(input: {
         isWorkerSession: input.isWorkerSession ?? true,
         reuseProjectChatCwd: false
       }),
-    resolveInheritedEnv: async () => ({ PATH: '/usr/bin:/bin' }),
+    resolveInheritedEnv: async () => ({ PATH: '/usr/bin:/bin', ...input.inheritedEnv }),
     resolveToolServers: async () => SessionMcpTools.none,
     resolveLaunchArgs: () => [],
     resolveCommand: async () => ({ command: '/usr/bin/claude', prefixArgs: [] }),
@@ -115,6 +118,24 @@ it('runs a worktree worker in the worktree while filing its Claude transcript un
   ).toBe(false)
 })
 
+it('strips an inherited project bucket name from a launch that files under its own folder', async () => {
+  const paths = await tempRoot()
+  const record = workerRecord(paths)
+  const launch = await resolverFor({
+    record,
+    worktree: paths.worktree,
+    project: paths.project,
+    isWorkerSession: false,
+    inheritedEnv: { [CLAUDE_PROJECT_DIR_NAME_ENV]: 'stale-host-bucket' }
+  })()
+
+  expect(launch.envToDelete).toContain(CLAUDE_PROJECT_DIR_NAME_ENV)
+  const childEnv = buildClaudeChildProcessEnv(launch.env, {
+    envToDelete: launch.envToDelete
+  })
+  expect(childEnv[CLAUDE_PROJECT_DIR_NAME_ENV]).toBeUndefined()
+})
+
 it('leaves a non-worker worktree chat on its own bucket unless reuseProjectChatCwd is on', async () => {
   const paths = await tempRoot()
   const record = workerRecord(paths)
@@ -126,6 +147,42 @@ it('leaves a non-worker worktree chat on its own bucket unless reuseProjectChatC
   })()
 
   expect(launch.env?.[CLAUDE_PROJECT_DIR_NAME_ENV]).toBeUndefined()
+})
+
+it('checks a fresh worker session id against the project bucket before launching', async () => {
+  const paths = await tempRoot()
+  const providerSessionId = claudeSessionIdForOrcaSession('worker-session')
+  const bucketDir = join(paths.claudeDir, 'projects', encodeClaudeProjectPath(paths.project))
+  await mkdir(bucketDir, { recursive: true })
+  await writeFile(join(bucketDir, `${providerSessionId}.jsonl`), '{}\n')
+  const record = workerRecord(paths)
+  const resolve = createClaudeStructuredLaunchResolver({
+    store: { getRecord: () => record, pinLaunchDirectory: async () => record },
+    resolveWorkspacePath: async () => paths.worktree,
+    resolveProjectDirectory: async (candidate) =>
+      structuredSessionProjectDirectory(candidate, {
+        getRepo: () => ({ path: paths.project, kind: 'git' }),
+        isWorkerSession: true,
+        reuseProjectChatCwd: false
+      }),
+    resolveInheritedEnv: async () => ({ PATH: '/usr/bin:/bin' }),
+    resolveToolServers: async () => SessionMcpTools.none,
+    resolveLaunchArgs: () => [],
+    resolveCommand: async () => ({ command: '/usr/bin/claude', prefixArgs: [] }),
+    resolveAuthPolicy: () => ({ account: 'system' })
+  })
+  const launch = await resolve({
+    identity: {
+      sessionId: record.sessionId,
+      workspaceId: record.location.workspaceId,
+      hostId: 'local',
+      agent: 'claude',
+      providerHandle: null
+    }
+  })
+
+  expect(launch.options.resume).toBe(providerSessionId)
+  expect(launch.options.sessionId).toBeUndefined()
 })
 
 it('keeps the transcript and project memory visible after the worktree is removed, and a new worktree reuses them', async () => {

@@ -84,7 +84,8 @@ function matchesModel(candidate: RouterChainEntry, parsed: CcsClaudeModel): bool
  */
 export function routerFallbackModelCandidates(
   routerState: unknown,
-  currentModel: string
+  currentModel: string,
+  agentName?: string
 ): string[] {
   const parsed = parseCcsClaudeModel(currentModel)
   if (!parsed || !isPlainObject(routerState)) {
@@ -92,20 +93,31 @@ export function routerFallbackModelCandidates(
   }
   const config = isPlainObject(routerState.config) ? routerState.config : null
   const agents = Array.isArray(routerState.agents) ? routerState.agents : []
-  const agent = agents.find(
-    (entry): entry is { name: string; desiredModel: string } =>
-      isPlainObject(entry) &&
-      typeof entry.name === 'string' &&
-      typeof entry.desiredModel === 'string' &&
-      entry.desiredModel.trim() === currentModel.trim()
-  )
-  const agentEntry =
-    agent && config && isPlainObject(config.agents) ? config.agents[agent.name] : undefined
-  const agentChain = Array.isArray(agentEntry)
-    ? routerChainEntries(agentEntry)
-    : isPlainObject(agentEntry)
-      ? routerChainEntries(agentEntry.candidates ?? agentEntry)
-      : []
+  const chainOf = (name: string): RouterChainEntry[] => {
+    const agentEntry = config && isPlainObject(config.agents) ? config.agents[name] : undefined
+    return Array.isArray(agentEntry)
+      ? routerChainEntries(agentEntry)
+      : isPlainObject(agentEntry)
+        ? routerChainEntries(agentEntry.candidates ?? agentEntry)
+        : []
+  }
+  const named = agentName
+    ? agents.find(
+        (entry): entry is { name: string } =>
+          isPlainObject(entry) && typeof entry.name === 'string' && entry.name === agentName
+      )
+    : undefined
+  let agentChain = named ? chainOf(named.name) : []
+  if (agentChain.length === 0) {
+    const agent = agents.find(
+      (entry): entry is { name: string; desiredModel: string } =>
+        isPlainObject(entry) &&
+        typeof entry.name === 'string' &&
+        typeof entry.desiredModel === 'string' &&
+        entry.desiredModel.trim() === currentModel.trim()
+    )
+    agentChain = agent ? chainOf(agent.name) : []
+  }
   const mainChain =
     config && isPlainObject(config.quotaFallback)
       ? routerChainEntries(config.quotaFallback.mainChain)
@@ -134,9 +146,10 @@ export function selectWorkerFallbackModels(input: {
   cooldowns: Readonly<Record<string, number>>
   now: number
   maxCandidates?: number
+  agentName?: string
 }): string[] {
   const max = input.maxCandidates ?? WORKER_MODEL_FALLBACK_MAX_CANDIDATES
-  return routerFallbackModelCandidates(input.routerState, input.currentModel)
+  return routerFallbackModelCandidates(input.routerState, input.currentModel, input.agentName)
     .filter((candidate) => (input.cooldowns[candidate] ?? 0) <= input.now)
     .slice(0, max)
 }
@@ -220,7 +233,7 @@ export async function readWorkerModelFallbackCooldowns(
   root?: string,
   now = Date.now()
 ): Promise<Record<string, number>> {
-  const state = await readState(root)
+  const state = await enqueueWrite(() => readState(root))
   return Object.fromEntries(Object.entries(state.cooldowns).filter(([, until]) => until > now))
 }
 
@@ -424,17 +437,27 @@ async function readCachedRouterState(
   }
 }
 
-/** The ordered fallback models for a worker launch; [] when the router panel is unreachable. */
-export async function workerFallbackModelsForLaunch(input: {
+export type WorkerFallbackLaunch = {
+  /** Set when the saved primary model is cooling down, so the launch starts on the next candidate. */
+  primaryModel?: string
+  fallbackModels: string[]
+}
+
+/**
+ * The primary model and ordered fallback models for a worker launch. A persisted cooldown carries
+ * across processes: a cooled saved primary is replaced rather than retried first on restart.
+ */
+export async function workerFallbackLaunchForLaunch(input: {
   stateUrl: string | null
   model: string
+  agentName?: string
   root?: string
   now?: () => number
   readState?: (url: string) => Promise<unknown>
   intervalMs?: number
-}): Promise<string[]> {
+}): Promise<WorkerFallbackLaunch> {
   if (!input.stateUrl || !input.model.trim() || !parseCcsClaudeModel(input.model)) {
-    return []
+    return { fallbackModels: [] }
   }
   const now = input.now ?? Date.now
   const state = await readCachedRouterState(
@@ -444,12 +467,22 @@ export async function workerFallbackModelsForLaunch(input: {
     input.intervalMs ?? STATE_POLL_INTERVAL_MS
   )
   if (!state) {
-    return []
+    return { fallbackModels: [] }
   }
-  return selectWorkerFallbackModels({
-    currentModel: input.model,
-    routerState: state,
-    cooldowns: await readWorkerModelFallbackCooldowns(input.root, now()),
-    now: now()
-  })
+  const nowMs = now()
+  const cooldowns = await readWorkerModelFallbackCooldowns(input.root, nowMs)
+  const candidates = routerFallbackModelCandidates(state, input.model, input.agentName).filter(
+    (candidate) => (cooldowns[candidate] ?? 0) <= nowMs
+  )
+  const current = input.model.trim()
+  if ((cooldowns[current] ?? 0) <= nowMs) {
+    return { fallbackModels: candidates.slice(0, WORKER_MODEL_FALLBACK_MAX_CANDIDATES) }
+  }
+  const [primaryModel, ...rest] = candidates
+  return primaryModel
+    ? {
+        primaryModel,
+        fallbackModels: rest.slice(0, WORKER_MODEL_FALLBACK_MAX_CANDIDATES)
+      }
+    : { fallbackModels: [] }
 }

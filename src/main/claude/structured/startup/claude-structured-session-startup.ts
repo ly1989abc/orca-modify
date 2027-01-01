@@ -31,7 +31,7 @@ import {
   readClaudeFastModeFacts,
   observeClaudeSettingsEffort
 } from '../launch/claude-structured-session-options'
-import { claudeExecutionObservations } from '../turns/claude-structured-execution-observations'
+import { claudeExecutionObservations } from '../launch/claude-structured-options'
 import {
   claudeExitForReport,
   claudeStartupAnswerAfterExit

@@ -138,7 +138,13 @@ export type ClaudeSession = ClaudeHeldSendState & {
   /** Inputs carried by launch or accepted controls, independent of provider reports. */
   appliedInputOptions: Map<string, string>
   /** What Orca put on this process's command line, and the mode it opened in; this process only. */
-  launchIntent?: { permissionMode?: string; model?: string; fallbackModel?: string }
+  launchIntent?: {
+    permissionMode?: string
+    model?: string
+    fallbackModel?: string
+    /** A worker session, whose model API failures are audited even without a fallback chain. */
+    worker?: true
+  }
   /** The chat was saved in Plan when this process was acquired. */
   savedPlan?: boolean
   /** A kept agent's mode for its next message: picked since it launched, or never written yet. */
