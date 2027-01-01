@@ -20,8 +20,8 @@ import type { StructuredAgentSessionEventSink } from '../../journal-ingress/stru
 import type { AgentSessionProviderHandleLink } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionHost } from '../structured-agent-session-host'
 import { startsWhenPublished } from './structured-agent-session-instant-start.test-fixture'
-import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_THREAD as THREAD,

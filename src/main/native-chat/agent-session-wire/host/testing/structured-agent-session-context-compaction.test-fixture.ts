@@ -1,6 +1,6 @@
 import { expect } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionPromptCacheClock } from '../../recovery/structured-agent-session-idle-compaction'
 import { DEFAULT_CONTEXT_THRESHOLD_COMPACTION_TOKENS } from '../../recovery/structured-agent-session-compaction-policy'
 import {
@@ -11,7 +11,7 @@ import { createQueuedMessageTestRig } from './structured-agent-session-queued-me
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { recordingStructuredAgentSessionLogger } from './structured-agent-session-logger.test-fixture'
 import type { StructuredAgentSessionAdapter } from '../../providers/structured-agent-session-adapter'
-import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
+import type { AgentSessionTurnCompletionEvent } from '#shared/agent-session/view/agent-session-turn-completion-wire'
 
 export type SetupOptions = {
   thresholdTokens?: number

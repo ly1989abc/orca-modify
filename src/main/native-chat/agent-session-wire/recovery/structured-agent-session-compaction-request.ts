@@ -20,7 +20,7 @@ import {
 import type {
   AgentJournalStatusItem,
   AgentJournalTurnLifecycle
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import {
   COMPACTION_AUDIT_SCOPE,
