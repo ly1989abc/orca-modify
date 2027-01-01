@@ -26,6 +26,11 @@ type SetupOptions = {
   minIntervalMs?: number
   omitThresholdSetting?: boolean
   asleep?: boolean
+  enabled?: boolean
+  idleFallbackMinutes?: number
+  idleMinContextTokens?: number
+  thresholdCompactionDelayMinutes?: number
+  compactionRetryDelayMs?: number
   promptCacheClock?: () => AgentSessionPromptCacheClock | null
 }
 
@@ -45,7 +50,7 @@ async function setup(options: SetupOptions = {}) {
     hostDeps: {
       logger: logging.logger,
       idleCompaction: {
-        enabled: () => true,
+        enabled: () => options.enabled ?? true,
         ...(options.omitThresholdSetting
           ? {}
           : {
@@ -54,6 +59,18 @@ async function setup(options: SetupOptions = {}) {
             }),
         ...(options.minIntervalMs !== undefined
           ? { contextThresholdMinIntervalMs: () => options.minIntervalMs! }
+          : {}),
+        ...(options.idleFallbackMinutes !== undefined
+          ? { idleFallbackMinutes: () => options.idleFallbackMinutes! }
+          : {}),
+        ...(options.idleMinContextTokens !== undefined
+          ? { idleMinContextTokens: () => options.idleMinContextTokens! }
+          : {}),
+        ...(options.thresholdCompactionDelayMinutes !== undefined
+          ? { thresholdCompactionDelayMinutes: () => options.thresholdCompactionDelayMinutes! }
+          : {}),
+        ...(options.compactionRetryDelayMs !== undefined
+          ? { compactionRetryDelayMs: () => options.compactionRetryDelayMs! }
           : {})
       },
       ...(options.asleep
@@ -72,11 +89,13 @@ async function setup(options: SetupOptions = {}) {
   )
   await rig.host.tabs.setSessionTabVisibility(SESSION, true)
   const completions: string[] = []
+  const completionEvents: AgentSessionTurnCompletionEvent[] = []
   rig.host.subscribeTurnCompletions({
     id: 'test-observer',
     emit: (event: AgentSessionTurnCompletionEvent) => {
       if (event.type === 'completion') {
         completions.push(event.completion.turnId)
+        completionEvents.push(event)
       }
     }
   })
@@ -194,13 +213,29 @@ async function setup(options: SetupOptions = {}) {
       expect(newest?.state).toBe('completed')
     })
   }
+  const addPendingQuestion = async (name: string) => {
+    const journal = rig.journal()
+    await journal.appendItem(
+      { provider: 'orca', clientMessageId: `question-${name}` },
+      {
+        kind: 'question',
+        question: 'Continue?',
+        options: [{ id: 'yes', label: 'Yes' }],
+        resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+      },
+      { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    await publish(journal)
+  }
   return {
     rig,
     clock,
     logging,
     completions,
+    completionEvents,
     startTurn,
     completeTurn,
+    addPendingQuestion,
     writeReport,
     waitForCompletion,
     waitForSkip,
@@ -220,7 +255,6 @@ it('compacts an idle chat once its context reaches the threshold and audits the 
     await ctx.startTurn('turn-high')
     await ctx.completeTurn('turn-high', 300_000)
     await eventually(() => expect(ctx.rig.compact).toHaveBeenCalledTimes(1))
-    expect(ctx.rig.compact.mock.calls[0]?.[0].command.idle).toBe(true)
     await eventually(() => expect(ctx.audit('compaction requested')).toHaveLength(1))
     expect(ctx.audit('compaction requested')[0]?.fields).toMatchObject({
       source: 'context-threshold',
@@ -427,7 +461,10 @@ it('still runs the one-hour idle compaction when the context threshold is off', 
     await eventually(() => expect(ctx.rig.compact).toHaveBeenCalledTimes(1))
     expect(ctx.rig.compact.mock.calls[0]?.[0].command.idle).toBe(true)
     await eventually(() => expect(ctx.audit('compaction requested')).toHaveLength(1))
-    expect(ctx.audit('compaction requested')[0]?.fields).toMatchObject({ source: 'idle-ttl' })
+    expect(ctx.audit('compaction requested')[0]?.fields).toMatchObject({
+      source: 'idle-ttl',
+      branch: 'known-ttl-90%'
+    })
   } finally {
     await ctx.rig.dispose()
   }
@@ -605,5 +642,188 @@ it('reports a provider without compact capability as refused', async () => {
     ).toHaveLength(1)
   } finally {
     await rig.dispose()
+  }
+})
+
+it('compacts a TTL-unknown chat after the idle fallback floor and records the branch and dueAt', async () => {
+  const ctx = await setup({
+    thresholdTokens: 0,
+    promptCacheClock: () => null,
+    idleFallbackMinutes: 0.001,
+    idleMinContextTokens: 250_000
+  })
+  try {
+    await ctx.startTurn('turn-unknown')
+    await ctx.completeTurn('turn-unknown', 300_000)
+    await eventually(() => expect(ctx.rig.compact).toHaveBeenCalledTimes(1))
+    expect(ctx.rig.compact.mock.calls[0]?.[0].command.idle).toBe(true)
+    await eventually(() => expect(ctx.audit('compaction armed')).toHaveLength(1))
+    expect(ctx.audit('compaction armed')[0]?.fields).toMatchObject({
+      source: 'idle-ttl',
+      branch: 'unknown-ttl-floor'
+    })
+    await eventually(() => expect(ctx.audit('compaction requested')).toHaveLength(1))
+    expect(ctx.audit('compaction requested')[0]?.fields).toMatchObject({
+      source: 'idle-ttl',
+      branch: 'unknown-ttl-floor',
+      usedTokens: 300_000
+    })
+    expect(typeof ctx.audit('compaction requested')[0]?.fields.dueAt).toBe('number')
+  } finally {
+    await ctx.rig.dispose()
+  }
+})
+
+it('leaves the idle fallback off at 0 and below the minimum context floor', async () => {
+  const off = await setup({
+    thresholdTokens: 0,
+    promptCacheClock: () => null,
+    idleFallbackMinutes: 0,
+    idleMinContextTokens: 250_000
+  })
+  try {
+    await off.startTurn('turn-fallback-off')
+    await off.completeTurn('turn-fallback-off', 900_000)
+    await off.waitForSkip('fallbackOff')
+    expect(off.rig.compact).not.toHaveBeenCalled()
+  } finally {
+    await off.rig.dispose()
+  }
+  const below = await setup({
+    thresholdTokens: 0,
+    promptCacheClock: () => null,
+    idleFallbackMinutes: 0.001,
+    idleMinContextTokens: 400_000
+  })
+  try {
+    await below.startTurn('turn-fallback-below')
+    await below.completeTurn('turn-fallback-below', 300_000)
+    await below.waitForSkip('belowThreshold')
+    expect(below.rig.compact).not.toHaveBeenCalled()
+  } finally {
+    await below.rig.dispose()
+  }
+})
+
+it('applies the minimum interval setting to idle compaction', async () => {
+  let requestedAt = NOW - 0.9 * HOUR + 50
+  const ctx = await setup({
+    thresholdTokens: 0,
+    minIntervalMs: 2 * HOUR,
+    promptCacheClock: () => ({ requestedAt, ttlMs: HOUR, contextTokens: 300_000 })
+  })
+  try {
+    await ctx.startTurn('turn-idle-1')
+    await ctx.completeTurn('turn-idle-1', 300_000)
+    await eventually(() => expect(ctx.rig.compact).toHaveBeenCalledTimes(1))
+    await ctx.finishCompaction()
+    await ctx.startTurn('turn-idle-2')
+    await ctx.completeTurn('turn-idle-2', 300_000)
+    await eventually(() =>
+      expect(
+        ctx
+          .audit('compaction skipped')
+          .some(
+            (entry) => entry.fields.reason === 'cooldown' && entry.fields.branch === 'known-ttl-90%'
+          )
+      ).toBe(true)
+    )
+    expect(ctx.rig.compact).toHaveBeenCalledTimes(1)
+    ctx.clock.now = NOW + 3 * HOUR
+    requestedAt = ctx.clock.now - 0.9 * HOUR + 50
+    await ctx.startTurn('turn-idle-3')
+    await ctx.completeTurn('turn-idle-3', 300_000)
+    await eventually(() => expect(ctx.rig.compact).toHaveBeenCalledTimes(2))
+  } finally {
+    await ctx.rig.dispose()
+  }
+})
+
+it('backstops an awaiting-user chat over the model auto-compact threshold after the configured delay', async () => {
+  const ctx = await setup({
+    thresholdTokens: 0,
+    promptCacheClock: () => null,
+    thresholdCompactionDelayMinutes: 0.001
+  })
+  try {
+    await ctx.startTurn('turn-awaiting')
+    await ctx.addPendingQuestion('turn-awaiting')
+    await ctx.completeTurn('turn-awaiting', 950_000)
+    await ctx.waitForCompletion('turn-awaiting')
+    expect(ctx.completionEvents.at(-1)).toMatchObject({
+      type: 'completion',
+      completion: { awaitingUser: true }
+    })
+    await eventually(() => expect(ctx.rig.compact).toHaveBeenCalledTimes(1))
+    expect(ctx.rig.compact.mock.calls[0]?.[0].command.idle).toBe(true)
+    const armed = ctx
+      .audit('compaction armed')
+      .find((entry) => entry.fields.branch === 'threshold-backstop')
+    expect(armed?.fields).toMatchObject({
+      source: 'context-threshold',
+      branch: 'threshold-backstop',
+      usedTokens: 950_000,
+      thresholdTokens: 900_000
+    })
+    expect(armed?.fields.dueAt).toBe(NOW + 0.001 * MINUTE)
+    await eventually(() => expect(ctx.audit('compaction requested')).toHaveLength(1))
+    expect(ctx.audit('compaction requested')[0]?.fields).toMatchObject({
+      source: 'context-threshold',
+      branch: 'threshold-backstop',
+      usedTokens: 950_000,
+      thresholdTokens: 900_000
+    })
+  } finally {
+    await ctx.rig.dispose()
+  }
+})
+
+it('does not run the threshold backstop when model auto-compaction is off or context is below it', async () => {
+  const off = await setup({
+    thresholdTokens: 0,
+    promptCacheClock: () => null,
+    thresholdCompactionDelayMinutes: 0.001
+  })
+  try {
+    await off.startTurn('turn-backstop-off')
+    await off.addPendingQuestion('turn-backstop-off')
+    await off.completeTurn('turn-backstop-off', 950_000, { autoCompact: false })
+    await off.waitForSkip('autoCompactOff')
+    expect(off.rig.compact).not.toHaveBeenCalled()
+  } finally {
+    await off.rig.dispose()
+  }
+  const below = await setup({
+    thresholdTokens: 0,
+    promptCacheClock: () => null,
+    thresholdCompactionDelayMinutes: 0.001
+  })
+  try {
+    await below.startTurn('turn-backstop-below')
+    await below.addPendingQuestion('turn-backstop-below')
+    await below.completeTurn('turn-backstop-below', 500_000)
+    await below.waitForSkip('belowThreshold')
+    expect(below.rig.compact).not.toHaveBeenCalled()
+  } finally {
+    await below.rig.dispose()
+  }
+})
+
+it('retries a failed automatic compaction with a fresh operation until attempts run out', async () => {
+  const ctx = await setup({ thresholdTokens: 250_000, compactionRetryDelayMs: 20 })
+  try {
+    await ctx.startTurn('turn-retry')
+    await ctx.completeTurn('turn-retry', 300_000)
+    await eventually(() => expect(ctx.rig.compact).toHaveBeenCalledTimes(1))
+    await ctx.finishCompaction('failure')
+    await eventually(() => expect(ctx.rig.compact).toHaveBeenCalledTimes(2))
+    await eventually(() => expect(ctx.audit('compaction retry scheduled')).toHaveLength(1))
+    await ctx.finishCompaction('failure')
+    await eventually(() => expect(ctx.rig.compact).toHaveBeenCalledTimes(3))
+    await ctx.finishCompaction('failure')
+    await eventually(() => expect(ctx.audit('compaction retries exhausted')).toHaveLength(1))
+    expect(ctx.rig.compact).toHaveBeenCalledTimes(3)
+  } finally {
+    await ctx.rig.dispose()
   }
 })

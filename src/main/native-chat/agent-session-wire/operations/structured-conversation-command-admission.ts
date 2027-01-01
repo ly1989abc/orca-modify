@@ -61,7 +61,8 @@ export function compactionAdmissionBlocked(
   ctx: ConversationCommandAdmissionContext & {
     agents: Pick<StructuredAgentRegistry, 'capabilities'>
   },
-  record: AgentSessionRecord
+  record: AgentSessionRecord,
+  options: { allowPromptPending?: boolean } = {}
 ): Promise<AgentSessionWireRefusal | null> {
   return conversationCommandBlocked(
     ctx,
@@ -70,7 +71,8 @@ export function compactionAdmissionBlocked(
       views: context.readChildWork(ctx.sessionId),
       open: context.childWorkOpen(ctx.sessionId)
     })),
-    context.sessions.get(ctx.sessionId)?.child ? undefined : 'at-rest'
+    context.sessions.get(ctx.sessionId)?.child ? undefined : 'at-rest',
+    options
   )
 }
 
@@ -80,7 +82,8 @@ export async function conversationCommandBlocked(
   ctx: ConversationCommandAdmissionContext,
   record: AgentSessionRecord,
   childWork: ConversationCommandChildWork | null,
-  admission?: 'at-rest' | 'handover'
+  admission?: 'at-rest' | 'handover',
+  options: { allowPromptPending?: boolean } = {}
 ): Promise<AgentSessionWireRefusal | null> {
   if (record.rewind?.phase === 'prepared' || record.rewind?.phase === 'provider-succeeded') {
     return blocked('rewindUnconfirmed', 'agent_session_rewind:outcome-unknown')
@@ -92,7 +95,7 @@ export async function conversationCommandBlocked(
   if (admission !== 'at-rest' && work.activeTurn) {
     return blocked('turnActive', 'Wait for the current turn to finish before using this command.')
   }
-  if (work.commandAdmission.promptPending) {
+  if (!options.allowPromptPending && work.commandAdmission.promptPending) {
     return blocked(
       'promptPending',
       'Resolve the pending question or approval before using this command.'

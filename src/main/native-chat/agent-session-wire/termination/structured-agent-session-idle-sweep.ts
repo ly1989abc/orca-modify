@@ -78,14 +78,15 @@ export type StructuredAgentSessionChildWorkReads = {
 /** Check turn, child, dispatch, held-send and prompt work without building a snapshot. */
 export function structuredAgentSessionChildHasOpenWork(
   reads: Omit<StructuredAgentSessionChildWorkReads, 'currentWork'>,
-  work: JournalWorkAnswer<'child-work'> | null
+  work: JournalWorkAnswer<'child-work'> | null,
+  options: { allowActionablePrompt?: boolean } = {}
 ): boolean {
   return (
     work?.activeTurn === true ||
     reads.childWorkOpen() ||
     reads.hasOpenDispatch?.() === true ||
     reads.providerHoldsDispatch() ||
-    work?.actionablePrompt === true
+    (!options.allowActionablePrompt && work?.actionablePrompt === true)
   )
 }
 

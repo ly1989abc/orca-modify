@@ -3,6 +3,7 @@ import type { StructuredAgentSessionHost } from '../host/structured-agent-sessio
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { agentSessionConversationCommandFields } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
 import type {
+  AgentSessionCompactionBranch,
   AgentSessionCompactionResult,
   AgentSessionCompactionSource
 } from '../../../../shared/agent-session/conversation-context/agent-session-compaction-result'
@@ -35,6 +36,8 @@ export type StructuredCompactionRuntime = {
   cancel: (sessionId: string) => void
   cancelReportWait: (sessionId: string) => void
   cancelCompletionWait: (sessionId: string) => void
+  scheduleCompactionRetry?: (sessionId: string, options: CompactionRequestOptions) => void
+  clearCompactionRetry?: (sessionId: string) => void
   isDisposed: () => boolean
 }
 
@@ -48,6 +51,8 @@ export type CompactionRequestOptions = {
   requestedAt?: number
   usedTokens?: number | null
   thresholdTokens?: number
+  branch?: AgentSessionCompactionBranch
+  dueAt?: number
   operationId?: string
 }
 
@@ -79,10 +84,15 @@ export async function sendStructuredAgentSessionCompaction(
   options: CompactionRequestOptions
 ): Promise<AgentSessionCompactionResult> {
   const context = runtime.ctx()
-  const base: Pick<AgentSessionCompactionResult, 'command' | 'source' | 'usedTokens'> = {
+  const base: Pick<
+    AgentSessionCompactionResult,
+    'command' | 'source' | 'usedTokens' | 'branch' | 'dueAt'
+  > = {
     command: 'compact',
     source: options.source,
-    ...(options.usedTokens !== undefined ? { usedTokens: options.usedTokens } : {})
+    ...(options.usedTokens !== undefined ? { usedTokens: options.usedTokens } : {}),
+    ...(options.branch !== undefined ? { branch: options.branch } : {}),
+    ...(options.dueAt !== undefined ? { dueAt: options.dueAt } : {})
   }
   const operationId =
     options.operationId ??
@@ -124,6 +134,8 @@ export async function sendStructuredAgentSessionCompaction(
     turnId: options.turnId,
     usedTokens: options.usedTokens ?? null,
     ...(options.thresholdTokens !== undefined ? { thresholdTokens: options.thresholdTokens } : {}),
+    ...(options.branch !== undefined ? { branch: options.branch } : {}),
+    ...(options.dueAt !== undefined ? { dueAt: options.dueAt } : {}),
     operationId
   })
   runtime.cancelReportWait(sessionId)
@@ -173,7 +185,7 @@ export async function sendStructuredAgentSessionCompaction(
         state: result.value.state,
         error: message
       })
-      watchCompactionCompletion(runtime, sessionId, operationId, options.source)
+      watchCompactionCompletion(runtime, sessionId, operationId, options.source, options)
       return { ...base, state: result.value.state, started: true, error: message }
     }
     auditInfo('compaction request completed', {
@@ -182,7 +194,7 @@ export async function sendStructuredAgentSessionCompaction(
       operationId,
       state: result.value.state
     })
-    watchCompactionCompletion(runtime, sessionId, operationId, options.source)
+    watchCompactionCompletion(runtime, sessionId, operationId, options.source, options)
     return { ...base, state: result.value.state, started: true }
   } catch (error) {
     runtime.releaseAfter.delete(sessionId)
@@ -210,7 +222,8 @@ function watchCompactionCompletion(
   runtime: StructuredCompactionRuntime,
   sessionId: string,
   operationId: string,
-  source: AgentSessionCompactionSource
+  source: AgentSessionCompactionSource,
+  options: CompactionRequestOptions
 ): void {
   runtime.cancelCompletionWait(sessionId)
   const turn = structuredAgentSessionCommandTurn(operationId)
@@ -243,9 +256,12 @@ function watchCompactionCompletion(
           sessionId,
           source,
           turnId: turn.turnId,
+          ...(options.branch !== undefined ? { branch: options.branch } : {}),
+          ...(options.dueAt !== undefined ? { dueAt: options.dueAt } : {}),
           usedTokensAfter: body.compaction?.tokensAfter ?? null
         })
         runtime.lastTriggerSource.delete(sessionId)
+        runtime.clearCompactionRetry?.(sessionId)
         return
       }
       const lifecycle = readAgentJournalTurn(
@@ -257,6 +273,18 @@ function watchCompactionCompletion(
       ) {
         close()
         runtime.lastTriggerSource.delete(sessionId)
+        runtime.ctx().deps.logger.warn('compaction failed', {
+          scope: COMPACTION_AUDIT_SCOPE,
+          sessionId,
+          source,
+          turnId: turn.turnId,
+          ...(options.branch !== undefined ? { branch: options.branch } : {}),
+          ...(options.dueAt !== undefined ? { dueAt: options.dueAt } : {}),
+          outcome: readAgentJournalTurnOutcome(lifecycle)
+        })
+        if (source !== 'cli') {
+          runtime.scheduleCompactionRetry?.(sessionId, { ...options, operationId: undefined })
+        }
       }
     } catch (error) {
       runtime.ctx().deps.logger.warn('could not audit compaction completion', {

@@ -26,22 +26,25 @@ export type StructuredCompactionTriggerRuntime = StructuredCompactionRuntime & {
   contextThresholdMinIntervalMs: () => number
 }
 
-function compactionOperationAt(snapshot: StructuredCompactionSnapshot): number | undefined {
+export function compactionOperationAt(snapshot: StructuredCompactionSnapshot): number | undefined {
   return snapshot.completedAt ?? snapshot.startedAt ?? snapshot.requestedAt
 }
 
-function auditCompactionSkip(
+export function auditCompactionSkip(
   runtime: StructuredCompactionTriggerRuntime,
   sessionId: string,
   turnId: string,
-  reason: string
+  reason: string,
+  meta: { source?: string; branch?: string; dueAt?: number } = {}
 ): void {
   runtime.ctx().deps.logger.info?.('compaction skipped', {
     scope: COMPACTION_AUDIT_SCOPE,
-    source: 'context-threshold',
+    source: meta.source ?? 'context-threshold',
     sessionId,
     turnId,
-    reason
+    reason,
+    ...(meta.branch !== undefined ? { branch: meta.branch } : {}),
+    ...(meta.dueAt !== undefined ? { dueAt: meta.dueAt } : {})
   })
 }
 

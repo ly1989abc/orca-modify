@@ -7,6 +7,7 @@ import {
   contextCompactionUsedTokens,
   contextThresholdCompactionDue
 } from './structured-agent-session-compaction-policy'
+import { idleCompactionDue } from './structured-agent-session-idle-compaction'
 
 describe('context-threshold compaction decisions', () => {
   it('defaults to 250k tokens and a two-hour minimum interval', () => {
@@ -104,5 +105,90 @@ describe('context-threshold compaction decisions', () => {
       now: 1_766_000_100_000
     })
     expect(parseAgentSessionOperationTimestamp(old)).toBe(1_766_000_100_000)
+  })
+})
+
+describe('idle compaction scheduling decisions', () => {
+  const HOUR = 60 * 60_000
+  const NOW = 10_000_000_000
+
+  it('keeps the known one-hour TTL path at 90% and applies the configured minimum context floor', () => {
+    const clock = { requestedAt: NOW - 10 * 60_000, ttlMs: HOUR, contextTokens: 300_000 }
+    expect(
+      idleCompactionDue({
+        clock,
+        now: NOW,
+        fallbackMinutes: 45,
+        minContextTokens: 250_000
+      })
+    ).toEqual({
+      branch: 'known-ttl-90%',
+      dueAt: clock.requestedAt + HOUR * 0.9,
+      expiresAt: clock.requestedAt + HOUR
+    })
+    // Below the configured floor the known-TTL path does not fall back to the idle floor.
+    expect(
+      idleCompactionDue({
+        clock: { ...clock, contextTokens: 220_000 },
+        now: NOW,
+        fallbackMinutes: 45,
+        minContextTokens: 250_000
+      })
+    ).toBeNull()
+    expect(
+      idleCompactionDue({
+        clock: { ...clock, contextTokens: 220_000 },
+        now: NOW,
+        fallbackMinutes: 45,
+        minContextTokens: 200_000
+      })?.branch
+    ).toBe('known-ttl-90%')
+  })
+
+  it('arms the idle fallback for a TTL-unknown chat at or above the context floor', () => {
+    expect(
+      idleCompactionDue({
+        clock: null,
+        now: NOW,
+        contextTokens: 250_000,
+        fallbackMinutes: 45,
+        minContextTokens: 250_000
+      })
+    ).toEqual({
+      branch: 'unknown-ttl-floor',
+      dueAt: NOW + 45 * 60_000,
+      expiresAt: null
+    })
+    // A five-minute cache is not a one-hour TTL: it takes the idle fallback too.
+    expect(
+      idleCompactionDue({
+        clock: { requestedAt: NOW, ttlMs: 5 * 60_000, contextTokens: 300_000 },
+        now: NOW,
+        fallbackMinutes: 45,
+        minContextTokens: 250_000
+      })
+    ).toEqual({
+      branch: 'unknown-ttl-floor',
+      dueAt: NOW + 45 * 60_000,
+      expiresAt: null
+    })
+    expect(
+      idleCompactionDue({
+        clock: null,
+        now: NOW,
+        contextTokens: 249_999,
+        fallbackMinutes: 45,
+        minContextTokens: 250_000
+      })
+    ).toBeNull()
+    expect(
+      idleCompactionDue({
+        clock: null,
+        now: NOW,
+        contextTokens: 300_000,
+        fallbackMinutes: 0,
+        minContextTokens: 250_000
+      })
+    ).toBeNull()
   })
 })

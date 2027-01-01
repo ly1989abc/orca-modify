@@ -280,7 +280,8 @@ async function commandBlocked(
     ctx,
     record,
     compactionChildWork(capabilities, childWork),
-    'handover'
+    'handover',
+    { allowPromptPending: body.command?.idle === true }
   )
   return refusal
     ? agentSessionFailureFact('commandRefused', { refusal: agentSessionRefusalReference(refusal) })

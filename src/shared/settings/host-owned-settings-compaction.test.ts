@@ -25,4 +25,40 @@ describe('host-owned native chat context compaction threshold', () => {
     })
     expect(() => SettingsUpdate.parse({ nativeChatContextCompactionTokens: -1 })).toThrow()
   })
+
+  it('declares the four idle-compaction settings as host-owned with their defaults and ranges', () => {
+    const defaults = projectHostOwnedSettings({})
+    expect(defaults.nativeChatIdleCompactionFallbackMinutes).toBe(45)
+    expect(defaults.nativeChatIdleCompactionMinContextTokens).toBe(250_000)
+    expect(defaults.nativeChatContextCompactionMinIntervalMinutes).toBe(120)
+    expect(defaults.nativeChatThresholdCompactionDelayMinutes).toBe(5)
+    expect(settingScope('nativeChatIdleCompactionFallbackMinutes')).toBe('host')
+    expect(settingScope('nativeChatIdleCompactionMinContextTokens')).toBe('host')
+    expect(settingScope('nativeChatContextCompactionMinIntervalMinutes')).toBe('host')
+    expect(settingScope('nativeChatThresholdCompactionDelayMinutes')).toBe('host')
+    expect(defaults.hostSettingWrites).toContain('nativeChatIdleCompactionFallbackMinutes')
+    expect(defaults.hostSettingWrites).toContain('nativeChatIdleCompactionMinContextTokens')
+    expect(defaults.hostSettingWrites).toContain('nativeChatContextCompactionMinIntervalMinutes')
+    expect(defaults.hostSettingWrites).toContain('nativeChatThresholdCompactionDelayMinutes')
+
+    expect(
+      SettingsUpdate.parse({
+        nativeChatIdleCompactionFallbackMinutes: 0,
+        nativeChatIdleCompactionMinContextTokens: 1_000,
+        nativeChatContextCompactionMinIntervalMinutes: 1,
+        nativeChatThresholdCompactionDelayMinutes: 0
+      })
+    ).toEqual({
+      nativeChatIdleCompactionFallbackMinutes: 0,
+      nativeChatIdleCompactionMinContextTokens: 1_000,
+      nativeChatContextCompactionMinIntervalMinutes: 1,
+      nativeChatThresholdCompactionDelayMinutes: 0
+    })
+    expect(() => SettingsUpdate.parse({ nativeChatIdleCompactionFallbackMinutes: 721 })).toThrow()
+    expect(() => SettingsUpdate.parse({ nativeChatIdleCompactionMinContextTokens: 0 })).toThrow()
+    expect(() =>
+      SettingsUpdate.parse({ nativeChatContextCompactionMinIntervalMinutes: 0 })
+    ).toThrow()
+    expect(() => SettingsUpdate.parse({ nativeChatThresholdCompactionDelayMinutes: 61 })).toThrow()
+  })
 })
