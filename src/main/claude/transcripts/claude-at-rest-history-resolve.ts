@@ -33,13 +33,42 @@ async function lstatEntry(
 export async function resolveAdmittedClaudeTranscriptPath(
   admittedHome: string,
   providerSessionId: string,
-  cwd: string | undefined,
+  cwd: string | readonly string[] | undefined,
   signal: AbortSignal,
   assertCurrent?: () => void
 ): Promise<AtRestHistoryResolveResult> {
-  if (!cwd?.trim()) {
+  const cwds = (typeof cwd === 'string' ? [cwd] : (cwd ?? []))
+    .map((value) => value?.trim())
+    .filter((value): value is string => Boolean(value))
+  if (cwds.length === 0) {
     return { kind: 'unavailable' }
   }
+  let unavailable = false
+  for (const candidateCwd of new Set(cwds)) {
+    const resolved = await resolveClaudeTranscriptInCwd(
+      admittedHome,
+      providerSessionId,
+      candidateCwd,
+      signal,
+      assertCurrent
+    )
+    if (resolved.kind === 'found') {
+      return resolved
+    }
+    if (resolved.kind === 'unavailable') {
+      unavailable = true
+    }
+  }
+  return unavailable ? { kind: 'unavailable' } : { kind: 'missing' }
+}
+
+async function resolveClaudeTranscriptInCwd(
+  admittedHome: string,
+  providerSessionId: string,
+  cwd: string,
+  signal: AbortSignal,
+  assertCurrent?: () => void
+): Promise<AtRestHistoryResolveResult> {
   const projectsDir = join(admittedHome, 'projects')
   const fileName = `${providerSessionId}.jsonl`
   let transcriptPath: string | undefined

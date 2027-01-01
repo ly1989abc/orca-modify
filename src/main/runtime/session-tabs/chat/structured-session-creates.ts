@@ -134,7 +134,8 @@ export class StructuredSessionCreates {
             (source) => this.host.cliSources.routeOf(source)
           )
         : undefined)
-    const hostLaunchDirectory = await this.resolveBotHostLaunchDirectory(input.worktree)
+    const hostLaunchDirectory =
+      input.hostLaunchDirectory ?? (await this.resolveBotHostLaunchDirectory(input.worktree))
     // A fork runs where its source runs, and an adopted conversation where it was saved.
     const resolved = input.forkFrom
       ? await resolveStructuredAgentSessionForkIntent({

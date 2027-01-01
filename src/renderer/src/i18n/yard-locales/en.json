@@ -40,7 +40,9 @@
         "soulUpdateDescription": "Stop re-injecting SOUL.md when it changes mid-chat. Memory updates stay."
       },
       "itemChatAutoClose": "Close a finished side chat when its item closes",
-      "itemChatAutoCloseDescription": "When an item is done or canceled, close its chat once it is idle and owes nothing. Pinned chats and chats with live work stay open."
+      "itemChatAutoCloseDescription": "When an item is done or canceled, close its chat once it is idle and owes nothing. Pinned chats and chats with live work stay open.",
+      "reuseProjectChatCwd": "Share the project’s Claude memory with side chats in worktrees",
+      "reuseProjectChatCwdDescription": "A new side chat or worker running in a worktree still edits and runs commands in that worktree, but Claude files its session and project memory under the project’s main checkout so it can be resumed there and shared with the project’s main chat."
     },
     "experimental": {
       "bunAotRuntime": {

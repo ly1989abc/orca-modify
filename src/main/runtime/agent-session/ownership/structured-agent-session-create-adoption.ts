@@ -33,6 +33,8 @@ import {
 
 export type StructuredAgentSessionCreateIntentInput = {
   seedSource?: 'chat' | 'configured'
+  /** Explicit folder for this chat, overriding the workspace's ordinary launch directory. */
+  hostLaunchDirectory?: string
   envelope: { sessionId: string; clientOperationId: string }
   worktree: string
   agent: StructuredAgentId

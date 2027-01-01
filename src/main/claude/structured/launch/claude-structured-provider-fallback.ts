@@ -15,7 +15,10 @@ import {
   isClaudeUncheckedActionsResult
 } from '../../../../shared/native-chat/transcript/notices/claude-unchecked-actions-result'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import { PROVIDER_FRAME_PAYLOAD_LIMITS } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import {
+  boundPayload,
+  PROVIDER_FRAME_PAYLOAD_LIMITS
+} from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { CLAUDE_STREAM_JSON_FRAME_KINDS } from '../../../native-chat/agent-session-wire/providers/claude-stream-json-frame-schema'
 import {
   type UnhandledProviderFrameJournalItemOptions,
@@ -42,6 +45,10 @@ import {
   claudeApiRetryRowBody,
   createClaudeApiRetryRuns
 } from '../journal/claude-api-retry-row'
+import {
+  CLAUDE_MODEL_SWITCH_FRAME_KIND,
+  readClaudeModelSwitchFrame
+} from '../../../router-gateway/worker-model-fallback'
 import {
   CLAUDE_INFORMATIONAL_FRAME_KIND,
   claudeInformationalRowBody
@@ -188,6 +195,36 @@ export function createClaudeProviderFrameFallback(
         sink.appendItem(identity, body, rowOptions)
         sink.publish()
         return true
+      }
+      if (kind === CLAUDE_MODEL_SWITCH_FRAME_KIND) {
+        const swap = readClaudeModelSwitchFrame(payload)
+        if (swap) {
+          beforeAppend?.()
+          const identity = {
+            provider: 'orca',
+            clientMessageId: `provider-frame:claude:${acquisitionId}:${sequence}`
+          } as const
+          let serialized = ''
+          try {
+            serialized = JSON.stringify(payload) ?? ''
+          } catch {
+            serialized = ''
+          }
+          const body: AgentJournalStatusItem = {
+            kind: 'status',
+            tone: 'notice',
+            text: claudeModelFallbackText({ from: swap.from, to: swap.to }),
+            presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+            providerFrame: {
+              provider: 'claude',
+              kind,
+              payload: boundPayload(serialized, PROVIDER_FRAME_PAYLOAD_LIMITS)
+            }
+          }
+          sink.appendItem(identity, body, stamp?.(identity, body) ?? { turnScope: turnScope() })
+          sink.publish()
+          return true
+        }
       }
       if (kind === CLAUDE_INFORMATIONAL_FRAME_KIND) {
         const body = claudeInformationalRowBody(claudeRecord(payload) ?? {})

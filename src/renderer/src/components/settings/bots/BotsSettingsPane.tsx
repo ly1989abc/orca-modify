@@ -20,6 +20,7 @@ import { useBotSettingsAccounts, useBotSettingsComputers } from './bot-settings-
 import { BotTlCreateSettings } from './BotTlCreateSettings'
 import { BotTurnInjectionTrimSettings } from './BotTurnInjectionTrimSettings'
 import { BotItemChatAutoCloseSetting } from './BotItemChatAutoCloseSetting'
+import { ReuseProjectChatCwdSetting } from './ReuseProjectChatCwdSetting'
 import { BotAccountGroup, BotComputerGroup } from './BotSettingsGroups'
 import { BotWorkChoiceDefaultRows } from './BotWorkChoiceRows'
 
@@ -130,6 +131,9 @@ export function BotsSettingsPane({
         ) : null}
         {!blocked ? (
           <BotItemChatAutoCloseSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+        {!blocked ? (
+          <ReuseProjectChatCwdSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
       </SettingsGroup>
       {showCleanup ? (

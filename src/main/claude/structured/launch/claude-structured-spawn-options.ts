@@ -35,13 +35,15 @@ export type ClaudeStructuredSpawnOptions = {
   suggestionsAllowed?: boolean
   /** Background compaction value baked into launch settings, when any. */
   backgroundCompactionApplied?: boolean
+  /** Worker session whose model API failures are audited (item 197). */
+  worker?: true
 } & Partial<Pick<ClaudeSession, 'cliFlag' | 'flagSettingsControl'>>
 
 /** Pass SDK-valid saved choices through; let the installed CLI reject unsupported values. */
 export function claudeStructuredSpawnOptions(input: {
   launch: Pick<
     ClaudeStructuredLaunch,
-    'options' | 'resumesTranscript' | 'readOnly' | 'backgroundCompaction'
+    'options' | 'resumesTranscript' | 'readOnly' | 'backgroundCompaction' | 'workerModelFallback'
   >
   saved: Readonly<Record<string, string>> | undefined
   effortFlag: ClaudeCliFlagFact
@@ -51,7 +53,8 @@ export function claudeStructuredSpawnOptions(input: {
   const options = new Map<string, string>()
   let sdkOptions: ClaudeStructuredSdkOptions = { ...input.launch.options }
   let fastModeAtStart = false
-  const model = saved.get('model')
+  const workerPrimary = input.launch.workerModelFallback?.primaryModel
+  const model = workerPrimary ?? saved.get('model')
   if (model !== undefined) {
     options.set('model', model)
     sdkOptions = { ...withoutConfiguredFlag(sdkOptions, 'model'), model }
@@ -98,7 +101,8 @@ export function claudeStructuredSpawnOptions(input: {
     fastModeAtStart,
     savedPlan: input.saved?.interactionMode === 'plan',
     suggestionsAllowed: sdkOptions.promptSuggestions === true,
-    ...(backgroundCompactionApplied !== undefined ? { backgroundCompactionApplied } : {})
+    ...(backgroundCompactionApplied !== undefined ? { backgroundCompactionApplied } : {}),
+    ...(input.launch.workerModelFallback ? { worker: true as const } : {})
   }
 }
 
@@ -129,6 +133,8 @@ export function adoptClaudeStructuredSpawnOptions(
   const configuredModel = typeof extraArgs?.model === 'string' ? extraArgs.model : undefined
   session.launchIntent = {
     model: spawn.sdkOptions.model ?? configuredModel,
+    ...(spawn.sdkOptions.fallbackModel ? { fallbackModel: spawn.sdkOptions.fallbackModel } : {}),
+    ...(spawn.worker ? { worker: true as const } : {}),
     permissionMode: claudeLaunchSkipsPermissions(spawn.sdkOptions)
       ? 'bypassPermissions'
       : permissionMode

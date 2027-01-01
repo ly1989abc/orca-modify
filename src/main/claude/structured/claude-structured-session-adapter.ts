@@ -35,7 +35,10 @@ import { claudePromptCancelRoute } from './journal/claude-structured-prompt-repl
 import { claudeForkForRewind } from '../transcripts/claude-rewind-fork'
 import { copyClaudeConversation } from '../transcripts/claude-conversation-copy'
 import * as claudeGoneRun from '../transcripts/claude-gone-run-catch-up'
-import { createClaudeAtRestHistoryReconciler } from '../transcripts/claude-at-rest-history'
+import {
+  createClaudeAtRestHistoryReconciler,
+  type ClaudeAtRestHistoryReconciler
+} from '../transcripts/claude-at-rest-history'
 import { ClaudeConversationNaming } from '../conversation-naming/claude-conversation-naming'
 import { syncClaudePromptSuggestionPause } from './claude-prompt-suggestion-pause'
 import { ClaudePromptSuggestionReaders } from './claude-prompt-suggestion-readers'
@@ -54,10 +57,15 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     () => this.deps.now?.() ?? Date.now()
   )
   private readonly childWork: ClaudeChildWorkPublisher
-  private readonly atRestHistory = createClaudeAtRestHistoryReconciler()
+  private readonly atRestHistory: ReturnType<typeof createClaudeAtRestHistoryReconciler>
 
   constructor(private readonly deps: claudeState.ClaudeStructuredSessionAdapterDeps) {
     const { namingInputs: snapshot, requestTimeoutMs: timeoutMs } = deps
+    this.atRestHistory = createClaudeAtRestHistoryReconciler(
+      deps.resolveSessionProjectDirectory
+        ? { resolveProjectDirectory: deps.resolveSessionProjectDirectory }
+        : undefined
+    )
     this.childWork = new ClaudeChildWorkPublisher(deps, (id) => this.sessions.get(id))
     this.naming = snapshot && new ClaudeConversationNaming({ snapshot, timeoutMs })
     this.atRestCommands = deps.atRestCommands
@@ -170,9 +178,12 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   ) => copyClaudeConversation(input, (await this.deps.resolveLaunchEnv?.()) ?? {})
   catchUpGoneRun = claudeGoneRun.catchUpClaudeGoneRun
   proveGoneRunUsageLimit = claudeGoneRun.proveClaudeGoneRunUsageLimit
-  proveExternalHistoryAdvance = this.atRestHistory.proveAdvance
-  reconcileAtRestHistory = this.atRestHistory.reconcile
-  forgetAtRestHistory = this.atRestHistory.forget
+  proveExternalHistoryAdvance: ClaudeAtRestHistoryReconciler['proveAdvance'] = (input) =>
+    this.atRestHistory.proveAdvance(input)
+  reconcileAtRestHistory: ClaudeAtRestHistoryReconciler['reconcile'] = (input) =>
+    this.atRestHistory.reconcile(input)
+  forgetAtRestHistory: ClaudeAtRestHistoryReconciler['forget'] = (sessionId) =>
+    this.atRestHistory.forget(sessionId)
   stopProviderNaming = (): void => this.naming?.stop()
   nameProviderConversation: StructuredAgentSessionAdapter['nameProviderConversation'] = (input) =>
     this.naming?.accept(input)

@@ -6,12 +6,18 @@ import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import {
   clearChatWorkerModelWaitStalls,
+  reportChatWorkerModelWait,
   reportChatWorkerModelWaitElapsed,
   ChatWorkerRetryNote,
   type ChatWorkerModelWaitDeps,
   type ChatWorkerModelWaitReportState
 } from './chat-worker-model-wait-report'
 import { WORKER_MODEL_WAIT_MS, WORKER_QUIET_TOOL_WAIT_MS } from './worker-model-wait-report'
+import {
+  CLAUDE_MODEL_SWITCH_FRAME_KIND,
+  readClaudeModelSwitchFrame,
+  type ClaudeModelSwitch
+} from '../../../../router-gateway/worker-model-fallback'
 
 export type { ChatModelWaitJournal } from './chat-model-wait-journal'
 
@@ -36,6 +42,14 @@ type Watch = ChatWorkerModelWaitReportState & {
 }
 
 type Timer = (run: () => void, delayMs: number) => () => void
+
+function parseModelSwitchPayload(head: string): ClaudeModelSwitch | null {
+  try {
+    return readClaudeModelSwitchFrame(JSON.parse(head))
+  } catch {
+    return null
+  }
+}
 
 const unrefTimer: Timer = (run, delayMs) => {
   const timer = setTimeout(run, delayMs)
@@ -254,6 +268,18 @@ export class ChatWorkerModelWait {
       watch.lastRetry = body.text
       watch.retry.record(this.deps, sessionId, watch, watch.turnKey, body.text)
       return
+    }
+    if (body.kind === 'status' && body.providerFrame?.kind === CLAUDE_MODEL_SWITCH_FRAME_KIND) {
+      const swap = parseModelSwitchPayload(body.providerFrame.payload.head)
+      if (swap) {
+        watch.retry.end()
+        reportChatWorkerModelWait(this.deps, sessionId, watch, {
+          kind: 'switched',
+          stretchKey: `${watch.turnKey}:${swap.to}`,
+          modelSwitch: { from: swap.from, to: swap.to }
+        })
+        return
+      }
     }
     if (body.kind === 'tool-call' && body.state === 'running') {
       if (body.name === 'wait_agent') {

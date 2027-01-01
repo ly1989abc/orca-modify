@@ -55,6 +55,10 @@ export type ClaudeAutoUnsettled =
 export type ClaudeStructuredSessionAdapterDeps = {
   namingInputs?: (record: AgentSessionRecord) => Promise<ClaudeNamingInputs>
   namingRecord?: (sessionId: string) => AgentSessionRecord | null | undefined
+  /** The project checkout a local worktree chat files Claude state under (item 198). */
+  resolveSessionProjectDirectory?: (
+    record: Pick<AgentSessionRecord, 'location' | 'sessionId'>
+  ) => Promise<string | null>
   atRestCommands?: ClaudeAtRestCommandCatalog
   resolveLaunch: (input: StructuredLaunchRequest) => Promise<ClaudeStructuredLaunch>
   resolveLaunchEnv?: () => Promise<Record<string, string>> | Record<string, string>
@@ -127,12 +131,20 @@ export type ClaudeSession = ClaudeHeldSendState & {
   reportedModelMutation: number
   /** A session-scope refusal fallback this process runs until an accepted model write; a pick awaits its turn. */
   modelFallback?: { model: string; replaced: string; picked?: true }
+  /** The provider's in-flight API retry, for the fallback audit and cooldown (item 197). */
+  providerRetry?: { attempts: number; maxRetries?: number; error?: string }
   /** Options whose recorded value the provider reported, not merely accepted. */
   confirmedOptions: Set<string>
   /** Inputs carried by launch or accepted controls, independent of provider reports. */
   appliedInputOptions: Map<string, string>
   /** What Orca put on this process's command line, and the mode it opened in; this process only. */
-  launchIntent?: { permissionMode?: string; model?: string }
+  launchIntent?: {
+    permissionMode?: string
+    model?: string
+    fallbackModel?: string
+    /** A worker session, whose model API failures are audited even without a fallback chain. */
+    worker?: true
+  }
   /** The chat was saved in Plan when this process was acquired. */
   savedPlan?: boolean
   /** A kept agent's mode for its next message: picked since it launched, or never written yet. */
