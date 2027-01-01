@@ -13,8 +13,8 @@ Usage:
   node tests/tools/win-update-e2e/run.mjs --from-release <tag> --to-release <tag> --expect <profile>
 
 Installer source (version N, then N+1) — path or release tag on each side:
-  --from <path>            Local orca-windows-setup.exe for the base version (N)
-  --to <path>              Local orca-windows-setup.exe for the update (N+1)
+  --from <path>            Local yard-windows-setup.exe for the base version (N)
+  --to <path>              Local yard-windows-setup.exe for the update (N+1)
   --from-release <tag>     Download N's setup asset via gh (e.g. v1.4.124-rc.9)
   --to-release <tag>       Download N+1's setup asset via gh
 
@@ -55,7 +55,7 @@ Options:
                            (--updated /S) instead of as a manual /S install
   --daemon-fallback        Launch the app with a LOCALAPPDATA too deep for the
                            relocated daemon host, so the terminal daemon runs
-                           from the install folder's Orca.exe
+                           from the install folder's Yard.exe
   -h, --help               Show this help
 `
 

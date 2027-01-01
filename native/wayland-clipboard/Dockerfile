@@ -5,6 +5,7 @@ RUN set -eux; \
     printf 'Acquire::Retries "2";\nAcquire::http::Timeout "15";\n' > /etc/apt/apt.conf.d/99-orca-mirror; \
     updated=0; \
     for mirror in mit default; do \
+      rm -rf /var/lib/apt/lists/*; \
       cp /tmp/sources.list.orig /etc/apt/sources.list; \
       if [ "$mirror" = mit ]; then \
         archive=http://mirrors.mit.edu/ubuntu; \

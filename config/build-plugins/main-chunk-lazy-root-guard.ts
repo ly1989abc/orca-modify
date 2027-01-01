@@ -4,6 +4,7 @@ import {
   ORCHESTRATION_DB_ROOT_SUFFIXES,
   PACKED_BACKEND_AGENT_SESSION_CHUNK,
   PACKED_BACKEND_ORCHESTRATION_DB_CHUNK,
+  PACKED_WORKER_ORCHESTRATION_DB_INIT_CHUNK,
   RENDERER_RECOVERY_ROOT_SUFFIXES
 } from './main-chunk-classification-rules'
 import {
@@ -113,7 +114,8 @@ export function assertIsolatedLazyChunks(
         dep !== chunk &&
         !('allowed' in isolated && isolated.allowed.has(dep.name)) &&
         (dep.name.startsWith(PACKED_BACKEND_LAZY_CHUNK_PREFIX) ||
-          dep.name.startsWith(PACKED_LAZY_CHUNK_PREFIX))
+          dep.name.startsWith(PACKED_LAZY_CHUNK_PREFIX) ||
+          dep.name === PACKED_WORKER_ORCHESTRATION_DB_INIT_CHUNK)
     )
     if (leaked.length > 0) {
       throw new Error(

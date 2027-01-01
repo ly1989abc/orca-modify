@@ -4,6 +4,8 @@ import {
   PACKED_BACKEND_AGENT_SESSION_CHUNK,
   PACKED_BACKEND_ORCHESTRATION_DB_CHUNK,
   PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK,
+  PACKED_WORKER_ORCHESTRATION_DB_INIT_CHUNK,
+  PACKED_WORKER_ORCHESTRATION_DB_SCHEMA_CHUNK,
   TERMINAL_EMULATION_CHUNK
 } from './main-chunk-classification-rules'
 import {
@@ -162,7 +164,8 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-worker-zodfree', priority: 31 },
   { name: 'packed-workers-pdf', priority: 30 },
   { name: 'packed-workers-startup', priority: 28 },
-  { name: 'packed-worker-orchestration-db-init', priority: 27 },
+  { name: PACKED_WORKER_ORCHESTRATION_DB_SCHEMA_CHUNK, priority: 27.5 },
+  { name: PACKED_WORKER_ORCHESTRATION_DB_INIT_CHUNK, priority: 27 },
   { name: 'packed-workers-desktop', priority: 26 },
   { name: 'packed-workers', priority: 25 },
   { name: 'packed-backend-bootstrap', priority: 24.8 },

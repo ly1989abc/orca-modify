@@ -48,7 +48,7 @@
 1 src/main/plugins/development/plugin-service-housekeeping.ts
 1 src/main/plugins/installation/plugin-git-repository.ts
 1 src/main/remote-policies/release-asset-policy-live-update.ts
-1 src/main/router-gateway/router-health.ts # router gateway health monitor probes the configured gateway every 5s while started; stop() clears it
+1 src/main/router-gateway/router-health.ts # why: router gateway health monitor probes the configured gateway every 5s while started; stop() clears it
 1 src/main/runtime/agent-state-rules/agent-state-rules-live-update.ts
 3 src/main/runtime/mobile-cloud-relay/control-channel/relay-control-liveness.ts
 1 src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts
