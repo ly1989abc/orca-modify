@@ -72,6 +72,7 @@ import type { BotsTlCreateGlobalSettings } from './bots-tl-create-settings'
 import type { BotInjectionTrimGlobalSettings } from './bot-injection-trim-settings'
 import type { BotItemChatAutoCloseGlobalSettings } from './bot-item-chat-autoclose-settings'
 import type { BotClaudeConfigIsolationGlobalSettings } from './bot-claude-config-isolation-settings'
+import type { ReuseProjectChatCwdGlobalSettings } from './reuse-project-chat-cwd-settings'
 import type { RouterGatewayGlobalSettings } from './router-gateway-settings'
 import type { YardMemoryGlobalSettings } from './yard-memory-settings'
 
@@ -94,6 +95,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   BotInjectionTrimGlobalSettings &
   BotItemChatAutoCloseGlobalSettings &
   BotClaudeConfigIsolationGlobalSettings &
+  ReuseProjectChatCwdGlobalSettings &
   UncHostGlobalSettings &
   TerminalDividerSettings &
   TerminalPredictiveEchoGlobalSettings &

@@ -63,6 +63,8 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   envelope: AgentSessionMutationEnvelope
   worktree: string
   agent: StructuredAgentId
+  /** Explicit folder for this chat, overriding the workspace's ordinary launch directory. */
+  hostLaunchDirectory?: string
   caller: StructuredAgentSessionCaller
   forkFrom?: { sessionId: string; throughItemId: string }
   resumeFrom?: StructuredAgentSessionResumeSource
@@ -100,6 +102,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     envelope: args.envelope,
     worktree: args.worktree,
     agent: args.agent,
+    ...(args.hostLaunchDirectory ? { hostLaunchDirectory: args.hostLaunchDirectory } : {}),
     callerKey: args.caller.callerKey,
     structuredAgentCliSourceEvidence,
     ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
@@ -288,6 +291,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
   envelope: AgentSessionMutationEnvelope
   worktree: string
   agent: StructuredAgentId
+  hostLaunchDirectory?: string
   activate: boolean
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>

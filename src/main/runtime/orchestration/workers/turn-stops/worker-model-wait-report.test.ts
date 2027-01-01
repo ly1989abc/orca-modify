@@ -11,6 +11,10 @@ import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
 import { modelWaitLastSeenLine } from './worker-model-wait-report'
+import {
+  boundPayload,
+  PROVIDER_FRAME_PAYLOAD_LIMITS
+} from '../../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import '../../../../agent-hooks/server/agent-hook-server'
 
@@ -142,6 +146,64 @@ describe('the model-wait notice', () => {
     expect(waiting.body).toContain('10 min')
     expectOnlySanitized([waiting.body, waiting.payload ?? ''], inside, past)
 
+    watch.dispose()
+    db.close()
+  })
+  it('reports an automatic model switch on the dispatch and replaces the retry note', async () => {
+    const db = new OrchestrationDb(':memory:')
+    const run = db.runs.createRun({
+      objective: 'ship',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+    })
+    const handle = formatOrcaSessionAddress(SESSION)
+    const taskId = db.tasks.createTask({ spec: 'work', runId: run.id }).id
+    const dispatchId = createRootDispatch(db, taskId, handle).id
+    const feed: { onItems?: Parameters<ChatModelWaitJournal['observe']>[1] } = {}
+    const journal: ChatModelWaitJournal = {
+      observe: (_sessionId, listener) => {
+        feed.onItems = listener
+        return () => {}
+      }
+    }
+    const watch = new ChatWorkerModelWait(
+      { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
+      journal
+    )
+    watch.observe(SESSION, 'working')
+    const retryBody: AgentJournalItemBody = {
+      kind: 'status',
+      tone: 'warning',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the status row brands its retry sentence.
+      text: 'retrying' as AgentSessionFailureSentence,
+      failure: { kind: 'providerRetrying' }
+    }
+    const switchFrame = {
+      type: 'system',
+      subtype: 'model_fallback',
+      original_model: 'model-a',
+      fallback_model: 'model-b',
+      trigger: 'overloaded'
+    }
+    const switchBody: AgentJournalItemBody = {
+      kind: 'status',
+      tone: 'notice',
+      text: 'Claude switched models: model-a → model-b.',
+      providerFrame: {
+        provider: 'claude',
+        kind: 'message:system:model_fallback',
+        payload: boundPayload(JSON.stringify(switchFrame), PROVIDER_FRAME_PAYLOAD_LIMITS)
+      }
+    }
+    feed.onItems?.([
+      { itemId: 'retry-1', body: retryBody, revision: 1, sequence: 1, observedAt: Date.now() },
+      { itemId: 'switch-1', body: switchBody, revision: 2, sequence: 2, observedAt: Date.now() }
+    ])
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(db.dispatches.getDispatchContextById(dispatchId)?.progress_note).toBe(
+      'Switched model: model-a → model-b'
+    )
     watch.dispose()
     db.close()
   })

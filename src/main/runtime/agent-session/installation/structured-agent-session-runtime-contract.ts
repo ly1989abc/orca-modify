@@ -1,6 +1,7 @@
 import type { ApprovalCoordinator } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-coordinator-approval-hold'
 import type { TargetAccount } from '../launch/structured-agent-account-route'
 import type { StructuredAgentLaunchSources } from '../launch/structured-agent-launch-composition'
+import type { StructuredSessionProjectDirectoryRecord } from '../launch/structured-session-project-directory'
 import type { SessionEnvResolver } from '../launch/structured-session-env-resolver'
 import type { PiExtensionPolicy } from '../../../pi/rpc/launch/pi-chat-roster'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
@@ -48,6 +49,15 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** Key id this host's claims are minted under. */
   claimKeyId: string
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  /** See `StructuredAgentLaunchSources.resolveProjectDirectory`. */
+  resolveSessionProjectDirectory?: (
+    record: StructuredSessionProjectDirectoryRecord
+  ) => Promise<string | null>
+  /** Claude worker fallback models, in order, for a launch whose primary model fails (item 197). */
+  resolveSessionModelFallback?: (
+    record: AgentSessionRecord,
+    model: string
+  ) => Promise<readonly string[]>
   createWorkspacePathResolver?: () => (workspaceId: string) => Promise<string | null>
   resolveCodexCommand?: (options?: {
     pathEnv?: string | null

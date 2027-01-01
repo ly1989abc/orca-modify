@@ -11,6 +11,7 @@ import { claudeProviderHandleLink } from '../../../claude/structured/lifecycle/c
 import type { StructuredAgentSessionLifecycleEvent } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
+import type { StructuredSessionProjectDirectoryRecord } from '../launch/structured-session-project-directory'
 import {
   ClaudeAtRestCommandCatalog,
   type ClaudeAtRestCommandsDeps
@@ -32,6 +33,10 @@ import {
 export type StructuredClaudeRuntimeAdapterDeps = {
   store: AgentSessionRecordStore
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  /** The project checkout a local worktree chat files Claude state under (item 198). */
+  resolveSessionProjectDirectory?: (
+    record: StructuredSessionProjectDirectoryRecord
+  ) => Promise<string | null>
   resolveAccountHome?: ClaudeAtRestCommandsDeps['resolveAccountHome']
   resolveLaunch: ClaudeStructuredSessionAdapterDeps['resolveLaunch']
   namingInputs?: ClaudeStructuredSessionAdapterDeps['namingInputs']
@@ -113,6 +118,9 @@ export function createStructuredClaudeRuntimeAdapter(
       ...(deps.atRestDiscovery ? { discovery: deps.atRestDiscovery } : {})
     }),
     resolveLaunch: deps.resolveLaunch,
+    ...(deps.resolveSessionProjectDirectory
+      ? { resolveSessionProjectDirectory: deps.resolveSessionProjectDirectory }
+      : {}),
     ...(deps.resolveClaudeLaunchEnv ? { resolveLaunchEnv: deps.resolveClaudeLaunchEnv } : {}),
     ...(deps.bindAccountRateLimits ? { bindAccountRateLimits: deps.bindAccountRateLimits } : {}),
     ...(deps.namingInputs

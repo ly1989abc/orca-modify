@@ -129,6 +129,7 @@ export function adoptClaudeStructuredSpawnOptions(
   const configuredModel = typeof extraArgs?.model === 'string' ? extraArgs.model : undefined
   session.launchIntent = {
     model: spawn.sdkOptions.model ?? configuredModel,
+    ...(spawn.sdkOptions.fallbackModel ? { fallbackModel: spawn.sdkOptions.fallbackModel } : {}),
     permissionMode: claudeLaunchSkipsPermissions(spawn.sdkOptions)
       ? 'bypassPermissions'
       : permissionMode

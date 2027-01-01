@@ -46,6 +46,10 @@ import { migrateBotChatsOnStartup } from '../../../bots/bot-chat-workspace-start
 import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
 import { workspaceRecordGone } from '../../workspaces/catalog/workspace-record-gone'
 import { resolveHostOwnedSetting } from '../../../../shared/settings/host-owned-settings'
+import {
+  resolveSessionModelFallbackForHost,
+  resolveSessionProjectDirectoryForHost
+} from './runtime-worker-launch-bindings'
 import { reportKeptWorkerExit } from '../../orchestration/workers/turn-stops/restart-worker-stop-report'
 import type { StructuredAgentSessionLaunchContinuation } from '../lifecycle/structured-agent-session-launch-continuation'
 
@@ -161,6 +165,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       hostId: LOCAL_EXECUTION_HOST_ID,
       claimKeyId: context.claimKeyId,
       logger,
+      resolveSessionProjectDirectory: resolveSessionProjectDirectoryForHost(context),
+      resolveSessionModelFallback: resolveSessionModelFallbackForHost(context),
       migrateBotChatsToWorkspaces: (recordStore) =>
         migrateBotChatsOnStartup({
           store: context.requireStore(),

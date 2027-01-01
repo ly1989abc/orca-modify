@@ -15,6 +15,7 @@ export type ClaudeStructuredSdkOptions = Pick<
   | 'additionalDirectories'
   | 'plugins'
   | 'model'
+  | 'fallbackModel'
   | 'effort'
   | 'allowDangerouslySkipPermissions'
   | 'settings'

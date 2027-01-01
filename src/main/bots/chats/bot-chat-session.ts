@@ -51,6 +51,12 @@ import {
   type BotSessionTabHost
 } from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
+import {
+  resolveReuseProjectChatCwd,
+  type ReuseProjectChatCwdSettingsInput
+} from '#shared/settings/reuse-project-chat-cwd-settings'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { botSideChatReuseProjectMainCwd } from './bot-side-chat-project-cwd'
 
 export type BotChatHost = StructuredAgentTurnHost &
   BotHomeHost &
@@ -278,6 +284,13 @@ export async function startBotSession(
     ...(permissionMode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode } : {})
   }
   const host = botStructuredHost(runtime, input.refuseDuringShutdown)
+  const hostLaunchDirectory = await reuseProjectMainChatCwd(
+    runtime,
+    host,
+    bot,
+    sessionId,
+    settings()
+  )
   // A chat the owner made in a teammate's workspace is listed there, as theirs are: no host tab.
   const create =
     input.background ||
@@ -297,6 +310,7 @@ export async function startBotSession(
     },
     worktree: botWorkspaceSelector(bot),
     agent: bot.agent,
+    ...(hostLaunchDirectory ? { hostLaunchDirectory } : {}),
     // Whom it acts for names its tab's person; background work has none.
     person: input.background ? 'no-one' : actsForTabPerson(bot, input.actsFor.actsFor),
     // A picked model replaces the default selection, so a default effort for another model never rides along.
@@ -325,6 +339,47 @@ export async function startBotSession(
     throw new BotSessionRefusedError(bot.agent, created.refusal)
   }
   return sessionId
+}
+
+/** A side chat's cwd: the project main chat's (the bot's Home Chat) when reuseProjectChatCwd is on. */
+async function reuseProjectMainChatCwd(
+  runtime: OrcaRuntimeService,
+  host: ReturnType<typeof botStructuredHost>,
+  bot: Bot,
+  sessionId: string,
+  settings: ReuseProjectChatCwdSettingsInput
+): Promise<string | undefined> {
+  if (
+    !resolveReuseProjectChatCwd(settings) ||
+    !bot.chatSessionId ||
+    bot.chatSessionId === sessionId
+  ) {
+    return undefined
+  }
+  const installed = getStructuredAgentSessionHost()
+  const store = installed
+    ? installed.deps.store
+    : await host()
+        .then((resolved) => resolved.deps.store)
+        .catch(() => null)
+  if (!store) {
+    return undefined
+  }
+  const record = store.getRecord(bot.chatSessionId)
+  let resolvedDirectory: string | undefined
+  if (record && !record.launchDirectory?.trim()) {
+    resolvedDirectory = await runtime.parts.commands
+      .resolveRuntimeFileTarget(`id:${record.location.workspaceId}`)
+      .then((target) => target.worktree.path)
+      .catch(() => undefined)
+  }
+  return botSideChatReuseProjectMainCwd({
+    enabled: true,
+    homeChatSessionId: bot.chatSessionId,
+    chatSessionId: sessionId,
+    homeChatLaunchDirectory: record?.launchDirectory,
+    homeChatResolvedDirectory: resolvedDirectory
+  })
 }
 
 export function runtimeBotChats(runtime: OrcaRuntimeService) {

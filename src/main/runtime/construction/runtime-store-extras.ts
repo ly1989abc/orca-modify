@@ -29,6 +29,8 @@ export type StoreExtrasSettings = {
   botItemChatAutoClose?: GlobalSettings['botItemChatAutoClose']
   // Read by the bot session env/seed wiring: isolate each project's Claude config directory.
   botClaudeConfigIsolation?: GlobalSettings['botClaudeConfigIsolation']
+  // Read by structured launches: file worktree chats under the project checkout's Claude project.
+  reuseProjectChatCwd?: GlobalSettings['reuseProjectChatCwd']
   wslDriveLegacyGitRepoIds?: GlobalSettings['wslDriveLegacyGitRepoIds']
   managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']
 }

@@ -111,6 +111,7 @@ export type RuntimeClientSettings = Pick<
   botInjectionTrimLiveWork: boolean
   botInjectionTrimSoulUpdate: boolean
   botItemChatAutoClose: boolean
+  reuseProjectChatCwd: boolean
 } & ReportedHostOwnedSettings &
   Pick<GlobalSettings, ClientReadableSettingKey>
 

@@ -154,6 +154,9 @@ function createClaudeAdapter(
       deps.resolveClaudeCommand
     ),
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.resolveSessionProjectDirectory
+      ? { resolveSessionProjectDirectory: deps.resolveSessionProjectDirectory }
+      : {}),
     ...(resolveAccountHome ? { resolveAccountHome: () => resolveAccountHome('claude') } : {}),
     resolveLaunch: composeStructuredLaunch(
       CLAUDE_STRUCTURED_AGENT,
@@ -171,6 +174,12 @@ function createClaudeAdapter(
             ? { promptSuggestions: deps.nativeChatPromptSuggestions }
             : {}),
           ...(deps.resolveRouterEnv ? { resolveRouterEnv: deps.resolveRouterEnv } : {}),
+          ...(deps.resolveSessionModelFallback
+            ? {
+                resolveWorkerModelFallback: ({ record, model }) =>
+                  deps.resolveSessionModelFallback!(record, model)
+              }
+            : {}),
           ...optionalBackgroundCompaction(deps.nativeChatBackgroundCompaction)
         }),
         deps.workspaceTrust

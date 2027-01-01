@@ -208,7 +208,9 @@ export const SettingsUpdate = lazyZodSchema(() =>
       /** Close a finished side chat when its item closes; on by default. */
       botItemChatAutoClose: z.boolean().optional(),
       /** Isolate bot sessions' Claude config per project; off by default. */
-      botClaudeConfigIsolation: z.boolean().optional()
+      botClaudeConfigIsolation: z.boolean().optional(),
+      /** Worktree chats keep Claude's project identity on the project checkout; off by default. */
+      reuseProjectChatCwd: z.boolean().optional()
     })
     .strict()
     .default({})

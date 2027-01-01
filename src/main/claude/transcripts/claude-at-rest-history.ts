@@ -2,6 +2,7 @@
 // without spawning a Claude process, using the shared bounded file-proof cache.
 
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import type { StructuredSessionProjectDirectoryRecord } from '../../runtime/agent-session/launch/structured-session-project-directory'
 import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { activeProviderContext } from '../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import {
@@ -80,6 +81,10 @@ export function createClaudeAtRestHistoryReconciler(options?: {
   timeoutMs?: number
   maxBytes?: number
   maxRecords?: number
+  /** The project checkout a worktree chat files Claude transcripts under (item 198). */
+  resolveProjectDirectory?: (
+    record: StructuredSessionProjectDirectoryRecord
+  ) => Promise<string | null>
 }): ClaudeAtRestHistoryReconciler {
   const cache = options?.cache ?? createAtRestHistorySourceCache({ now: options?.now })
   const timeoutMs = options?.timeoutMs ?? CLAUDE_AT_REST_TIMEOUT_MS
@@ -116,6 +121,8 @@ export function createClaudeAtRestHistoryReconciler(options?: {
       const cwd = record.launchDirectory?.trim()
         ? record.launchDirectory
         : splitWorktreeIdForFilesystem(record.location.workspaceId)?.worktreePath
+      const projectDirectory = await options?.resolveProjectDirectory?.(record).catch(() => null)
+      const transcriptCwd = projectDirectory ?? cwd
       const identityKey = buildAtRestHistoryIdentityKey({
         sessionId: record.sessionId,
         runtime: `${record.location.executionHostId}:${record.location.wslDistro ?? ''}:${cwd ?? ''}`,
@@ -168,7 +175,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           const resolved = await resolveAdmittedClaudeTranscriptPath(
             admittedHome,
             providerSessionId,
-            cwd,
+            transcriptCwd,
             signal,
             assertCurrent
           )
@@ -235,7 +242,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
             const selected = await resolveAdmittedClaudeTranscriptPath(
               admittedHome,
               providerSessionId,
-              cwd,
+              transcriptCwd,
               active,
               assertCurrent
             )
@@ -254,7 +261,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           leafUuid,
           claudeConfigDir: admittedHome,
           transcriptPath: proof.transcriptPath,
-          ...(cwd ? { cwd } : {}),
+          ...(transcriptCwd ? { cwd: transcriptCwd } : {}),
           sink: createAtRestHistorySink(input, async () => {
             sourceChangedBeforeCommit = !(await current())
             return !sourceChangedBeforeCommit

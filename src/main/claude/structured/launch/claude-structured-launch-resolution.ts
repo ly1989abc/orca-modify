@@ -1,4 +1,7 @@
 import { claudeBotSessionOptions } from './claude-bot-session-options'
+import { claudeProjectDirectoryEnvPatch } from './claude-project-directory'
+import { restoredClaudeStructuredSessionOptions } from './claude-structured-options'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { claudeProjectConfigProfileOptionsForSession } from '../../../bots/claude-config-isolation/claude-project-config-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
@@ -46,7 +49,10 @@ import {
   claudeLaunchResumesTranscript,
   claudeRewindForkOptions
 } from './claude-structured-launch-home'
-import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
+import type {
+  StructuredAgentLaunchBasis,
+  StructuredAgentLaunchPartResolver
+} from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { claudeSessionIdForOrcaSession } from '../lifecycle/claude-structured-session-id'
 import { withClaudeRouterSettings } from './claude-structured-router-settings'
 import { pendingAgentSessionRewindFork } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
@@ -96,6 +102,11 @@ export type ClaudeStructuredLaunchPartDeps = {
     providerSessionId: string
     claudeConfigDir: string
   }) => Promise<boolean>
+  /** Ordered models Claude may fall back to when the primary model keeps failing. */
+  resolveWorkerModelFallback?: (input: {
+    record: AgentSessionRecord
+    model: string
+  }) => Promise<readonly string[]>
 }
 
 /** Share binary/env resolution with catalog probes; inherited env drift heals on refresh. */
@@ -148,6 +159,7 @@ export function claudeStructuredLaunchPart(
           )
     const continuesChain = head?.nativeId === providerSessionId
     const cwd = await basis.launchDirectory()
+    const { projectEnv, transcriptCwd } = await launchProjectIdentity(basis, cwd)
     const envDeps: ClaudeEnvDeps & Pick<ClaudeStructuredLaunchPartDeps, 'resolveAuthPolicy'> = {
       ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
       resolveEnv: () => basis.launchEnv(),
@@ -202,7 +214,7 @@ export function claudeStructuredLaunchPart(
       router,
       recordHome: accountHome.path,
       ...(launchedHome ? { launchedHome } : {}),
-      cwd,
+      cwd: transcriptCwd,
       hasTranscript,
       followDesktopSelection
     }
@@ -235,7 +247,9 @@ export function claudeStructuredLaunchPart(
             // The turn translator relies on Claude's authoritative idle frame when no result arrives.
             [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1',
             CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP:
-              base.CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP ?? '1'
+              base.CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP ?? '1',
+            // A worktree launch names its project bucket last so inherited env cannot steal it.
+            ...projectEnv
           },
           visuals?.visuals ?? null
         ),
@@ -272,7 +286,7 @@ export function claudeStructuredLaunchPart(
         delivered.servers.map((server) => server.name)
       )
     }
-    const options = await withClaudeRouterSettings(
+    const baseOptions = await withClaudeRouterSettings(
       {
         ...CLAUDE_STRUCTURED_BASE_OPTIONS,
         ...permission,
@@ -306,6 +320,12 @@ export function claudeStructuredLaunchPart(
         routerEnv: (await deps.resolveRouterEnv?.()) ?? {}
       }
     )
+    const fallbackModels = await resolveWorkerFallbackModels(
+      deps.resolveWorkerModelFallback,
+      record,
+      workerLaunchModel(record, baseOptions)
+    )
+    const options = withWorkerFallbackModel(baseOptions, fallbackModels)
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
@@ -337,5 +357,62 @@ export function claudeStructuredLaunchPart(
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
       cliRuntimeCommand: command
     }
+  }
+}
+
+async function launchProjectIdentity(
+  basis: Pick<StructuredAgentLaunchBasis, 'projectDirectory'>,
+  cwd: string
+): Promise<{ projectEnv: Record<string, string>; transcriptCwd: string }> {
+  const projectDirectory = basis.projectDirectory ? await basis.projectDirectory() : null
+  return {
+    projectEnv: claudeProjectDirectoryEnvPatch(projectDirectory),
+    // Claude files transcripts under its project bucket; a worktree session files under the project checkout.
+    transcriptCwd: projectDirectory ?? cwd
+  }
+}
+
+function workerLaunchModel(
+  record: AgentSessionRecord,
+  options: Pick<ClaudeStructuredSdkOptions, 'model' | 'extraArgs'>
+): string | undefined {
+  return (
+    restoredClaudeStructuredSessionOptions(record.options).get('model') ??
+    options.model ??
+    (typeof options.extraArgs?.model === 'string' ? options.extraArgs.model : undefined)
+  )
+}
+
+function withWorkerFallbackModel(
+  options: ClaudeStructuredSdkOptions,
+  fallbackModels: readonly string[]
+): ClaudeStructuredSdkOptions {
+  return fallbackModels.length > 0
+    ? { ...options, fallbackModel: fallbackModels.join(',') }
+    : options
+}
+
+async function resolveWorkerFallbackModels(
+  resolve: ClaudeStructuredLaunchPartDeps['resolveWorkerModelFallback'],
+  record: AgentSessionRecord,
+  model: string | undefined
+): Promise<string[]> {
+  if (!resolve || !model) {
+    return []
+  }
+  try {
+    const candidates = await resolve({ record, model })
+    const seen = new Set<string>([model])
+    return candidates.flatMap((candidate) => {
+      const trimmed = candidate.trim()
+      if (!trimmed || seen.has(trimmed)) {
+        return []
+      }
+      seen.add(trimmed)
+      return [trimmed]
+    })
+  } catch (error) {
+    console.warn('[claude] worker model fallback candidates failed', record.sessionId, error)
+    return []
   }
 }

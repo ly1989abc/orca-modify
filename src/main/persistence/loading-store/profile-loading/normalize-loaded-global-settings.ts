@@ -49,6 +49,7 @@ import { normalizeLoadedBotsTlCreateSettings } from '../../../../shared/settings
 import { normalizeLoadedBotInjectionTrimSettings } from '../../../../shared/settings/bot-injection-trim-settings'
 import { normalizeLoadedBotItemChatAutoCloseSettings } from '../../../../shared/settings/bot-item-chat-autoclose-settings'
 import { normalizeLoadedBotClaudeConfigIsolationSettings } from '#shared/settings/bot-claude-config-isolation-settings'
+import { normalizeLoadedReuseProjectChatCwdSettings } from '#shared/settings/reuse-project-chat-cwd-settings'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
@@ -259,7 +260,8 @@ export function normalizeLoadedGlobalSettings(
     ...normalizeLoadedBotsTlCreateSettings(parsed.settings),
     ...normalizeLoadedBotInjectionTrimSettings(parsed.settings),
     ...normalizeLoadedBotItemChatAutoCloseSettings(parsed.settings),
-    ...normalizeLoadedBotClaudeConfigIsolationSettings(parsed.settings)
+    ...normalizeLoadedBotClaudeConfigIsolationSettings(parsed.settings),
+    ...normalizeLoadedReuseProjectChatCwdSettings(parsed.settings)
   }
 }
 

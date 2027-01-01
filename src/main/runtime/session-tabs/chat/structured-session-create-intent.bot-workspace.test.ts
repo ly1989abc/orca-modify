@@ -130,7 +130,10 @@ describe('new bot chat create intent picks the launch directory', () => {
     vi.spyOn(probe, 'resolveLaunchIntent').mockResolvedValue(resolved)
     const createIntent = (
       worktree: string,
-      extra: { resumeFrom?: { providerSessionId: string } } = {}
+      extra: {
+        resumeFrom?: { providerSessionId: string }
+        hostLaunchDirectory?: string
+      } = {}
     ) =>
       creates.resolveIntent({
         envelope: { sessionId: 'chat-1', clientOperationId: 'op-1' },
@@ -161,6 +164,16 @@ describe('new bot chat create intent picks the launch directory', () => {
     })
     const intent = await createIntent(`id:folder:${HOME_ID}`)
     expect(intent.hostLaunchDirectory).toBe(memberRepo)
+  })
+
+  it('lets a side chat reuse the project main chat cwd over the workspace default', async () => {
+    const workspace = await makeDir('orca-intent-workspace-')
+    const mainChatCwd = await makeDir('orca-intent-main-chat-')
+    const { createIntent } = await runIntent({ bot: { workspace } })
+    const intent = await createIntent(`id:folder:${HOME_ID}`, {
+      hostLaunchDirectory: mainChatCwd
+    })
+    expect(intent.hostLaunchDirectory).toBe(mainChatCwd)
   })
 
   it('keeps a butler with no workspace or project in its home', async () => {

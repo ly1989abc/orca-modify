@@ -31,6 +31,8 @@ export type StructuredAgentLaunchSources = {
     'selectWritableRecord' | 'requireWritableRecord' | 'pinLaunchDirectory'
   >
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  /** The project checkout a local worktree chat belongs to, for agents that file session state by project. */
+  resolveProjectDirectory?: (record: AgentSessionRecord) => Promise<string | null>
   resolveBaseEnvironment: () => Promise<Record<string, string>>
   /** The base environment with the user's overlay for `agent` laid over it. */
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
@@ -83,6 +85,8 @@ export type StructuredAgentLaunchBasis = Pick<
   /** Exists, belongs to this agent, runs on this host, and pins what this agent drives. */
   record: AgentSessionRecord
   launchDirectory(): Promise<string>
+  /** The project checkout this chat files agent session state under; null keeps the launch folder's own. */
+  projectDirectory?(): Promise<string | null>
   baseEnvironment(): Promise<Record<string, string>>
   /** The user's overlay for this agent; empty when none. */
   launchEnv(): Record<string, string>
@@ -197,6 +201,13 @@ async function composedPart<L>(
     accountFence,
     ...(input.targetAccount ? { targetAccount: input.targetAccount } : {}),
     launchDirectory,
+    ...(sources.resolveProjectDirectory
+      ? {
+          projectDirectory: once(async () =>
+            sources.resolveProjectDirectory!(record).catch(() => null)
+          )
+        }
+      : {}),
     baseEnvironment: () => environments.base(),
     launchEnv,
     sessionEnv: sources.resolveSessionEnv,
@@ -336,6 +347,9 @@ export function structuredAgentLaunchSources(
   return {
     store: context.store,
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.resolveSessionProjectDirectory
+      ? { resolveProjectDirectory: deps.resolveSessionProjectDirectory }
+      : {}),
     resolveBaseEnvironment: context.environment.resolveBaseEnvironment,
     resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,

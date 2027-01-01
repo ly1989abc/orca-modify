@@ -17,8 +17,10 @@ import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-
 /** A worker's turn is still open. These notices leave it running. */
 export type WorkerModelWaitNotice = {
   from: string
-  /** `retrying`: the provider's first retry. `waiting`: model silence. `waiting-followup`: 2h silence follow-up. `tool-quiet`: tool silence. */
-  kind: 'retrying' | 'waiting' | 'waiting-followup' | 'tool-quiet'
+  /** `retrying`: the provider's first retry. `switched`: the provider moved to a fallback model. `waiting`: model silence. `waiting-followup`: 2h silence follow-up. `tool-quiet`: tool silence. */
+  kind: 'retrying' | 'switched' | 'waiting' | 'waiting-followup' | 'tool-quiet'
+  /** The model switch a `switched` notice reports. */
+  modelSwitch?: { from: string; to: string }
   /** The turn or stretch the notice is about: a second notice of the same one is a no-op. */
   stretchKey: string
   /** A chat worker's retry words, from its journal. A terminal worker sends none: its screen
@@ -86,9 +88,11 @@ export function reportWorkerModelWait(
       ? 'Worker tool has gone quiet'
       : notice.kind === 'retrying'
         ? 'Worker is retrying the model API'
-        : followup
-          ? 'Worker has shown no new activity for 2 hours'
-          : 'Worker has made no progress'
+        : notice.kind === 'switched'
+          ? 'Worker switched models after retrying'
+          : followup
+            ? 'Worker has shown no new activity for 2 hours'
+            : 'Worker has made no progress'
   const payload = {
     dispatchId,
     handle: notice.from,
@@ -130,6 +134,17 @@ export function reportWorkerModelWait(
           at: before.progress_updated_at ?? undefined,
           replaces: recorded
         })
+      })
+      return true
+    }
+    if (notice.kind === 'switched') {
+      const before = db.dispatches.getDispatchContextById(dispatchId)
+      if (before?.status !== 'dispatched') {
+        return false
+      }
+      db.workerProgress.recordWorkerProgress({
+        dispatchId,
+        note: modelSwitchProgressNote(notice.modelSwitch)
       })
       return true
     }
@@ -175,6 +190,10 @@ function describeModelWait(
   if (notice.kind === 'retrying') {
     return `Worker ${notice.from} is retrying a model API error on task ${task}.${seen} It is still working; nothing was stopped.`
   }
+  if (notice.kind === 'switched') {
+    const sw = notice.modelSwitch
+    return `Worker ${notice.from} switched models${sw ? ` (${sw.from} → ${sw.to})` : ''} after retrying a model API error on task ${task}. It is still working in the same worktree; nothing was stopped.`
+  }
   const minutes = Math.round((notice.waitedMs ?? WORKER_MODEL_WAIT_MS) / 60_000)
   if (notice.kind === 'tool-quiet') {
     const tool = toolName ? ` from ${toolName}` : ''
@@ -193,6 +212,14 @@ function modelWaitRetryProgressNote(lastSeen?: string): string {
     lastSeen
       ? `Retrying the model API: ${modelWaitLastSeenLine(lastSeen)}`
       : 'Retrying the model API'
+  )
+}
+
+function modelSwitchProgressNote(modelSwitch?: { from: string; to: string }): string {
+  return boundProgressNote(
+    modelSwitch
+      ? `Switched model: ${modelSwitch.from} → ${modelSwitch.to}`
+      : 'Switched model after retrying'
   )
 }
 
