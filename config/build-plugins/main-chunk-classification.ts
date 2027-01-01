@@ -2,6 +2,8 @@ import {
   PACKED_BACKEND_AGENT_SESSION_CHUNK,
   PACKED_BACKEND_ORCHESTRATION_DB_CHUNK,
   PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK,
+  PACKED_WORKER_ORCHESTRATION_DB_INIT_CHUNK,
+  PACKED_WORKER_ORCHESTRATION_DB_SCHEMA_CHUNK,
   TERMINAL_EMULATION_CHUNK
 } from './main-chunk-classification-rules'
 import {
@@ -249,7 +251,11 @@ export function classifyMainBuildModule(
     return 'packed-worker-zodfree'
   }
   if (sets.orchDbInitIds.has(id)) {
-    return 'packed-worker-orchestration-db-init'
+    // Shared with the main database graph: stay in a shared schema chunk so the isolated DB chunk
+    // never statically requires the worker-init chunk, and the init worker never loads the DB graph.
+    return sets.orchestrationDbIds.has(id)
+      ? PACKED_WORKER_ORCHESTRATION_DB_SCHEMA_CHUNK
+      : PACKED_WORKER_ORCHESTRATION_DB_INIT_CHUNK
   }
   if (sets.packedWorkerIds.has(id)) {
     if (normalizedId.includes('/node_modules/pdfjs-dist/')) {

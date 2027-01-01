@@ -35,7 +35,7 @@
 1 src/main/ai-vault/discovery/session-scanner-agent-sources.ts
 3 src/main/ai-vault/discovery/session-scanner-roots.ts
 1 src/main/ai-vault/discovery/session-scanner-source-discovery.ts
-1 src/main/ai-vault/listing/ai-vault-moved-session-cache.ts
+1 src/main/ai-vault/listing/ai-vault-moved-session-cache.ts # one-shot after moved-session repair; reconciles the search cache through the scanner service existsSync check
 1 src/main/ai-vault/listing/cached-session-list.ts
 9 src/main/ai-vault/parse-cache/session-parse-cache-database.ts
 1 src/main/ai-vault/parse-cache/session-parse-cache-legacy-json.ts
@@ -65,10 +65,10 @@
 1 src/main/artifacts/artifact-guarded-secure-write.ts # per artifact write: writeSecureFileAsync keeps only its renameSync in the fence-check turn so a sign-out clear cannot land between; replaces sync reads, stage and fsync
 1 src/main/artifacts/artifact-publisher.ts
 8 src/main/artifacts/artifact-share-record-store.ts
-1 src/main/automations/bot-run-target.ts
+1 src/main/automations/bot-run-target.ts # one-shot automation run target check resolves the bot configured workspace with existsSync before launch
 1 src/main/automations/external-managers/external-manager-discovery.ts
 1 src/main/automations/external-managers/scoped-external-automations.ts
-1 src/main/automations/ownership/run-target-resolution.ts
+1 src/main/automations/ownership/run-target-resolution.ts # one-shot automation run target check resolves the bot configured workspace with existsSync before launch
 1 src/main/avatar-generation/avatar-generation-ipc.ts # per Generate click: the agent env prep commit-message generation shares; its sync read is a shell rc lookup for GROK_HOME only when it is unset
 1 src/main/backend-desktop/backend-bootstrap.ts # one-shot pre-Store startup resolution of desktop-core-owner.json
 1 src/main/backend-desktop/backend-supervisor.ts # re-exports one-shot startup captureBackendBootstrap
@@ -81,18 +81,18 @@
 2 src/main/backend/core-runtime.ts
 1 src/main/backend/runtime-metadata-cleanup.ts # one-shot: clears this runtime's metadata file at the end of shutdown (the desktop does the same on quit)
 1 src/main/bots/access/bot-access-request-watch.ts
-1 src/main/bots/bot-chat-workspace-migration-plan.ts
-1 src/main/bots/bot-chat-workspace-migration.ts
-2 src/main/bots/bot-chat-workspace-startup.ts
-4 src/main/bots/bot-workspace-directory.ts
+1 src/main/bots/bot-chat-workspace-migration-plan.ts # one-shot startup migration plan checks the bot configured workspace with existsSync
+1 src/main/bots/bot-chat-workspace-migration.ts # one-shot startup migration checks each bot home configured workspace with existsSync
+2 src/main/bots/bot-chat-workspace-startup.ts # one-shot startup migration reads Claude profile history dirs and invalidates moved AI Vault paths
+4 src/main/bots/bot-workspace-directory.ts # small path validation (existsSync/statSync) when resolving a bot workspace or launch directory
 2 src/main/bots/chat-tree/bot-chat-tree-host.ts
 1 src/main/bots/chats/bot-chat-close-request.ts
 4 src/main/bots/chats/bot-chat-replacement.ts
 2 src/main/bots/chats/bot-chat-search-host.ts
 2 src/main/bots/chats/bot-chat-session.ts
 4 src/main/bots/chats/bot-finished-chat-close.ts
-1 src/main/bots/chats/bot-finished-chat-eligibility.ts
-5 src/main/bots/chats/bot-finished-chat-sweeps.ts
+1 src/main/bots/chats/bot-finished-chat-eligibility.ts # bounded finished-chat sweep reads the deleted-bot-home list once per pass
+5 src/main/bots/chats/bot-finished-chat-sweeps.ts # bounded startup/daily finished-chat sweep; per-chat SQLite debt checks and one deleted-bot-home read per pass
 2 src/main/bots/chats/bot-item-chat-autoclose.ts # Yard #19 A1: same synchronous side-chat debt check (sideChatOwesNothingSync) as bot-finished-chat-close.ts, on item close only
 1 src/main/bots/chats/bot-launch-sync.ts
 1 src/main/bots/chats/bot-mail-chat.ts
@@ -137,7 +137,7 @@
 1 src/main/bots/tools/bot-tools-snapshot.ts # moved from bot-tools-file.ts with the snapshot read of the credential store
 1 src/main/bots/turns/bot-turn-for.ts
 1 src/main/bots/work/bot-work-runtime.ts
-2 src/main/bots/yard-bots-root-migration.ts
+2 src/main/bots/yard-bots-root-migration.ts # one-shot startup migration moves legacy <userData>/bots into ~/.yard/bots
 4 src/main/browser-passwords/browser-password-chromium-import.ts
 3 src/main/browser-passwords/browser-password-store.ts
 1 src/main/browser-passwords/browser-password-vault-file.ts
@@ -827,10 +827,10 @@
 1 src/main/persistence/atomic-snapshot-writer.ts # quit-time writeSync: renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
 7 src/main/persistence/loading-store/profile-loading/loaded-state-parsing.ts
 2 src/main/persistence/loading-store/profile-loading/prepare-loaded-terminal-settings.ts
-1 src/main/persistence/loading-store/profile-loading/store-profile-load.ts
+1 src/main/persistence/loading-store/profile-loading/store-profile-load.ts # one-shot startup hook for the legacy bots-root migration existsSync check
 1 src/main/persistence/loading-store/project-catalog/repo-lifecycle-operations.ts
 1 src/main/persistence/loading-store/store-runtime-state.ts
-1 src/main/persistence/loading-store/store.ts
+1 src/main/persistence/loading-store/store.ts # one-shot startup hook for the legacy bots-root migration existsSync check
 1 src/main/persistence/loading-store/user-data-path.ts
 1 src/main/persistence/loading-store/workspace-sessions/terminal-session-cleanup.ts
 2 src/main/persistence/loading-store/workspace-sessions/workspace-session-snapshot-publication.ts
@@ -1103,7 +1103,7 @@
 1 src/main/runtime/orchestration/db/orchestration-connection.ts # moved from orchestration-db.ts
 4 src/main/runtime/orchestration/db/orchestration-database.ts # legacyLiveBytes: once per clean desktop quit, one page-1 pragma statement on the runtime's own connection (~0.05 ms)
 23 src/main/runtime/orchestration/db/orchestration-db-persistent-schema.ts # one-shot persistent schema setup at orchestration database open
-26 src/main/runtime/orchestration/db/orchestration-db.ts # delegates to orchestration-db-core.ts; one-shot open/schema setup row moved there
+26 src/main/runtime/orchestration/db/orchestration-db.ts # one-shot orchestration database open and schema setup; schema helpers live in orchestration-db-persistent-schema.ts
 1 src/main/runtime/orchestration/db/peer-runs/peer-worker-reports.ts
 1 src/main/runtime/orchestration/db/questions/question-threads.ts
 2 src/main/runtime/orchestration/db/questions/readerless-run-questions.ts
@@ -1257,13 +1257,13 @@
 2 src/main/runtime/orchestration/mailbox/structured-mail/structured-mail-custody.ts
 1 src/main/runtime/orchestration/mailbox/structured-mail/structured-mail-sender-evidence.ts
 2 src/main/runtime/orchestration/mailbox/structured-mail/structured-mail-sender-source.ts
-2 src/main/runtime/orchestration/mailbox/structured-pointer/structured-mail-working-hold.ts
+2 src/main/runtime/orchestration/mailbox/structured-pointer/structured-mail-working-hold.ts # mail-delivery pass reads ownership/mail rows synchronously from the loaded orchestration DB; bounded batch, not a timer
 3 src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery.ts
 2 src/main/runtime/orchestration/mailbox/terminal-pointer/mailbox-pointer-eligibility.ts
 1 src/main/runtime/orchestration/mailbox/terminal-pointer/pointer-terminal-access.ts
 1 src/main/runtime/orchestration/restored-worker-mail-startup.ts
 1 src/main/runtime/orchestration/runtime-orchestration-part.ts
-3 src/main/runtime/orchestration/structured-mail-owner-narrowing.ts
+3 src/main/runtime/orchestration/structured-mail-owner-narrowing.ts # owner-mail selection reads one bounded delivery batch per pass and yields between pages
 3 src/main/runtime/orchestration/terminal-authority/release/in-process-worker-exit-evidence.ts
 3 src/main/runtime/orchestration/terminal-authority/release/stopped-worker-terminal-release.ts
 1 src/main/runtime/orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler.ts
@@ -1314,9 +1314,9 @@
 1 src/main/runtime/orchestration/workers/worker-recovery-controls.ts
 1 src/main/runtime/parts/runtime-subscriptions.ts
 2 src/main/runtime/push/push-unregister-outbox.ts
-1 src/main/runtime/repositories/folder-workspace-deletion.ts
-2 src/main/runtime/repositories/runtime-fork-origin-project-identity-migration-assessment.ts
-2 src/main/runtime/repositories/runtime-fork-origin-project-identity-migration.ts
+1 src/main/runtime/repositories/folder-workspace-deletion.ts # one-shot on workspace delete records the deleted bot home in the tracking file (mkdirSync)
+2 src/main/runtime/repositories/runtime-fork-origin-project-identity-migration-assessment.ts # one-shot startup fork-origin migration probes old local memory folders with existsSync
+2 src/main/runtime/repositories/runtime-fork-origin-project-identity-migration.ts # one-shot startup fork-origin migration assessment probes old local memory folders with existsSync
 2 src/main/runtime/repositories/runtime-nested-repo-import.ts
 1 src/main/runtime/repositories/runtime-project-host-setup-controller.ts
 1 src/main/runtime/repositories/runtime-repository-registration-controller.ts
@@ -1329,7 +1329,7 @@
 1 src/main/runtime/rpc/methods/bots/access/write-turn.ts
 2 src/main/runtime/rpc/methods/bots/chats/chat-tree.ts
 1 src/main/runtime/rpc/methods/bots/items/items-add.ts
-1 src/main/runtime/rpc/methods/bots/items/write-methods.ts
+1 src/main/runtime/rpc/methods/bots/items/write-methods.ts # item write reads the Slack-origin ask synchronously from the orchestration DB only when the item needs a reply
 1 src/main/runtime/rpc/methods/bots/requests/request-outcome.ts
 1 src/main/runtime/rpc/methods/bots/roster/bots-list.ts
 1 src/main/runtime/rpc/methods/bots/roster/delete-cleanup.ts
@@ -1458,7 +1458,7 @@
 1 src/main/runtime/rpc/transports/websocket/ws-transport.ts
 2 src/main/runtime/session-construction/agent-session/runtime-agent-session-resumption.ts
 1 src/main/runtime/session-tabs/chat/start-structured-chat-host.ts
-1 src/main/runtime/session-tabs/chat/structured-session-creates.ts
+1 src/main/runtime/session-tabs/chat/structured-session-creates.ts # one-shot new-chat creation checks the bot configured workspace with existsSync
 1 src/main/runtime/session-tabs/chat/structured-session-startup.ts
 1 src/main/runtime/speech/runtime-mobile-dictation-controller.ts
 2 src/main/runtime/speech/runtime-mobile-speech-catalog.ts
@@ -1648,11 +1648,11 @@
 2 src/main/workspaces/catalog/provisioned-root-ssh-adoption.ts
 2 src/main/workspaces/catalog/repo-worktree-catalog-owner.ts
 5 src/main/workspaces/catalog/repo-worktrees.ts
-3 src/main/workspaces/cleanup/chat-history/deleted-bot-home-tracking.ts
+3 src/main/workspaces/cleanup/chat-history/deleted-bot-home-tracking.ts # small tracking file (max 64 entries) read/write around bot deletion and cleanup sweeps
 1 src/main/workspaces/cleanup/chat-history/deleted-workspace-chat-history-host.ts
-1 src/main/workspaces/cleanup/chat-history/deleted-workspace-chat-history-sweep.ts
-1 src/main/workspaces/cleanup/chat-history/deleted-workspace-native-chats.ts
-2 src/main/workspaces/cleanup/chat-history/old-orca-chats.ts
+1 src/main/workspaces/cleanup/chat-history/deleted-workspace-chat-history-sweep.ts # one deleted-bot-home list read per cleanup sweep
+1 src/main/workspaces/cleanup/chat-history/deleted-workspace-native-chats.ts # reads the deleted-bot-home list to map bot workspaces during native-chat cleanup
+2 src/main/workspaces/cleanup/chat-history/old-orca-chats.ts # reads the deleted-bot-home list when previewing or cleaning old workspace chats
 1 src/main/workspaces/cleanup/scan/workspace-cleanup-bot-orchestration-queries.ts
 1 src/main/workspaces/cleanup/scan/workspace-cleanup-bot-orchestration.ts
 1 src/main/workspaces/cleanup/workspace-cleanup-checked-deletion.ts

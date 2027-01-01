@@ -230,9 +230,9 @@
 3 src/renderer/src/components/right-sidebar/checks-panel/panel/use-checks-panel-controller-state.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/checks-panel/review-state/use-checks-panel-context-state.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/selection/useFileExplorerKeys.ts:wildcard
-1 src/renderer/src/components/right-sidebar/file-explorer/source/use-file-explorer-source.ts:activeGroupIdByWorktree
-1 src/renderer/src/components/right-sidebar/file-explorer/source/use-file-explorer-source.ts:groupsByWorktree
-1 src/renderer/src/components/right-sidebar/file-explorer/source/use-file-explorer-source.ts:unifiedTabsByWorktree
+1 src/renderer/src/components/right-sidebar/file-explorer/source/use-file-explorer-source.ts:activeGroupIdByWorktree # bot chat Explorer resolves its target from the workspace tab-group map
+1 src/renderer/src/components/right-sidebar/file-explorer/source/use-file-explorer-source.ts:groupsByWorktree # bot chat Explorer resolves its target from the workspace tab-group map
+1 src/renderer/src/components/right-sidebar/file-explorer/source/use-file-explorer-source.ts:unifiedTabsByWorktree # bot chat Explorer resolves its target from the unified tab map
 1 src/renderer/src/components/right-sidebar/file-explorer/source/use-file-explorer-source.ts:wildcard # bot chat Explorer derives its target from the active workspace, tab group and tab maps
 1 src/renderer/src/components/right-sidebar/file-explorer/watching/file-explorer-windows-drive-focus-refresh.ts:wildcard
 2 src/renderer/src/components/right-sidebar/folder-workspaces/FolderWorkspaceSourceControlPanel.tsx:wildcard

@@ -1,4 +1,4 @@
-// Drive per-user oneClick NSIS /S install/update/uninstall. Discover Orca.exe under Programs with case tolerance; install directory casing varies.
+// Drive per-user oneClick NSIS /S install/update/uninstall. Discover Yard.exe under Programs with case tolerance; install directory casing varies.
 
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -120,7 +120,7 @@ function waitForInstalledExe(timeoutMs, installDir = null, expectedVersion = nul
   return null
 }
 
-// Use fixed isolated installDir/Orca.exe or case-tolerant per-user Programs discovery.
+// Use fixed isolated installDir/Yard.exe or case-tolerant per-user Programs discovery.
 export function locateInstalledExe(installDir = null) {
   if (installDir) {
     const exe = path.join(installDir, EXE_NAME)
@@ -147,7 +147,7 @@ export function getExeVersion(exePath) {
 
 /**
  * Read the full installed app version from the unpacked CLI package metadata (which carries the
- * exact patch version even when Orca.exe's PE FileVersion/ProductVersion is pinned to major.minor).
+ * exact patch version even when Yard.exe's PE FileVersion/ProductVersion is pinned to major.minor).
  */
 export function getInstalledAppVersion(exePath) {
   const metadataPath = path.join(

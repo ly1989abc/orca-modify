@@ -31,6 +31,8 @@ export const AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES = [
 // The database class and the services an existing database starts at boot; inside
 // packed-backend-lazy-bots they would also load every bot, agent and connector module.
 export const PACKED_BACKEND_ORCHESTRATION_DB_CHUNK = 'packed-backend-lazy-orchestration-db'
+export const PACKED_WORKER_ORCHESTRATION_DB_INIT_CHUNK = 'packed-worker-orchestration-db-init'
+export const PACKED_WORKER_ORCHESTRATION_DB_SCHEMA_CHUNK = 'packed-worker-orchestration-db-schema'
 export const ORCHESTRATION_DB_ROOT_SUFFIXES = [
   '/src/main/runtime/orchestration/db/orchestration-db.ts',
   '/src/main/runtime/orchestration/federation/runtime-orchestration-federation.ts',
