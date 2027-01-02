@@ -1,4 +1,5 @@
 // Shared output formatting for per-app chat CLI commands (`orca slack`, `orca lark`, ...).
+import type { LarkMentionsResult } from '#shared/connectors/lark-mention-result'
 import type { CoreChatVerb } from '../../shared/connectors/chat-app-registry'
 import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
 import { formatFileSize } from '../../shared/text/format-bytes'
@@ -24,6 +25,7 @@ export type ActionResult = {
   upload?: { url: string }
   before?: string
   matches?: (RefView & { text?: string })[]
+  mentions?: LarkMentionsResult
   access?: {
     member: boolean
     canRead: boolean
@@ -97,6 +99,7 @@ export function formatCoreActionResult(
         `${result.queued ? 'Queued' : 'Posted'}: ${refViewLine(result.target)}`,
         ...(result.url ? [`Link: ${result.url}`] : []),
         ...(result.note ? [result.note] : []),
+        ...formatMentionsLine(result.mentions),
         ...(result.notices ?? [])
       ].join('\n')
     case 'react':
@@ -110,3 +113,20 @@ export function formatCoreActionResult(
 
 export const formatSaved = (file: MessageFile, savedTo: string) =>
   `Saved ${authorName(file.name)} to ${savedTo}`
+
+function formatMentionsLine(mentions: LarkMentionsResult | undefined): string[] {
+  if (!mentions || (mentions.rendered.count === 0 && mentions.degraded.count === 0)) {
+    return []
+  }
+  const parts = [`${mentions.rendered.count} rendered`]
+  if (mentions.degraded.count > 0) {
+    const details = mentions.degraded.reasons
+      .map(
+        ({ id, reason }) =>
+          `${id}: ${reason === 'not_in_chat' ? 'not in this chat' : 'member list unavailable'}`
+      )
+      .join(', ')
+    parts.push(`${mentions.degraded.count} degraded (${details})`)
+  }
+  return [`Mentions: ${parts.join('; ')}.`]
+}
