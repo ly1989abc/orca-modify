@@ -41,6 +41,7 @@ export function RouterGatewayUrlSetting({
       )}
       control={
         <Input
+          density="compact"
           className="w-64"
           value={draft ?? saved}
           placeholder={DEFAULT_ROUTER_GATEWAY_URL}
