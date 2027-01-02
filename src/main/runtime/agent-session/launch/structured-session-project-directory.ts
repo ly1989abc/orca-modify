@@ -14,7 +14,7 @@ export type StructuredSessionProjectDirectoryDeps = {
   getRepo: (repoId: string) => Pick<Repo, 'path' | 'kind'> | undefined
   /** A structured worker always files its Claude session under the project checkout. */
   isWorkerSession: boolean
-  /** Non-worker worktree chats opt in through the reuseProjectChatCwd setting. */
+  /** Non-worker worktree chats reuse the project checkout by default; explicit false keeps their own bucket. */
   reuseProjectChatCwd: boolean
 }
 
