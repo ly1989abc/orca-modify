@@ -21,7 +21,7 @@ export type StructuredSessionProjectDirectoryDeps = {
 /**
  * The project checkout a local git-worktree chat belongs to, for Claude's project identity
  * (transcripts and auto memory). Null keeps the launch folder's own bucket: folder workspaces,
- * remote/WSL sessions, the main checkout itself, and worktree chats that did not opt in.
+ * remote/WSL sessions, the main checkout itself, and worktree chats when reuseProjectChatCwd is off.
  */
 export function structuredSessionProjectDirectory(
   record: Pick<AgentSessionRecord, 'location'>,

@@ -17,11 +17,11 @@ export function ReuseProjectChatCwdSetting({
     <SettingsSwitchRow
       label={t(
         'settings.bots.reuseProjectChatCwd',
-        'Share the project’s Claude memory with side chats in worktrees'
+        'Share the project’s Claude memory with chats in worktrees'
       )}
       description={t(
         'settings.bots.reuseProjectChatCwdDescription',
-        'A new side chat or worker running in a worktree still edits and runs commands in that worktree, but Claude files its session and project memory under the project’s main checkout so it can be resumed there and shared with the project’s main chat.'
+        'A new side chat or other chat in a worktree still edits and runs commands in that worktree, but Claude files its session and project memory under the project’s main checkout so it can be resumed there and shared with the project’s main chat. Workers always work this way. When off, worktree chats keep their own Claude memory.'
       )}
       checked={enabled}
       onChange={() => void updateSettings({ reuseProjectChatCwd: !enabled })}
