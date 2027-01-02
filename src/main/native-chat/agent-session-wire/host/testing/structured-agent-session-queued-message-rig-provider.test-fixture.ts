@@ -15,7 +15,10 @@ import {
   codexProviderHandle
 } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentSessionRecordStore } from '../../../../runtime/agent-session/records/agent-session-record-store'
-import type { StructuredAgentSessionAdapter } from '../../providers/structured-agent-session-adapter'
+import type {
+  StructuredAgentSessionAdapter,
+  StructuredAgentSessionCommandRun
+} from '../../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionEventSink } from '../../journal-ingress/structured-agent-session-event-sink'
 import type { AgentSessionProviderHandleLink } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionHost } from '../structured-agent-session-host'
@@ -259,7 +262,7 @@ export function createQueuedRigProvider(
   function finishCompact(
     outcome: 'success' | 'failure' | 'cancellation' = 'success',
     failure?: AgentSessionFailureFact
-  ): void {
+  ): StructuredAgentSessionCommandRun {
     const { command } = compact.mock.calls.at(-1)![0]
     events!.appendLifecycleBatch!(
       `turn-completed:${command.clientMessageId}`,
@@ -287,6 +290,7 @@ export function createQueuedRigProvider(
       ],
       { lifecycle: true }
     )
+    return command
   }
 
   function holdNextStart(): () => void {

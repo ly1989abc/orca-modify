@@ -1,5 +1,10 @@
 import { expect } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  readAgentJournalTurn,
+  readAgentJournalTurnOutcome
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionPromptCacheClock } from '../../recovery/structured-agent-session-idle-compaction'
 import { DEFAULT_CONTEXT_THRESHOLD_COMPACTION_TOKENS } from '../../recovery/structured-agent-session-compaction-policy'
@@ -200,12 +205,20 @@ export async function setupContextCompaction(options: SetupOptions = {}) {
     outcome: 'success' | 'failure' | 'cancellation' = 'success',
     failure?: AgentSessionFailureFact
   ) => {
-    rig.finishCompact(outcome, failure)
+    const command = rig.finishCompact(outcome, failure)
+    const turnItemId = agentJournalItemKey(command.identity)
+    const resultItemId = agentJournalItemKey(command.resultIdentity)
+    // A retry may open its own command turn before this one's row is read; wait for this turn only.
     await eventually(async () => {
-      await rig.host.collaboratorsForTests().clientDelivery.drainStatusWrites()
-      const newest = await rig.journal().reads.newestTurn()
-      expect(newest?.turnId.startsWith('compact:')).toBe(true)
-      expect(newest?.state).toBe('completed')
+      const turn = readAgentJournalTurn(
+        (await rig.journal().reads.itemBody(turnItemId)) ?? undefined
+      )
+      expect(turn?.state).toBe('completed')
+      expect(readAgentJournalTurnOutcome(turn)).toBe(outcome)
+      if (failure) {
+        const result = await rig.journal().reads.itemBody(resultItemId)
+        expect(result?.kind === 'status' ? result.failure?.kind : undefined).toBe(failure.kind)
+      }
     })
   }
   const addPendingQuestion = async (name: string) => {
