@@ -38,7 +38,8 @@ export function MemoryHostSetting({
       control={
         <Select value={saved} onValueChange={select}>
           <SelectTrigger
-            className="h-7 w-40"
+            size="xs"
+            className="w-40"
             aria-label={t('settings.agents.memoryHost', '记忆主副本')}
           >
             {/* SelectValue only learns the label from an open list; children keep the closed pick readable. */}
