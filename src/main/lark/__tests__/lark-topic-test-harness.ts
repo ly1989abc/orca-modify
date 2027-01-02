@@ -176,6 +176,7 @@ export async function createTopicHarness(
     groupMsgMissing?: boolean
     chatMembersPageSize?: number
     chatMembersError?: { httpStatus: number; code: number; msg: string }
+    chatMembersErrors?: { httpStatus: number; code: number; msg: string }[]
     extraMembers?: { openId: string; name: string }[]
     scout?: Partial<Parameters<FakeLarkServer['registerApp']>[0]>
     topicHistoryTimeoutMs?: number
@@ -207,6 +208,7 @@ export async function createTopicHarness(
     chats,
     chatMembersPageSize: options.chatMembersPageSize,
     chatMembersError: options.chatMembersError,
+    chatMembersErrors: options.chatMembersErrors,
     threadMessages: options.threadMessages ?? {},
     messagesById: options.messagesById,
     listMessagesError: options.listMessagesError,

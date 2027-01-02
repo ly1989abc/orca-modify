@@ -163,7 +163,24 @@ export async function handleLarkPost(
     if ('ok' in target) {
       return target
     }
-    const text = await larkMentionText(client, target, rawText)
+    const text = await larkMentionText(client, target, rawText, {
+      strictMembers: true,
+      ...(host.mentionRetry ? { memberLookup: host.mentionRetry } : {})
+    })
+    const unavailableMentions = text.mentions.degraded.reasons.filter(
+      (mention) => mention.reason === 'members_unavailable'
+    )
+    if (unavailableMentions.length > 0) {
+      const ids = [...new Set(unavailableMentions.map((mention) => mention.id))].join(', ')
+      const failure = {
+        ok: false as const,
+        refusal: 'members_unavailable',
+        message: `Feishu / Lark couldn't load the chat's member list after retries, so these mentions couldn't be rendered: ${ids}. Nothing sent.`,
+        // `orca lark post --json` puts failure data under `error.data`.
+        data: { mentions: text.mentions }
+      }
+      return failure
+    }
     const delivery = await prepareAnswerDelivery(text)
     const aborted = abortedLarkAction(context.signal)
     if (aborted) {
@@ -181,7 +198,10 @@ export async function handleLarkPost(
         context.signal
       )
       recordLarkSentReply(sent.messageId, text.plain)
-      return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label } } }
+      return {
+        ok: true,
+        result: { target: { ref: larkPostedRef(dest, sent), label }, mentions: text.mentions }
+      }
     }
     const uploaded = await client.uploadFile({
       fileName: delivery.fileName,
@@ -224,7 +244,10 @@ export async function handleLarkPost(
       context.signal
     )
     recordLarkSentReply(cardSent.messageId, text.plain)
-    return { ok: true, result: { target: { ref: larkPostedRef(dest, cardSent), label } } }
+    return {
+      ok: true,
+      result: { target: { ref: larkPostedRef(dest, cardSent), label }, mentions: text.mentions }
+    }
   } catch (error) {
     const mapped =
       error instanceof LarkActionAbortedError
