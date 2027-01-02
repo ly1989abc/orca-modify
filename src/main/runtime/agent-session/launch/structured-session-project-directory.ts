@@ -14,14 +14,14 @@ export type StructuredSessionProjectDirectoryDeps = {
   getRepo: (repoId: string) => Pick<Repo, 'path' | 'kind'> | undefined
   /** A structured worker always files its Claude session under the project checkout. */
   isWorkerSession: boolean
-  /** Non-worker worktree chats opt in through the reuseProjectChatCwd setting. */
+  /** Non-worker worktree chats reuse the project checkout by default; explicit false keeps their own bucket. */
   reuseProjectChatCwd: boolean
 }
 
 /**
  * The project checkout a local git-worktree chat belongs to, for Claude's project identity
  * (transcripts and auto memory). Null keeps the launch folder's own bucket: folder workspaces,
- * remote/WSL sessions, the main checkout itself, and worktree chats that did not opt in.
+ * remote/WSL sessions, the main checkout itself, and worktree chats when reuseProjectChatCwd is off.
  */
 export function structuredSessionProjectDirectory(
   record: Pick<AgentSessionRecord, 'location'>,

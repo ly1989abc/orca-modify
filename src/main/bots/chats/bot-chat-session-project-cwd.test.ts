@@ -65,13 +65,13 @@ const BOT: Bot = makeTestBot({
 })
 const OWNER = { actsFor: [{ kind: 'owner' as const }] }
 
-it('passes the Home Chat cwd to a side chat created through startBotSession when enabled', async () => {
+it('passes the Home Chat cwd to a side chat by default when the setting is unset', async () => {
   installHomeRecord({
     sessionId: HOME,
     launchDirectory: 'E:/works/orca-modify',
     location: { executionHostId: 'local', wslDistro: null, workspaceId: 'w1' }
   })
-  const { runtime, recordActsFor } = fakeRuntime({ reuseProjectChatCwd: true })
+  const { runtime, recordActsFor } = fakeRuntime({})
 
   const sessionId = await startBotSession(runtime, BOT, {
     sessionId: 'side-chat-1',
@@ -88,7 +88,7 @@ it('passes the Home Chat cwd to a side chat created through startBotSession when
   })
 })
 
-it('does not reuse the Home Chat cwd for a non-side chat or when the setting is off', async () => {
+it('keeps an explicit false off and never reuses the cwd for non-side chats', async () => {
   installHomeRecord({
     sessionId: HOME,
     launchDirectory: 'E:/works/orca-modify',
@@ -101,7 +101,7 @@ it('does not reuse the Home Chat cwd for a non-side chat or when the setting is 
     actsFor: OWNER,
     reuseProjectChatCwd: true
   })
-  const on = fakeRuntime({ reuseProjectChatCwd: true }).runtime
+  const on = fakeRuntime({}).runtime
   await startBotSession(on, BOT, { sessionId: 'side-chat-4', actsFor: OWNER })
 
   expect(createdArgs.map((args) => args.hostLaunchDirectory)).toEqual([
@@ -116,7 +116,7 @@ it('resolves the Home Chat workspace path and rejects a Home Chat on another hos
     sessionId: HOME,
     location: { executionHostId: 'local', wslDistro: null, workspaceId: 'w1' }
   })
-  const { runtime } = fakeRuntime({ reuseProjectChatCwd: true }, 'E:/resolved-home')
+  const { runtime } = fakeRuntime({}, 'E:/resolved-home')
   await startBotSession(runtime, BOT, {
     sessionId: 'side-chat-5',
     actsFor: OWNER,

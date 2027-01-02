@@ -1,10 +1,11 @@
-/** Fork-only switch: a worktree chat keeps Claude's project identity on the project checkout. Off keeps today's behavior. */
+/** Fork-only switch: a worktree side chat keeps Claude's project identity on the project checkout. */
 export type ReuseProjectChatCwdGlobalSettings = {
+  /** On by default; only an explicit false turns it off. */
   reuseProjectChatCwd?: boolean
 }
 
 export const DEFAULT_REUSE_PROJECT_CHAT_CWD_SETTINGS = {
-  reuseProjectChatCwd: false
+  reuseProjectChatCwd: true
 } as const
 
 export type ReuseProjectChatCwdSettingsInput =
@@ -14,7 +15,7 @@ export type ReuseProjectChatCwdSettingsInput =
   | undefined
 
 export function resolveReuseProjectChatCwd(settings: ReuseProjectChatCwdSettingsInput): boolean {
-  return settings?.reuseProjectChatCwd === true
+  return settings?.reuseProjectChatCwd !== false
 }
 
 export function normalizeLoadedReuseProjectChatCwdSettings(
